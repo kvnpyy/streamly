@@ -167,6 +167,8 @@ const CODE_TO_REGION: Record<string, TvRegion> = {
   AFR: "Africa",
   AFRICA: "Africa",
   ASIA: "Asia",
+  /** IPTV mega-region prefix |AS| / AS | (Asia), not American Samoa. */
+  AS: "Asia",
   NA: "North America",
   /** IPTV mega-region prefix `|AM|` (Americas) — not Armenia ISO `AM`. */
   AM: "North America",
@@ -491,6 +493,7 @@ const REGIONAL_BLOCK_TOKENS = new Set([
   "AFR",
   "AFRICA",
   "ASIA",
+  "AS",
   "NA",
   "AM",
   "LAT",
@@ -559,6 +562,9 @@ export function countryIsoToTvRegion(iso: string): TvRegion | null {
   return CODE_TO_REGION[code] ?? null;
 }
 
+const ASIA_COUNTRY_NAMES =
+  /\b(INDIA|PAKISTAN|BANGLADESH|PHILIPPINES?|PHILIPINES?|PHILIPENNES|FILIPINO|PINOY|VIETNAM|THAILAND|INDONESIA|MALAYSIA|MALASIA|SINGAPORE|KOREA|JAPAN|CHINA|HONG\s*KONG|TAIWAN|ARMENIA|AZERBAIJAN|KAZAKHSTAN|UZBEKISTAN|TAJIKISTAN|KYRGYZSTAN|TURKMENISTAN|AFGHANISTAN|NEPAL|SRI\s*LANKA|BHUTAN|MALDIVES|MYANMAR|BURMA|CAMBODIA|MONGOLIA|BRUNEI|MACAU|MACAO)\b/i;
+
 /** Pan-regional IPTV labels without ISO codes (Arabic rows, Latino blocks, …). */
 const PAN_REGION_SIGNALS: ReadonlyArray<{ pattern: RegExp; region: TvRegion }> =
   [
@@ -578,8 +584,10 @@ const PAN_REGION_SIGNALS: ReadonlyArray<{ pattern: RegExp; region: TvRegion }> =
       region: "Europe",
     },
     {
-      pattern:
-        /\b(INDIA|PAKISTAN|BANGLADESH|PHILIPPINES|VIETNAM|THAILAND|INDONESIA|KOREA|JAPAN|CHINA|HONG\s*KONG|TAIWAN)\b/i,
+      // Country names beat an ambiguous two-letter prefix: |AM| ARMENIA is Armenia
+      // (Asia), not the Americas, and EU | ARMENIA is still Asia. Spellings seen on
+      // real panels (PHILIPINES, PHILIPENNES, MALASIA) are included on purpose.
+      pattern: ASIA_COUNTRY_NAMES,
       region: "Asia",
     },
   ];
@@ -589,7 +597,11 @@ const PAN_REGION_SIGNALS: ReadonlyArray<{ pattern: RegExp; region: TvRegion }> =
  * when no ISO prefix is present (e.g. "Arabic Entertainment", "ARGENTINA HD").
  */
 export function detectPanRegionalSignal(text: string): TvRegion | null {
-  const t = text.trim();
+  // Fold accents so "ARMENİA" (dotted capital İ) matches ARMENIA.
+  const t = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
   if (!t) return null;
   for (const { pattern, region } of PAN_REGION_SIGNALS) {
     if (pattern.test(t)) return region;

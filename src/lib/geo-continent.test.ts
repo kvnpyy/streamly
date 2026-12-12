@@ -203,3 +203,84 @@ describe("default VOD language", () => {
     expect(defaultVodLanguageForCountry("MX")).toBeNull();
   });
 });
+
+
+describe("country names beat ambiguous region prefixes", () => {
+  const armenia = [
+    "AM| ARMENIA",
+    "[AM] ARMENIA",
+    "AM | ARMENIA",
+    "|AM| ARMENIA",
+    "(AM) ARMENIA",
+    "AM ❖ ARMENIA",
+    "AM • Armenia",
+    "AM ✨ ARMENIA",
+    "EU | ARMENIA ",
+    "EU| ARMENIA",
+    "|AS| ARMENIA",
+    "AS | ARMENIA",
+    "ARMENIA",
+    "Armenia - Հայաստան",
+    "ARM: ARMENİA",
+  ];
+  it.each(armenia)("files %s under Asia", (name) => {
+    expect(getCategoryRegion(name)).toBe("Asia");
+    expect(categoryMatchesRegion(name, "Asia")).toBe(true);
+    expect(categoryMatchesRegion(name, "North America")).toBe(false);
+    expect(categoryMatchesRegion(name, "Europe")).toBe(false);
+  });
+
+  it.each([
+    "AM| ARMENIA",
+    "|AS| PHILIPPINES",
+    "AS | PHILIPPINE",
+    "EU | PHILIPPINES",
+    "PH| PHILIPINES ᴴᴰ/ᴿᴬᵂ",
+    "[PH] PHILIPENNES",
+    "FILIPINO",
+    "AM | AZERBAIJAN",
+    "EU | KAZAKHSTAN",
+    "|AS| MALAYSIA",
+    "24/7 | MALASIA",
+    "AM| SRI LANKA",
+    "|AM| NEPAL",
+    "EU| SINGAPORE",
+    "AM| AFGHANISTAN",
+  ])("files %s under Asia", (name) => {
+    expect(getCategoryRegion(name)).toBe("Asia");
+  });
+
+  it("keeps genuine Americas prefixes in the Americas", () => {
+    expect(getCategoryRegion("AM| USA")).toBe("North America");
+    expect(getCategoryRegion("|AM| USA GENERAL")).toBe("North America");
+    expect(getCategoryRegion("[AM] CANADA")).toBe("North America");
+    expect(getCategoryRegion("|AM| BRAZIL")).toBe("Latin America");
+    expect(getCategoryRegion("AM| MEXICO")).toBe("Latin America");
+    expect(getCategoryRegion("|AM| ARGENTINA")).toBe("Latin America");
+    expect(categoryMatchesRegion("AM| USA", "Asia")).toBe(false);
+  });
+
+  it("routes |AS| and EU | prefixes reliably", () => {
+    expect(getCategoryRegion("|AS| SPORTS")).toBe("Asia");
+    expect(getCategoryRegion("AS | NEWS")).toBe("Asia");
+    expect(getCategoryRegion("AS | ASIA")).toBe("Asia");
+    expect(getCategoryRegion("EU | FRANCE")).toBe("Europe");
+    expect(getCategoryRegion("|EU| DAZN LA LIGA")).toBe("Europe");
+    expect(getCategoryRegion("EU | GENERAL")).toBe("Europe");
+    expect(getCategoryRegion("EU| GERMANY")).toBe("Europe");
+  });
+
+  it("does not turn plain Europe or Americas names into Asia", () => {
+    expect(getCategoryRegion("UK | Asian")).toBe("Europe");
+    expect(getCategoryRegion("US | Asian")).toBe("North America");
+    expect(getCategoryRegion("PH | Philippines")).toBe("Asia");
+    expect(getCategoryRegion("Sports")).toBeNull();
+  });
+
+  it("applies to channel names too", () => {
+    expect(getStreamRegion("AM| ARMENIA 1 HD")).toBe("Asia");
+    expect(getStreamRegion("AM| USA ESPN")).toBe("North America");
+    expect(streamMatchesRegion("AM| ARMENIA 1", "|AS| GENERAL", "Asia")).toBe(true);
+  });
+});
+
