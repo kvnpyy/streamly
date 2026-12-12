@@ -13,10 +13,14 @@
 #   --quick   Skip npm ci (faster for small code-only changes). Run a full deploy
 #             after you change package.json / package-lock.json.
 #
-# Before rsync, the server copies the current app tree to a rollback snapshot (same
-# owner as the app dir). After restart, curl hits STREAM_HEALTHCHECK_URL (default
-# http://127.0.0.1:3000/api/health). On failure, the snapshot is restored and the
-# service is started again. Set STREAM_DEPLOY_SKIP_HEALTHCHECK=1 to skip.
+# Before rsync, the server syncs the current app tree into ONE rollback snapshot
+# (<app dir>.deploy-backup, same owner as the app dir; reused every deploy, so only
+# the newest copy exists). .cache (catalogue/EPG/transcode caches, GBs) and data/
+# (live SQLite DB) are NOT part of the snapshot, and are never deleted or
+# overwritten by a deploy or a rollback. After restart, curl hits
+# STREAM_HEALTHCHECK_URL (default http://127.0.0.1:3000/api/health). On failure,
+# the code is restored from the snapshot and the service is started again. Set
+# STREAM_DEPLOY_SKIP_HEALTHCHECK=1 to skip.
 #
 # Production policy: commit everything and merge local branches into HEAD before deploy.
 # pre-deploy-check.sh blocks dirty trees and branches with commits not in HEAD.
@@ -61,8 +65,13 @@ echo "→ remote: snapshot for rollback → ${REMOTE_BACKUP}"
 ssh "$TARGET" env REMOTE_DIR="$REMOTE_DIR" REMOTE_BACKUP="$REMOTE_BACKUP" bash -s <<'SNAPSHOT'
 set -euo pipefail
 if [ -d "$REMOTE_DIR" ] && [ -f "$REMOTE_DIR/package.json" ]; then
-  sudo rm -rf "$REMOTE_BACKUP"
-  sudo cp -a "$REMOTE_DIR" "$REMOTE_BACKUP"
+  # One reusable copy, kept in place with rsync (no second full copy at any time).
+  # .cache and data/ are server state, not code: never snapshot or restore them.
+  sudo mkdir -p "$REMOTE_BACKUP"
+  sudo rsync -a --delete \
+    --exclude .cache \
+    --exclude data \
+    "$REMOTE_DIR/" "$REMOTE_BACKUP/"
   echo "Snapshot saved."
 else
   echo "No existing app (first deploy) — rollback snapshot skipped."
@@ -75,6 +84,7 @@ rsync -az --delete \
   --exclude node_modules \
   --exclude .next \
   --exclude .git \
+  --exclude .cache \
   --exclude data \
   --exclude .env \
   --exclude .env.local \
@@ -92,9 +102,12 @@ if [ -f "${REMOTE_DIR}/.env.local" ]; then sudo cp -a "${REMOTE_DIR}/.env.local"
 if [ -d "${REMOTE_DIR}/data" ]; then sudo cp -a "${REMOTE_DIR}/data" "$TMP/data"; fi
 # sudo cp -a preserves stream ownership — chown so the EXIT trap can rm the temp dir as this user.
 sudo chown -R "$(id -un):$(id -gn)" "$TMP"
+# .cache is server-only state (catalogue/EPG/transcode caches): keep it out of --delete.
 sudo rsync -aO --delete \
   --exclude node_modules \
   --exclude .next \
+  --exclude .cache \
+  --exclude .venv-pptx \
   --exclude data \
   --exclude .env \
   --exclude .env.local \
@@ -150,8 +163,12 @@ if [ ! -d "$REMOTE_BACKUP" ] || [ ! -f "$REMOTE_BACKUP/package.json" ]; then
 fi
 echo "Rolling back to snapshot…" >&2
 sudo systemctl stop stream
-sudo rm -rf "$REMOTE_DIR"
-sudo cp -a "$REMOTE_BACKUP" "$REMOTE_DIR"
+# Restore code only; keep the live .cache and data/ exactly as they are.
+sudo rsync -a --delete \
+  --exclude .cache \
+  --exclude .venv-pptx \
+  --exclude data \
+  "$REMOTE_BACKUP/" "$REMOTE_DIR/"
 sudo chown -R stream:stream "$REMOTE_DIR"
 sudo systemctl start stream
 echo "Rollback finished; deploy failed." >&2
