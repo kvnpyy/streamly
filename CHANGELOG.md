@@ -29,6 +29,15 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.15.1] — 2026-12-12
+
+Live TV regions now understand category names from any provider, and category labels drop provider prefixes.
+
+### Fixed
+- Categories are sorted into regions from a country table that covers country codes, names, aliases and words like Pinoy, Hindi, Arabic and Latino.
+- Arabic categories labelled AR no longer land in Latin America, and Caribbean categories are no longer filed under the Middle East.
+- Category names show without provider prefixes such as |AS| or |EU|, so |AS| ARMENIA reads Armenia.
+
 ## [0.15.0] — 2026-12-12
 
 Big channel lists no longer lose their last categories, and Settings can search and bulk-select categories.

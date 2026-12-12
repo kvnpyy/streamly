@@ -11,6 +11,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "0.15.1",
+    date: "2026-12-12",
+    summary:
+      "Live TV regions now understand category names from any provider, and category labels drop provider prefixes.",
+    highlights: [
+      "Categories are sorted into regions from a country table that covers country codes, names, aliases and words like Pinoy, Hindi, Arabic and Latino, so Asian categories such as India, Pakistan and Armenia land under Asia whichever way a provider writes them.",
+      "Arabic categories labelled AR no longer land in Latin America, and Caribbean categories are no longer filed under the Middle East.",
+      "Category names show without provider prefixes such as |AS| or |EU|, so |AS| ARMENIA reads Armenia.",
+    ],
+  },
+  {
     version: "0.15.0",
     date: "2026-12-12",
     summary:
