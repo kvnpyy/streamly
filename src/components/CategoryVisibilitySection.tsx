@@ -2,10 +2,14 @@
 
 import type { Category } from "@/lib/xtream-types";
 import {
+  applyBulkCategorySelection,
   categoryVisibilityPrefKey,
-  filterCategoriesByVisibility,
+  commitCategorySelection,
+  effectiveCategorySelection,
+  filterCategoriesBySearch,
   getVisibleCategoryIds,
   normalizeVisibleCategoryIds,
+  toggleCategorySelection,
   type CategoryVisibilityKind,
 } from "@/lib/category-visibility";
 import { slimLiveCatalogQueryOptions } from "@/lib/live-catalog-query";
@@ -15,8 +19,8 @@ import { looksAdult } from "@/lib/utils";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { useAuth } from "@/store/auth";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Eye, Loader2 } from "lucide-react";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Check, Eye, Loader2, Search, X } from "lucide-react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 
 type Tab = CategoryVisibilityKind;
 
@@ -44,6 +48,9 @@ function TabButton({
   );
 }
 
+const ACTION_BUTTON =
+  "min-h-9 px-3 rounded-lg border border-(--line) bg-(--bg-3) text-xs hover:border-(--brand)/35 disabled:opacity-40 disabled:hover:border-(--line)";
+
 /**
  * Settings: limit which Live / Movies / Series categories appear in pickers.
  * Opt-in — empty selection means show all.
@@ -59,6 +66,10 @@ export function CategoryVisibilitySection() {
   const browseByAccount = usePrefs((s) => s.browseByAccount);
   const setBrowsePref = usePrefs((s) => s.setBrowsePref);
   const [tab, setTab] = useState<Tab>("live");
+  const [search, setSearch] = useState("");
+  /** Key of the account+tab the user emptied with "Clear all" (a draft: nothing is saved). */
+  const [clearedKey, setClearedKey] = useState<string | null>(null);
+  const searchId = useId();
 
   const liveCatalog = useQuery({
     ...slimLiveCatalogQueryOptions(creds!),
@@ -97,13 +108,27 @@ export function CategoryVisibilitySection() {
     [browsePrefs, tab]
   );
   const filterActive = selectedIds.length > 0;
+  const draftKey = `${accountKey}:${tab}`;
+  const cleared = !filterActive && clearedKey === draftKey;
 
   const loading =
     (tab === "live" && liveCatalog.isLoading) ||
     (tab === "movies" && moviesCatalog.isLoading) ||
     (tab === "series" && seriesCatalog.isLoading);
 
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allIds = useMemo(
+    () => rawList.map((c) => String(c.category_id)),
+    [rawList]
+  );
+  const selection = useMemo(
+    () => effectiveCategorySelection(allIds, selectedIds, cleared),
+    [allIds, selectedIds, cleared]
+  );
+  const visibleList = useMemo(
+    () => filterCategoriesBySearch(rawList, search),
+    [rawList, search]
+  );
+  const searching = search.trim().length > 0;
 
   const persistIds = useCallback(
     (ids: string[] | undefined) => {
@@ -117,42 +142,52 @@ export function CategoryVisibilitySection() {
     [accountKey, setBrowsePref, tab]
   );
 
+  /** Save a new selection (same persistence as before: empty/undefined = show all). */
+  const commit = useCallback(
+    (next: Set<string>) => {
+      const { ids, cleared: nowCleared } = commitCategorySelection(allIds, next);
+      persistIds(ids);
+      setClearedKey(nowCleared ? draftKey : null);
+    },
+    [allIds, draftKey, persistIds]
+  );
+
   const enableFilter = useCallback(() => {
     // Start with everything currently listed so nothing disappears until the user unchecks.
-    persistIds(rawList.map((c) => String(c.category_id)));
-  }, [persistIds, rawList]);
+    persistIds(allIds);
+    setClearedKey(null);
+  }, [allIds, persistIds]);
 
   const showAll = useCallback(() => {
     persistIds(undefined);
+    setClearedKey(null);
   }, [persistIds]);
 
   const toggleId = useCallback(
-    (id: string) => {
-      const next = new Set(selectedSet);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      const arr = rawList
-        .map((c) => String(c.category_id))
-        .filter((cid) => next.has(cid));
-      // Keep stale selected ids that aren't in the current list
-      for (const sid of selectedIds) {
-        if (!arr.includes(sid) && next.has(sid)) arr.push(sid);
-      }
-      persistIds(arr.length > 0 ? arr : undefined);
-    },
-    [persistIds, rawList, selectedIds, selectedSet]
+    (id: string) => commit(toggleCategorySelection(selection, id)),
+    [commit, selection]
   );
 
-  const selectAllListed = useCallback(() => {
-    persistIds(rawList.map((c) => String(c.category_id)));
-  }, [persistIds, rawList]);
+  const bulk = useCallback(
+    (mode: "select" | "clear") =>
+      commit(
+        applyBulkCategorySelection(
+          selection,
+          visibleList.map((c) => String(c.category_id)),
+          mode
+        )
+      ),
+    [commit, selection, visibleList]
+  );
+
+  const changeTab = useCallback((next: Tab) => {
+    setTab(next);
+    setSearch("");
+  }, []);
 
   if (!creds || !accountKey) return null;
 
-  const previewCount = filterCategoriesByVisibility(
-    rawList,
-    filterActive ? selectedIds : undefined
-  ).length;
+  const selectedInList = allIds.filter((id) => selection.has(id)).length;
 
   return (
     <section className="card p-5">
@@ -166,13 +201,13 @@ export function CategoryVisibilitySection() {
       </p>
 
       <div className="flex flex-wrap gap-2 mb-4">
-        <TabButton active={tab === "live"} onClick={() => setTab("live")}>
+        <TabButton active={tab === "live"} onClick={() => changeTab("live")}>
           Live TV
         </TabButton>
-        <TabButton active={tab === "movies"} onClick={() => setTab("movies")}>
+        <TabButton active={tab === "movies"} onClick={() => changeTab("movies")}>
           Movies
         </TabButton>
-        <TabButton active={tab === "series"} onClick={() => setTab("series")}>
+        <TabButton active={tab === "series"} onClick={() => changeTab("series")}>
           Series
         </TabButton>
       </div>
@@ -181,23 +216,17 @@ export function CategoryVisibilitySection() {
         {filterActive ? (
           <>
             <span className="text-xs text-(--text-dim)">
-              Showing {previewCount} of {rawList.length} categories
+              Showing {selectedInList} of {rawList.length} categories
             </span>
-            <button
-              type="button"
-              onClick={selectAllListed}
-              className="min-h-9 px-3 rounded-lg border border-(--line) bg-(--bg-3) text-xs hover:border-(--brand)/35"
-            >
-              Select all listed
-            </button>
-            <button
-              type="button"
-              onClick={showAll}
-              className="min-h-9 px-3 rounded-lg border border-(--line) bg-(--bg-3) text-xs hover:border-(--brand)/35"
-            >
+            <button type="button" onClick={showAll} className={ACTION_BUTTON}>
               Show all (clear filter)
             </button>
           </>
+        ) : cleared ? (
+          <span className="text-xs text-(--text-dim)">
+            Nothing selected. Tick the categories you want. Until you do, everything
+            is still shown.
+          </span>
         ) : (
           <>
             <span className="text-xs text-(--text-dim)">
@@ -215,6 +244,73 @@ export function CategoryVisibilitySection() {
         )}
       </div>
 
+      {rawList.length > 0 ? (
+        <div className="mb-3 space-y-2">
+          <div className="relative">
+            <label htmlFor={searchId} className="sr-only">
+              Search categories
+            </label>
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-(--text-muted)"
+              aria-hidden
+            />
+            <input
+              id={searchId}
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search categories"
+              className="w-full min-h-11 pl-9 pr-10 rounded-lg bg-(--bg-3) border border-(--line) text-sm outline-none focus:border-(--brand)/50 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {searching ? (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="absolute right-1 top-1/2 -translate-y-1/2 size-9 flex items-center justify-center rounded-lg text-(--text-dim) hover:text-(--text)"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => bulk("select")}
+              disabled={visibleList.length === 0}
+              className={ACTION_BUTTON}
+            >
+              {searching ? "Select all shown" : "Select all"}
+            </button>
+            <button
+              type="button"
+              onClick={() => bulk("clear")}
+              disabled={visibleList.length === 0}
+              className={ACTION_BUTTON}
+            >
+              {searching ? "Clear all shown" : "Clear all"}
+            </button>
+            <span
+              className="text-xs text-(--text-dim) basis-full sm:basis-auto"
+              aria-live="polite"
+            >
+              {searching
+                ? `${visibleList.length} of ${rawList.length} categories match`
+                : `${rawList.length} categories`}
+              {" · "}
+              {`${selectedInList} selected`}
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-(--text-muted)">
           <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -222,24 +318,20 @@ export function CategoryVisibilitySection() {
         </div>
       ) : rawList.length === 0 ? (
         <p className="text-sm text-(--text-muted)">No categories loaded yet.</p>
+      ) : visibleList.length === 0 ? (
+        <p className="text-sm text-(--text-muted)">
+          No categories match “{search.trim()}”.
+        </p>
       ) : (
-        <ul className="max-h-[min(50vh,360px)] overflow-y-auto rounded-xl border border-(--line) divide-y divide-(--line) bg-(--bg-3)/40">
-          {rawList.map((c) => {
+        <ul className="max-h-[min(50vh,360px)] overflow-y-auto overscroll-contain rounded-xl border border-(--line) divide-y divide-(--line) bg-(--bg-3)/40">
+          {visibleList.map((c) => {
             const id = String(c.category_id);
-            const checked = !filterActive || selectedSet.has(id);
+            const checked = selection.has(id);
             return (
               <li key={id}>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!filterActive) {
-                      // First interaction: enable filter with all selected, then uncheck this one
-                      const all = rawList.map((x) => String(x.category_id));
-                      persistIds(all.filter((x) => x !== id));
-                      return;
-                    }
-                    toggleId(id);
-                  }}
+                  onClick={() => toggleId(id)}
                   className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[2.75rem] text-left hover:bg-(--bg-2)/60"
                   aria-pressed={checked}
                 >
@@ -265,3 +357,4 @@ export function CategoryVisibilitySection() {
     </section>
   );
 }
+
