@@ -29,6 +29,17 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.15.0] — 2026-12-12
+
+Big channel lists no longer lose their last categories, and Settings can search and bulk-select categories.
+
+### Fixed
+- Providers with more than 18,000 live channels used to lose the categories listed last, so Philippines and other late categories showed as empty. They now load in full.
+- Armenia and other Asian countries are filed under Asia, even when the provider labels them with a prefix like AM, AS or EU.
+
+### Added
+- Settings > Category visibility has a search box, Select all and Clear all (they act on the categories you searched for), and a count of how many are shown.
+
 ## [0.14.7] — 2026-12-08
 
 Movies and series pick up more of the language marks a provider puts on a title.
