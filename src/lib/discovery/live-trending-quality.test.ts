@@ -12,6 +12,7 @@ function entry(programmeTitle: string, channelName: string): ScoredLiveEntry {
     programmeTitle,
     score: 50,
     stream: {
+      num: 1,
       stream_id: 1,
       name: channelName,
       stream_type: "live",

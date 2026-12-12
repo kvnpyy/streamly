@@ -49,7 +49,7 @@ describe("liveRecentFlipStreams", () => {
       stream_icon: "",
       added: "",
       category_id: "0",
-      tv_archive: 0,
+      tv_archive: 0 as const,
     };
     const ordered = liveRecentFlipStreams(
       stream,

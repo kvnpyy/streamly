@@ -1,12 +1,16 @@
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
 import { looksLikeSubtitleText, toWebVtt } from "@/lib/subtitle-vtt";
+import {
+  validateUrlForSsrfProtection,
+  validateContentType,
+  MAX_RESPONSE_SIZE,
+} from "@/lib/ssrf-protection";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const FETCH_MS = 12_000;
-const MAX_BYTES = 1_500_000;
 const IPTV_UA = "VLC/3.0.20 LibVLC/3.0.20";
 
 /**
@@ -28,6 +32,13 @@ export async function GET(req: NextRequest) {
     return new Response("Unsupported scheme", { status: 400 });
   }
 
+  // SSRF protection: prevent access to localhost and cloud metadata
+  try {
+    validateUrlForSsrfProtection(parsed, "subtitle");
+  } catch {
+    return new Response("Forbidden destination", { status: 403 });
+  }
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_MS);
   try {
@@ -45,8 +56,15 @@ export async function GET(req: NextRequest) {
     if (!upstream.ok) {
       return new Response("Subtitle unavailable", { status: 502 });
     }
+
+    // Validate content-type to ensure we're proxying subtitles, not arbitrary content
+    const ct = upstream.headers.get("content-type");
+    if (!validateContentType(ct, "subtitle")) {
+      return new Response("Invalid content type", { status: 415 });
+    }
+
     const buf = await upstream.arrayBuffer();
-    if (buf.byteLength === 0 || buf.byteLength > MAX_BYTES) {
+    if (buf.byteLength === 0 || buf.byteLength > MAX_RESPONSE_SIZE.subtitle) {
       return new Response("Subtitle too large", { status: 413 });
     }
     const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf);

@@ -11,6 +11,7 @@ import type { LiveStream } from "@/lib/xtream-types";
 
 function liveEntry(id: number, name: string, programme: string, score: number): ScoredLiveEntry {
   const stream: LiveStream = {
+    num: id,
     stream_id: id,
     name,
     stream_type: "live",

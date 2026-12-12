@@ -66,4 +66,59 @@ describe("assessCapacity", () => {
     expect(r.overall).toBe("ok");
     expect(r.findings.some((f) => f.id === "healthy")).toBe(true);
   });
+
+  it("does NOT trigger upgrade_soon for short CPU bursts on low baseline", () => {
+    // Simulate: ~1% baseline CPU with two short 5-10 minute bursts at 99%
+    // (like niced ffmpeg transcodes). Rolling 30-minute averages should
+    // smooth these out below the 90% threshold.
+    const baseline = Array.from({ length: 60 }, (_, i) => ({
+      ts: new Date(Date.UTC(2026, 0, 1, 0, i * 5)).toISOString(),
+      ramUsedPct: 40,
+      cpuPct: 1,
+      diskUsedPct: 30,
+      swapUsedMb: 0,
+      egressMbps: 10,
+      streamActive: 1,
+      streamRpm: 120,
+    }));
+    // First burst: 2 samples (10 minutes) at 99%
+    baseline[10]!.cpuPct = 99;
+    baseline[11]!.cpuPct = 99;
+    // Second burst: 1 sample (5 minutes) at 99%
+    baseline[40]!.cpuPct = 99;
+
+    const r = assessCapacity({
+      samples: baseline,
+      vps: { ramGb: 8, bandwidthMbps: 400 },
+    });
+    // CPU p95 should be well below 90% due to rolling averages
+    expect(r.stats.cpuPctP95).toBeLessThan(90);
+    expect(r.findings.some((f) => f.id === "cpu" && f.signal === "upgrade_soon")).toBe(
+      false
+    );
+  });
+
+  it("triggers upgrade_soon when CPU is sustained at >=95% for most samples", () => {
+    // Simulate sustained high CPU: 50 out of 60 samples at 95%+
+    const sustained = Array.from({ length: 60 }, (_, i) => ({
+      ts: new Date(Date.UTC(2026, 0, 1, 0, i * 5)).toISOString(),
+      ramUsedPct: 40,
+      cpuPct: i < 50 ? 95 : 20,
+      diskUsedPct: 30,
+      swapUsedMb: 0,
+      egressMbps: 10,
+      streamActive: 1,
+      streamRpm: 120,
+    }));
+
+    const r = assessCapacity({
+      samples: sustained,
+      vps: { ramGb: 8, bandwidthMbps: 400 },
+    });
+    // CPU p95 should be >=90% triggering upgrade_soon
+    expect(r.stats.cpuPctP95).toBeGreaterThanOrEqual(90);
+    expect(r.findings.some((f) => f.id === "cpu" && f.signal === "upgrade_soon")).toBe(
+      true
+    );
+  });
 });

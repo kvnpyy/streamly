@@ -9,6 +9,7 @@ import type { LiveStream } from "@/lib/xtream-types";
 
 function stream(id: number, name: string): LiveStream {
   return {
+    num: id,
     stream_id: id,
     name,
     stream_type: "live",

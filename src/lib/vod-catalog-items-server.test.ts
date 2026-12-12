@@ -13,39 +13,54 @@ import type { SeriesCatalogBundle, VodCatalogBundle } from "@/lib/vod-catalog-bu
 
 const vodStreams: VodStream[] = [
   {
+    num: 1,
     stream_id: 1,
     name: "Alpha Movie",
+    stream_type: "movie",
     category_id: "10",
     stream_icon: "",
     rating: "8.5",
+    added: "",
   },
   {
+    num: 2,
     stream_id: 2,
     name: "Beta Film",
+    stream_type: "movie",
     category_id: "10",
     stream_icon: "",
     rating: "6.0",
+    added: "",
   },
   {
+    num: 3,
     stream_id: 3,
     name: "Gamma",
+    stream_type: "movie",
     category_id: "20",
     stream_icon: "",
     rating: "9.0",
+    added: "",
   },
   {
+    num: 4,
     stream_id: 4,
     name: "EN - English Title",
+    stream_type: "movie",
     category_id: "10",
     stream_icon: "",
     rating: "7.0",
+    added: "",
   },
   {
+    num: 5,
     stream_id: 5,
     name: "FR - French Title",
+    stream_type: "movie",
     category_id: "10",
     stream_icon: "",
     rating: "7.5",
+    added: "",
   },
 ];
 
@@ -95,22 +110,31 @@ describe("listVodItemsFromBundle", () => {
   it("keeps plain titles when the category is tagged [EN] at the end", () => {
     const streams: VodStream[] = [
       {
+        num: 1,
         stream_id: 1,
         name: "Inception (2010)",
+        stream_type: "movie",
         category_id: "10",
         stream_icon: "",
+        added: "",
       },
       {
+        num: 2,
         stream_id: 2,
         name: "The Dark Knight (2008)",
+        stream_type: "movie",
         category_id: "10",
         stream_icon: "",
+        added: "",
       },
       {
+        num: 3,
         stream_id: 3,
         name: "Amélie (2001)",
+        stream_type: "movie",
         category_id: "20",
         stream_icon: "",
+        added: "",
       },
     ];
     const bundle: VodCatalogBundle = {
@@ -153,16 +177,22 @@ describe("listVodItemsFromBundle", () => {
   it("sorts by release date using year in title", () => {
     const streams: VodStream[] = [
       {
+        num: 10,
         stream_id: 10,
         name: "Old Film (2010)",
+        stream_type: "movie",
         category_id: "10",
         stream_icon: "",
+        added: "",
       },
       {
+        num: 11,
         stream_id: 11,
         name: "New Film (2024)",
+        stream_type: "movie",
         category_id: "10",
         stream_icon: "",
+        added: "",
       },
     ];
     const bundle: VodCatalogBundle = {
@@ -191,6 +221,7 @@ describe("listVodItemsFromBundle", () => {
 describe("listSeriesItemsFromBundle", () => {
   const seriesStreams: SeriesItem[] = [
     {
+      num: 100,
       series_id: 100,
       name: "Show A",
       category_id: "5",
@@ -198,6 +229,7 @@ describe("listSeriesItemsFromBundle", () => {
       rating: "7",
     },
     {
+      num: 101,
       series_id: 101,
       name: "Show B",
       category_id: "5",

@@ -1,4 +1,11 @@
+import { auth } from "@/auth";
+import { isStreamProxyAuthorized } from "@/lib/stream-proxy-access";
 import { passthroughStreamWithGracefulClose } from "@/lib/stream-proxy-passthrough";
+import {
+  validateUrlForSsrfProtection,
+  validateContentType,
+  MAX_RESPONSE_SIZE,
+} from "@/lib/ssrf-protection";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
@@ -76,6 +83,12 @@ async function fetchUpstream(target: string): Promise<Response | null> {
 }
 
 export async function GET(req: NextRequest) {
+  // Require authentication to prevent use as an open proxy
+  const session = await auth();
+  if (!isStreamProxyAuthorized(req, session)) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
   const url = new URL(req.url);
   const target = url.searchParams.get("u");
   if (!target) return new Response("Missing 'u'", { status: 400 });
@@ -91,6 +104,13 @@ export async function GET(req: NextRequest) {
     return new Response("Unsupported scheme", { status: 400 });
   }
 
+  // SSRF protection: prevent access to localhost and cloud metadata
+  try {
+    validateUrlForSsrfProtection(upstreamUrl, "image");
+  } catch {
+    return new Response("Forbidden destination", { status: 403 });
+  }
+
   try {
     const upstream = await fetchUpstream(upstreamUrl.toString());
     if (!upstream || !upstream.ok || !upstream.body) {
@@ -98,8 +118,23 @@ export async function GET(req: NextRequest) {
         !upstream || !upstream.ok ? "upstream-unavailable" : "empty-body"
       );
     }
-    const headers = new Headers();
+
+    // Validate content-type to ensure we're proxying images, not arbitrary content
     const ct = upstream.headers.get("content-type");
+    if (!validateContentType(ct, "image")) {
+      return fallbackPngResponse("invalid-content-type");
+    }
+
+    // Check content-length to prevent memory exhaustion
+    const contentLength = upstream.headers.get("content-length");
+    if (contentLength) {
+      const size = parseInt(contentLength, 10);
+      if (size > MAX_RESPONSE_SIZE.image) {
+        return fallbackPngResponse("too-large");
+      }
+    }
+
+    const headers = new Headers();
     if (ct) headers.set("content-type", ct);
     headers.set(
       "cache-control",

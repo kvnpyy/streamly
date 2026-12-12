@@ -48,7 +48,7 @@ describe("discord changelog", () => {
     expect(announced.skip).toBe(false);
     if (announced.skip) return;
 
-    const embed = announced.payload.embeds[0];
+    const embed = announced.payload.embeds[0] as { title: string; url: string; description: string; timestamp: string };
     expect(embed.title).toBe("Streamly 0.4.0");
     expect(embed.url).toBe("https://iptvwebplayer.org/changelog#v0.4.0");
     expect(embed.description).toBe(
@@ -97,7 +97,7 @@ Episode soundtracks that are surround play in the browser.
     });
     expect(announced.skip).toBe(false);
     if (announced.skip) return;
-    const description = announced.payload.embeds[0].description;
+    const description = (announced.payload.embeds[0] as { description: string }).description;
     expect(description).toBe(
       "Episode soundtracks that are surround play in the browser."
     );
@@ -128,13 +128,14 @@ Already posted as its own note.
     });
     expect(announced.skip).toBe(false);
     if (announced.skip) return;
-    const embed = announced.payload.embeds[0];
+    const payload = announced.payload!;
+    const embed = payload.embeds[0] as { title: string; description: string };
     expect(embed.title).toBe("This week on Streamly");
     expect(embed.description).toMatch(/Search lists every matching channel/);
     expect(embed.description).toMatch(/Episode rows use the real titles/);
     expect(embed.description).toMatch(/North America leaves out Chile/);
     expect(embed.description).not.toMatch(/Already posted/);
-    expect(announced.payload.content).toBeUndefined();
+    expect(payload.content).toBeUndefined();
   });
 
   it("stays quiet when the week has no new notes", () => {

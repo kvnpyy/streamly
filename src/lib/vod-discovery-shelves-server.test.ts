@@ -82,8 +82,8 @@ const baseOpts = {
   parentalUnlocked: false,
   recentIds: [] as number[],
   favoriteIds: [] as number[],
-  movieTrending: [] as { id: number; title: string; media_type: string }[],
-  tvTrending: [] as { id: number; title: string; media_type: string }[],
+  movieTrending: [] as { id: number; title: string; media_type: string; tmdbId: number; popularity: number }[],
+  tvTrending: [] as { id: number; title: string; media_type: string; tmdbId: number; popularity: number }[],
 };
 
 describe("buildVodDiscoveryShelvesPayload", () => {

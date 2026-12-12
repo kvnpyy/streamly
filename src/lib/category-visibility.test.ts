@@ -7,9 +7,9 @@ import {
 } from "@/lib/category-visibility";
 
 const cats: Category[] = [
-  { category_id: "1", category_name: "News" },
-  { category_id: "2", category_name: "Sports" },
-  { category_id: "3", category_name: "Movies" },
+  { category_id: "1", category_name: "News", parent_id: 0 },
+  { category_id: "2", category_name: "Sports", parent_id: 0 },
+  { category_id: "3", category_name: "Movies", parent_id: 0 },
 ];
 
 describe("normalizeVisibleCategoryIds", () => {

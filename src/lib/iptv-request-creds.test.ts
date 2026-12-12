@@ -25,7 +25,7 @@ describe("normalizeServer", () => {
   });
 
   it("tryParseHttpUrl rejects junk that would throw Invalid URL", () => {
-    expect(tryParseHttpUrl("http://panel.example.com").href).toBe(
+    expect(tryParseHttpUrl("http://panel.example.com")?.href).toBe(
       "http://panel.example.com/"
     );
     expect(tryParseHttpUrl("not a url")).toBeNull();

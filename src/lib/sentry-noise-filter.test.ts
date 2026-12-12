@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ErrorEvent } from "@sentry/nextjs";
 import {
   isAnonymousScriptFrame,
   isThirdPartyScriptFrame,
@@ -43,7 +44,7 @@ describe("shouldDropSentryClientEvent", () => {
           },
         ],
       },
-    });
+    } as ErrorEvent);
     expect(drop).toBe(true);
   });
 
@@ -67,7 +68,7 @@ describe("shouldDropSentryClientEvent", () => {
           },
         ],
       },
-    });
+    } as ErrorEvent);
     expect(drop).toBe(false);
   });
 
@@ -101,7 +102,7 @@ describe("shouldDropSentryClientEvent", () => {
           },
         ],
       },
-    });
+    } as ErrorEvent);
     expect(injected).toBe(true);
     const paused = shouldDropSentryClientEvent({
       exception: {
@@ -115,7 +116,7 @@ describe("shouldDropSentryClientEvent", () => {
           },
         ],
       },
-    });
+    } as ErrorEvent);
     expect(paused).toBe(true);
     const inApp = shouldDropSentryClientEvent({
       exception: {
@@ -134,7 +135,7 @@ describe("shouldDropSentryClientEvent", () => {
           },
         ],
       },
-    });
+    } as ErrorEvent);
     expect(inApp).toBe(false);
   });
 

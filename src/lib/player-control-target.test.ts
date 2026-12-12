@@ -10,7 +10,7 @@ import {
 describe("isPlayerControlKeyboardTarget", () => {
   it("returns false for non-element targets", () => {
     expect(isPlayerControlKeyboardTarget(null)).toBe(false);
-    expect(isPlayerControlKeyboardTarget({})).toBe(false);
+    expect(isPlayerControlKeyboardTarget({} as EventTarget)).toBe(false);
   });
 });
 

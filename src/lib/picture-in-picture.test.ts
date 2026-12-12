@@ -43,7 +43,7 @@ describe("picture-in-picture", () => {
   it("isVideoInPictureInPicture detects Safari webkitPresentationMode", () => {
     const video = {
       webkitPresentationMode: "picture-in-picture",
-    } as HTMLVideoElement;
+    } as unknown as HTMLVideoElement;
     expect(isVideoInPictureInPicture(video)).toBe(true);
   });
 });

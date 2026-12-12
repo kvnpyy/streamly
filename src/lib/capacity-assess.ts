@@ -63,6 +63,31 @@ function percentile(values: number[], p: number): number {
   return sorted[Math.max(0, idx)] ?? 0;
 }
 
+/**
+ * Trailing rolling averages over `window` consecutive samples (6 × 5-minute
+ * samples ≈ 30 minutes). Brief CPU bursts from background jobs (e.g. niced
+ * VOD transcodes) then no longer dominate the p95, while CPU that stays high
+ * for 30+ minutes still does. A window with no finite values yields NaN
+ * (ignored by percentile). With fewer than `window` samples, returns the
+ * plain values unchanged.
+ */
+function rollingAverages(values: number[], window: number): number[] {
+  if (window <= 1 || values.length < window) return values;
+  const out: number[] = [];
+  for (let i = window - 1; i < values.length; i++) {
+    const slice = values
+      .slice(i - window + 1, i + 1)
+      .filter((v) => Number.isFinite(v));
+    out.push(
+      slice.length ? slice.reduce((a, b) => a + b, 0) / slice.length : NaN
+    );
+  }
+  return out;
+}
+
+/** Samples per rolling CPU window: 6 × 5 min ≈ 30 minutes. */
+const CPU_ROLLING_WINDOW_SAMPLES = 6;
+
 function maxOf(values: number[]): number {
   const clean = values.filter((v) => Number.isFinite(v));
   return clean.length ? Math.max(...clean) : 0;
@@ -109,7 +134,12 @@ export function assessCapacity(input: CapacityAssessInput): {
 
   const ramUsedPctP95 = percentile(ram, 95);
   const ramUsedPctMax = maxOf(ram);
-  const cpuPctP95 = percentile(cpu, 95);
+  // CPU p95 is taken over 30-minute rolling averages, not single 5-minute
+  // samples, so short scheduled/background spikes don't trigger upgrade_soon.
+  const cpuPctP95 = percentile(
+    rollingAverages(cpu, CPU_ROLLING_WINDOW_SAMPLES),
+    95
+  );
   // Disk is sticky — score the latest sample, not the 48h max. Otherwise a
   // prune (cache cleanup) keeps firing upgrade_now until history ages out.
   const diskUsedPct = lastFinite(disk);

@@ -29,7 +29,7 @@ describe("epgListingsHaveParsableTimes", () => {
     expect(epgListingsHaveParsableTimes([])).toBe(false);
     expect(
       epgListingsHaveParsableTimes([
-        { title: "x", start_timestamp: "", stop_timestamp: "" },
+        { start_timestamp: "", stop_timestamp: "" },
       ])
     ).toBe(false);
   });
@@ -37,7 +37,7 @@ describe("epgListingsHaveParsableTimes", () => {
   it("is true when any row parses", () => {
     expect(
       epgListingsHaveParsableTimes([
-        { title: "x", start_timestamp: "1735689600", stop_timestamp: "1735693200" },
+        { start_timestamp: "1735689600", stop_timestamp: "1735693200" },
       ])
     ).toBe(true);
   });

@@ -5,10 +5,10 @@ import type { Category } from "./xtream-types";
 describe("getShelfCategoriesForRegion", () => {
   it("returns North America browse order (CA and 24/7 before bulk US rows)", () => {
     const categories: Category[] = [
-      { category_id: "1", category_name: "[US] USA GENERAL" },
-      { category_id: "2", category_name: "[US] USA NEWS" },
-      { category_id: "3", category_name: "[US] 24/7 ENGLISH MOVIES" },
-      { category_id: "4", category_name: "[CA] CANADA" },
+      { category_id: "1", category_name: "[US] USA GENERAL", parent_id: 0 },
+      { category_id: "2", category_name: "[US] USA NEWS", parent_id: 0 },
+      { category_id: "3", category_name: "[US] 24/7 ENGLISH MOVIES", parent_id: 0 },
+      { category_id: "4", category_name: "[CA] CANADA", parent_id: 0 },
     ];
     const counts = { "1": 10, "2": 8, "3": 50, "4": 20 };
     const index = {

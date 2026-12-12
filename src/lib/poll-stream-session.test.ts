@@ -28,6 +28,6 @@ describe("pollStreamSession", () => {
       .mockResolvedValueOnce({ user: { id: "u2" }, expires: "" } as never);
     const session = await pollStreamSession(1000);
     expect(session?.user?.id).toBe("u2");
-    expect(getSession.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(vi.mocked(getSession).mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
