@@ -12,6 +12,13 @@ export type LiveCatalogBundle = {
   streamIdsByCategory?: Record<string, number[]>;
 };
 
+/**
+ * Catalogues cached before the server cap was raised were cut at exactly this
+ * many streams. Treat them as a miss so they are rebuilt in full instead of
+ * being served (even as stale) with late categories empty.
+ */
+const LEGACY_TRUNCATED_LIVE_STREAM_COUNT = 18_000;
+
 type DiskEnvelope = {
   expiresAt: number;
   bundle: LiveCatalogBundle;
@@ -51,6 +58,9 @@ export async function readLiveCatalogDisk(
     if (!env?.bundle || typeof env.expiresAt !== "number") return null;
     if (env.expiresAt <= nowMs && !opts?.allowStale) return null;
     if (!Array.isArray(env.bundle.categories) || !Array.isArray(env.bundle.streams)) {
+      return null;
+    }
+    if (env.bundle.streams.length === LEGACY_TRUNCATED_LIVE_STREAM_COUNT) {
       return null;
     }
     return env.bundle;

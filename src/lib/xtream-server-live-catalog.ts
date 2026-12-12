@@ -1,7 +1,7 @@
 import { fetchXtreamUpstreamJson, type XtreamServerCreds } from "@/lib/xtream-server-upstream";
 import {
   finalizeLiveCatalogAsync,
-  MAX_LIVE_CATALOG_STREAMS,
+  MAX_SERVER_LIVE_CATALOG_STREAMS,
   normalizeLiveStreamsPayloadAsync,
 } from "@/lib/xtream-live-catalog";
 import { buildLiveCategoryCounts } from "@/lib/live-category-counts";
@@ -65,7 +65,11 @@ export async function fetchLiveCatalogOnServer(
   if (direct.length > 0) {
     return bundleWithCounts(
       categories,
-      await finalizeLiveCatalogAsync(direct, signal)
+      await finalizeLiveCatalogAsync(
+        direct,
+        signal,
+        MAX_SERVER_LIVE_CATALOG_STREAMS
+      )
     );
   }
 
@@ -83,7 +87,7 @@ export async function fetchLiveCatalogOnServer(
     if (signal?.aborted) {
       throw new DOMException("Aborted", "AbortError");
     }
-    if (merged.length >= MAX_LIVE_CATALOG_STREAMS) break;
+    if (merged.length >= MAX_SERVER_LIVE_CATALOG_STREAMS) break;
 
     const slice = categories.slice(i, i + CATEGORY_FETCH_CONCURRENCY);
     const settled = await Promise.allSettled(
@@ -109,6 +113,10 @@ export async function fetchLiveCatalogOnServer(
 
   return bundleWithCounts(
     categories,
-    await finalizeLiveCatalogAsync(merged, signal)
+    await finalizeLiveCatalogAsync(
+      merged,
+      signal,
+      MAX_SERVER_LIVE_CATALOG_STREAMS
+    )
   );
 }

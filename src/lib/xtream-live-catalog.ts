@@ -5,6 +5,15 @@ import { resolveProviderMediaUrl } from "@/lib/image-proxy";
 /** Hard cap — panels with 30k+ channels freeze the browser if merged in one tick. */
 export const MAX_LIVE_CATALOG_STREAMS = 18_000;
 
+/**
+ * Cap for the catalogue the VPS keeps and searches. It is much higher than the
+ * browser cap on purpose: shelves, category counts and search are built on the
+ * server, and cutting the provider's list at 18k silently empties every
+ * category that sits late in the panel's order (for example Asia and the
+ * Philippines on a 25k-channel panel).
+ */
+export const MAX_SERVER_LIVE_CATALOG_STREAMS = 60_000;
+
 const NORMALIZE_CHUNK = 1_500;
 
 function extractLiveStreamsRows(raw: unknown): unknown[] {
@@ -140,9 +149,10 @@ export async function dedupeLiveStreamsByIdAsync(
 
 export async function finalizeLiveCatalogAsync(
   rows: LiveStream[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  maxStreams: number = MAX_LIVE_CATALOG_STREAMS
 ): Promise<LiveStream[]> {
   const deduped = await dedupeLiveStreamsByIdAsync(rows, signal);
-  if (deduped.length <= MAX_LIVE_CATALOG_STREAMS) return deduped;
-  return deduped.slice(0, MAX_LIVE_CATALOG_STREAMS);
+  if (deduped.length <= maxStreams) return deduped;
+  return deduped.slice(0, maxStreams);
 }
