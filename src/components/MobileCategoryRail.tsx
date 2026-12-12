@@ -1,4 +1,5 @@
 "use client";
+import { formatCategoryLabel } from "@/lib/category-label";
 
 import { useTvBrowser } from "@/components/TvBrowserProvider";
 import { cn } from "@/lib/utils";
@@ -80,7 +81,7 @@ export function MobileCategoryRail({
               role="tab"
               key={id}
               aria-selected={active}
-              title={c.category_name}
+              title={formatCategoryLabel(c.category_name)}
               onClick={() => onChange(id)}
               className={cn(
                 "shrink-0 snap-start min-h-11 max-w-[min(72vw,240px)] px-4 rounded-full text-sm font-medium border transition-colors flex items-center gap-1.5 active:scale-[0.98]",
@@ -91,7 +92,7 @@ export function MobileCategoryRail({
                   : "bg-(--bg-2) border-(--line) text-(--text-dim)"
               )}
             >
-              <span className="truncate">{c.category_name}</span>
+              <span className="truncate">{formatCategoryLabel(c.category_name)}</span>
               {typeof count === "number" && (
                 <span className="text-[11px] text-(--text-muted) tabular-nums shrink-0">
                   {count}

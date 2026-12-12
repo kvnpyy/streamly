@@ -1,4 +1,5 @@
 "use client";
+import { formatCategoryLabel } from "@/lib/category-label";
 
 import type { Category } from "@/lib/xtream-types";
 import {
@@ -346,7 +347,7 @@ export function CategoryVisibilitySection() {
                     {checked ? <Check className="size-3.5" /> : null}
                   </span>
                   <span className="flex-1 min-w-0 text-sm truncate text-(--text)">
-                    {c.category_name}
+                    {formatCategoryLabel(c.category_name)}
                   </span>
                 </button>
               </li>

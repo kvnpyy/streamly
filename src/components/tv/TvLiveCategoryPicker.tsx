@@ -1,4 +1,5 @@
 "use client";
+import { formatCategoryLabel } from "@/lib/category-label";
 
 import { TvCategoryGrid } from "@/components/tv/TvCategoryGrid";
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
@@ -85,7 +86,7 @@ export function TvLiveCategoryPicker({
     () =>
       visible.map((c) => ({
         id: String(c.category_id),
-        label: c.category_name,
+        label: formatCategoryLabel(c.category_name),
         count: countById?.[String(c.category_id)],
       })),
     [visible, countById]
@@ -158,7 +159,7 @@ export function TvLiveCategoryPicker({
               onSelect={(id) => {
                 const cat = categories.find((c) => String(c.category_id) === id);
                 if (!cat) return;
-                onSelect(id, cat.category_name);
+                onSelect(id, formatCategoryLabel(cat.category_name));
                 onClose();
               }}
             />

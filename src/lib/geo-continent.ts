@@ -12,6 +12,7 @@
  */
 
 import { inferCountryFromCategory, parseChannelMeta } from "@/lib/channel-meta";
+import { classifiedTvRegion } from "@/lib/category-classifier";
 import type { Category } from "@/lib/xtream-types";
 
 export type TvRegion =
@@ -500,6 +501,8 @@ const REGIONAL_BLOCK_TOKENS = new Set([
   "LATAM",
   "ARAB",
   "ARABIC",
+  "AR",
+  "SA",
 ]);
 
 function isRegionalBlockToken(token: string): boolean {
@@ -518,6 +521,19 @@ export function normalizeCountryIso(token: string | null | undefined): string | 
   return null;
 }
 
+const ARABIC_SCRIPT = /[\u0600-\u06FF]/;
+const ARABIC_BLOCK_WORDS =
+  /\b(ARABIC|ARAB|BEIN|SHAHID|OSN|ROTANA|MBC|STC|ALWAN|TOD|SHASHA|ALKASS|AL-KASS|QURAN|ISLAMIC|MUSLIM)\b/i;
+
+/** True when an "AR|" title is the Arabic block rather than Argentina. */
+function looksArabicBlock(name: string): boolean {
+  if (ARABIC_SCRIPT.test(name) || ARABIC_BLOCK_WORDS.test(name)) return true;
+  // Plain "AR| SPORT", "AR| NETFLIX": Arabic unless it names a Latin American country.
+  return !/\b(ARGENTINA|LATINO|MEXICO|BRASIL|BRAZIL|CHILE|COLOMBIA|PERU|URUGUAY)\b/i.test(
+    name
+  );
+}
+
 /** ISO-2 from a category title (prefix + full country names). */
 export function getCategoryCountryIso(categoryName: string): string | null {
   const rawPrefix = extractCountryCode(categoryName);
@@ -527,8 +543,17 @@ export function getCategoryCountryIso(categoryName: string): string | null {
     const fromPrefix = normalizeCountryIso(rawPrefix);
     if (fromPrefix) {
       const inferred = inferCountryFromCategory(categoryName);
-      if (inferred && isRegionalBlockToken(fromPrefix)) {
+      if (inferred && inferred !== fromPrefix && isRegionalBlockToken(fromPrefix)) {
         return inferred;
+      }
+      // "AR|" means Arabic on most panels but Argentina on some ("AR| ARGENTINA").
+      // Without a country name, an Arabic-looking title is the Arabic block.
+      if (
+        fromPrefix === "AR" &&
+        !/\bargentin/i.test(categoryName) &&
+        looksArabicBlock(categoryName)
+      ) {
+        return "ARAB";
       }
       return fromPrefix;
     }
@@ -563,7 +588,7 @@ export function countryIsoToTvRegion(iso: string): TvRegion | null {
 }
 
 const ASIA_COUNTRY_NAMES =
-  /\b(INDIA|PAKISTAN|BANGLADESH|PHILIPPINES?|PHILIPINES?|PHILIPENNES|FILIPINO|PINOY|VIETNAM|THAILAND|INDONESIA|MALAYSIA|MALASIA|SINGAPORE|KOREA|JAPAN|CHINA|HONG\s*KONG|TAIWAN|ARMENIA|AZERBAIJAN|KAZAKHSTAN|UZBEKISTAN|TAJIKISTAN|KYRGYZSTAN|TURKMENISTAN|AFGHANISTAN|NEPAL|SRI\s*LANKA|BHUTAN|MALDIVES|MYANMAR|BURMA|CAMBODIA|MONGOLIA|BRUNEI|MACAU|MACAO)\b/i;
+  /\b(INDIA|PAKISTAN|BANGLADESH|PHILIPPINES?|PHILIPINES?|PHILIPENNES|FILIPINO|PINOY|VIETNAM|THAILAND|INDONESIA|MALAYSIA|MALASIA|SINGAPORE|KOREA|JAPAN|CHINA|HONG\s*KONG|TAIWAN|ARMENIA|GEORGIE|GEORGIA|AZERBAIJAN|KAZAKHSTAN|UZBEKISTAN|TAJIKISTAN|KYRGYZSTAN|TURKMENISTAN|AFGHANISTAN|NEPAL|SRI\s*LANKA|BHUTAN|MALDIVES|MYANMAR|BURMA|CAMBODIA|MONGOLIA|BRUNEI|MACAU|MACAO)\b/i;
 
 /** Pan-regional IPTV labels without ISO codes (Arabic rows, Latino blocks, …). */
 const PAN_REGION_SIGNALS: ReadonlyArray<{ pattern: RegExp; region: TvRegion }> =
@@ -596,6 +621,10 @@ const PAN_REGION_SIGNALS: ReadonlyArray<{ pattern: RegExp; region: TvRegion }> =
  * Detect Middle East / Latin America / … blocks from free-text IPTV labels
  * when no ISO prefix is present (e.g. "Arabic Entertainment", "ARGENTINA HD").
  */
+const SOUTH_AMERICA_PREFIX = /^\s*\|?\s*SA\s*\|/;
+const SOUTH_AMERICA_WORDS =
+  /\b(LATINO|CARIB\w*|CARRIB\w*|HAITI|SURINAME|GUYANA|BRAZIL|BRASIL|ARGENTINA|MEXICO|COLOMBIA|CHILE|PERU)\b/i;
+
 export function detectPanRegionalSignal(text: string): TvRegion | null {
   // Fold accents so "ARMENİA" (dotted capital İ) matches ARMENIA.
   const t = text
@@ -603,6 +632,12 @@ export function detectPanRegionalSignal(text: string): TvRegion | null {
     .replace(/[\u0300-\u036f]/g, "")
     .trim();
   if (!t) return null;
+  // "|SA|" is South America on some panels, not Saudi Arabia.
+  if (SOUTH_AMERICA_PREFIX.test(t) && SOUTH_AMERICA_WORDS.test(t)) {
+    return "Latin America";
+  }
+  // Titles written in Arabic script are Arabic TV.
+  if (ARABIC_SCRIPT.test(text) && !/[A-Za-z]{3,}/.test(text)) return "Middle East";
   for (const { pattern, region } of PAN_REGION_SIGNALS) {
     if (pattern.test(t)) return region;
   }
@@ -614,6 +649,9 @@ export function detectPanRegionalSignal(text: string): TvRegion | null {
  * Returns null when no country is detected (generic — Sports, Movies, …).
  */
 export function getCategoryRegion(categoryName: string): TvRegion | null {
+  // Provider-agnostic table classifier first; the older rules below stay as a fallback.
+  const tableRegion = classifiedTvRegion(categoryName);
+  if (tableRegion) return tableRegion;
   const pan = detectPanRegionalSignal(categoryName);
   if (pan) return pan;
   const iso = getCategoryCountryIso(categoryName);
@@ -625,6 +663,8 @@ export function getCategoryRegion(categoryName: string): TvRegion | null {
  * Get the continent region for a channel name.
  */
 export function getStreamRegion(channelName: string): TvRegion | null {
+  const tableRegion = classifiedTvRegion(channelName);
+  if (tableRegion) return tableRegion;
   const pan = detectPanRegionalSignal(channelName);
   if (pan) return pan;
   const iso = getStreamCountryIso(channelName);

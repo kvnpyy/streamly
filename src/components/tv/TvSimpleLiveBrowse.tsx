@@ -1,4 +1,5 @@
 "use client";
+import { formatCategoryLabel } from "@/lib/category-label";
 
 import { TvCategoryGrid } from "@/components/tv/TvCategoryGrid";
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
@@ -68,7 +69,7 @@ export function TvSimpleLiveBrowse({ shell }: TvSimpleLiveBrowseProps) {
     () =>
       visibleCategories.map((c) => ({
         id: String(c.category_id),
-        label: c.category_name,
+        label: formatCategoryLabel(c.category_name),
         count: countById[String(c.category_id)],
       })),
     [visibleCategories, countById]

@@ -1,4 +1,5 @@
 "use client";
+import { formatCategoryLabel } from "@/lib/category-label";
 
 import {
   buildNameSearchIndex,
@@ -332,7 +333,7 @@ export function CategoryPicker({
         const id = String(c.category_id);
         return {
           id,
-          label: c.category_name,
+          label: formatCategoryLabel(c.category_name),
           count: countById?.[id],
         };
       }),

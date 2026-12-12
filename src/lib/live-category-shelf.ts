@@ -4,6 +4,7 @@ import {
   streamMatchesRegion,
   type TvRegion,
 } from "@/lib/geo-continent";
+import { formatCategoryLabel } from "@/lib/category-label";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 
 export type LiveShelfMeta = {
@@ -170,7 +171,7 @@ export function buildLiveShelfMeta(
 
   return {
     id: String(category.category_id),
-    title: category.category_name,
+    title: formatCategoryLabel(category.category_name),
     preview,
     total,
   };

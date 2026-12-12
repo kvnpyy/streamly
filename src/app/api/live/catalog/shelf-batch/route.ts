@@ -3,6 +3,7 @@ import {
   collectRegionalShelfPreview,
 } from "@/lib/live-category-shelf";
 import type { TvRegion } from "@/lib/geo-continent";
+import { formatCategoryLabel } from "@/lib/category-label";
 import { getShelfCategoriesForRegion } from "@/lib/live-catalog-shelf-category-cache";
 import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
 import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
@@ -90,7 +91,7 @@ export async function GET(req: NextRequest) {
         counts[catId] ?? counts[String(Number(catId))] ?? ids.length;
       shelves.push({
         id: catId,
-        title: category.category_name,
+        title: formatCategoryLabel(category.category_name),
         preview,
         total,
       });
