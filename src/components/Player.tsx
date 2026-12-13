@@ -3,9 +3,9 @@
 import { mobileShellMediaQuery } from "@/lib/shell-layout";
 import { cn, formatTime } from "@/lib/utils";
 import { useShortEPG, useFullEPG, decodeEpgText } from "@/lib/hooks";
+import { pickHeaderNowListing } from "@/lib/epg-text";
 import {
   epgListingsHaveParsableTimes,
-  epgProgramRangeUnixSec,
 } from "@/lib/epg-time";
 import {
   buildImageProxy,
@@ -610,9 +610,11 @@ export function PlayerOverlay() {
     epgDrawerRows.length === 0 &&
     (epgFull.isFetching || epgShort.isLoading);
 
+  // Tick while a live channel is open (not only while the schedule drawer is
+  // open) so the header "Now:" line knows the current time.
   const clockMs = useTickingClockMs(
-    open && isLive && showEpg ? 60_000 : null,
-    open && isLive && showEpg ? epgHeaderListings : null
+    open && isLive ? 60_000 : null,
+    open && isLive ? epgHeaderListings : null
   );
 
   /** Provider URL for copy/open-in-VLC (not used for Chromecast). */
@@ -3173,12 +3175,7 @@ export function PlayerOverlay() {
   const nowEpg = useMemo(() => {
     const list = epgHeaderListings;
     const nowSec = Math.floor(clockMs / 1000);
-    return (
-      list.find((p) => {
-        const r = epgProgramRangeUnixSec(p);
-        return r !== null && r.start <= nowSec && r.end > nowSec;
-      }) || list[0]
-    );
+    return pickHeaderNowListing(list, nowSec);
   }, [epgHeaderListings, clockMs]);
 
   const instantPlayerTransition =

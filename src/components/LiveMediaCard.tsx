@@ -22,7 +22,7 @@ import {
   useInView,
   useNow,
 } from "@/lib/hooks";
-import { epgProgramRangeUnixSec } from "@/lib/epg-time";
+import { findNowPlayingListing } from "@/lib/epg-text";
 import {
   getCachedEpgTitle,
   setCachedEpgTitle,
@@ -77,11 +77,7 @@ export function LiveMediaCard({
   const now = useNow(60_000);
 
   const nowPlaying = useMemo(() => {
-    let current = programs.find((p) => {
-      const r = epgProgramRangeUnixSec(p);
-      return r !== null && r.start <= now && now < r.end;
-    });
-    if (!current) current = programs.find((p) => p.now_playing === 1);
+    const current = findNowPlayingListing(programs, now);
     return current ? decodeEpgText(current.title) : undefined;
   }, [programs, now]);
 

@@ -14,6 +14,7 @@ import {
   useNow,
 } from "@/lib/hooks";
 import { epgProgramRangeUnixSec } from "@/lib/epg-time";
+import { findNowPlayingListing } from "@/lib/epg-text";
 import { useAuth } from "@/store/auth";
 import { useEffect, useMemo, useState } from "react";
 
@@ -98,11 +99,7 @@ export function LiveChannelTile({
     nowEnd,
     nextStart,
   } = useMemo(() => {
-    let current = programs.find((p) => {
-      const r = epgProgramRangeUnixSec(p);
-      return r !== null && r.start <= now && now < r.end;
-    });
-    if (!current) current = programs.find((p) => p.now_playing === 1);
+    const current = findNowPlayingListing(programs, now);
     const next = programs.find((p) => {
       const r = epgProgramRangeUnixSec(p);
       return r !== null && r.start > now;

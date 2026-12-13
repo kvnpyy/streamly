@@ -29,6 +29,14 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.15.3] — 2026-12-12
+
+The player’s “Now” line shows the programme that is actually on, or nothing, instead of the first listing.
+
+### Fixed
+- The “Now” line in the player showed the first guide listing whenever the schedule panel was closed, because its clock only ran while that panel was open. It now picks the programme whose times cover the current time.
+- When the guide’s times can be read and no programme covers the current time, “Now” is hidden instead of showing a listing that isn’t on. The provider’s “now playing” flag is only used when the listings have no usable times.
+
 ## [0.15.2] — 2026-12-12
 
 Settings no longer error on TV-box browsers that turn off local storage, and Outlook link-scanner noise is gone from error reports.
