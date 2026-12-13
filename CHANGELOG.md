@@ -29,6 +29,14 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.15.2] — 2026-12-12
+
+Settings no longer error on TV-box browsers that turn off local storage, and Outlook link-scanner noise is gone from error reports.
+
+### Fixed
+- On some Android TV-box browsers, saving a setting such as TV browsing threw an error because the browser has no local storage. Settings now fall back to memory for the session and never throw.
+- Error reports no longer include the "Object Not Found Matching Id" errors that Microsoft Outlook's link scanner causes when it checks links to the login page.
+
 ## [0.15.1] — 2026-12-12
 
 Live TV regions now understand category names from any provider, and category labels drop provider prefixes.
