@@ -1,3 +1,4 @@
+import { safeSessionStorage } from "@/lib/safe-web-storage";
 /** sessionStorage guard — one automatic reload per tab session. */
 export const CHUNK_RELOAD_SESSION_KEY = "streamly-chunk-reload-v1";
 
@@ -21,8 +22,8 @@ export function isChunkLoadFailure(reason: unknown): boolean {
 export function reloadForStaleChunks(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    if (sessionStorage.getItem(CHUNK_RELOAD_SESSION_KEY)) return false;
-    sessionStorage.setItem(CHUNK_RELOAD_SESSION_KEY, "1");
+    if (safeSessionStorage.getItem(CHUNK_RELOAD_SESSION_KEY)) return false;
+    safeSessionStorage.setItem(CHUNK_RELOAD_SESSION_KEY, "1");
   } catch {
     /* private mode */
   }
@@ -34,7 +35,7 @@ export function reloadForStaleChunks(): boolean {
 
 export function clearChunkReloadGuard(): void {
   try {
-    sessionStorage.removeItem(CHUNK_RELOAD_SESSION_KEY);
+    safeSessionStorage.removeItem(CHUNK_RELOAD_SESSION_KEY);
   } catch {
     /* noop */
   }

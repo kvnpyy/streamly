@@ -12,6 +12,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { MOBILE_BOTTOM_NAV_CLEARANCE } from "@/lib/shell-layout";
 import { cn } from "@/lib/utils";
 import { usePlayer } from "@/store/player";
+import { safeLocalStorage } from "@/lib/safe-web-storage";
 
 const SHOW = isCookieConsentBannerEnabled();
 
@@ -25,7 +26,7 @@ export function CookieConsentBar() {
     if (!SHOW) return;
     queueMicrotask(() => {
       try {
-        if (!localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY)) setVisible(true);
+        if (!safeLocalStorage.getItem(COOKIE_CONSENT_STORAGE_KEY)) setVisible(true);
       } catch {
         setVisible(true);
       }
@@ -34,7 +35,7 @@ export function CookieConsentBar() {
 
   function persist(choice: CookieConsentChoice) {
     try {
-      localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, choice);
+      safeLocalStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, choice);
     } catch {
       /* quota / private mode */
     }

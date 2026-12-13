@@ -3,6 +3,7 @@
 import { isCoarsePointerLargeScreen } from "@/lib/living-room-detect";
 import { usePrefs } from "@/store/preferences";
 import { useEffect } from "react";
+import { safeLocalStorage } from "@/lib/safe-web-storage";
 
 const BOOT_KEY = "streamly-living-room-boot";
 
@@ -18,9 +19,9 @@ export function LivingRoomBootstrap() {
     if (comfortTvBrowsing) return;
     if (!isCoarsePointerLargeScreen()) return;
     try {
-      if (localStorage.getItem(BOOT_KEY) === "1") return;
+      if (safeLocalStorage.getItem(BOOT_KEY) === "1") return;
       setComfortTvBrowsing(true);
-      localStorage.setItem(BOOT_KEY, "1");
+      safeLocalStorage.setItem(BOOT_KEY, "1");
     } catch {
       setComfortTvBrowsing(true);
     }

@@ -27,6 +27,8 @@ Sentry.init({
     /^Load failed/i,
     /^Failed to fetch/i,
     /NetworkError when attempting to fetch resource/i,
+    /** Outlook SafeLinks / Microsoft Office link scanners, not real users. */
+    /Object Not Found Matching Id:\d+, MethodName:\w+/i,
   ],
   beforeSend(event) {
     if (shouldDropSentryClientEvent(event)) return null;

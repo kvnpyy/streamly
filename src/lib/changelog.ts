@@ -11,6 +11,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "0.15.2",
+    date: "2026-12-12",
+    summary:
+      "Settings no longer error on TV-box browsers that turn off local storage, and Outlook link-scanner noise is gone from error reports.",
+    highlights: [
+      "On some Android TV-box browsers, saving a setting such as TV browsing threw an error because the browser has no local storage. Settings now fall back to memory for the session and never throw.",
+      "Error reports no longer include the \"Object Not Found Matching Id\" errors that Microsoft Outlook's link scanner causes when it checks links to the login page.",
+    ],
+  },
+  {
     version: "0.15.1",
     date: "2026-12-12",
     summary:

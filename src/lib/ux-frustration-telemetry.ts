@@ -12,6 +12,7 @@ import {
   type UxFrustrationEvent,
   type UxKind,
 } from "@/lib/ux-frustration";
+import { safeSessionStorage } from "@/lib/safe-web-storage";
 
 const tracker = new UxFrustrationTracker();
 const RELOAD_KEY = "ux-reload-v1";
@@ -134,7 +135,7 @@ export function reportUxSeekOutcome(input: {
 function readReloadMemory(): ReloadMemory | null {
   if (typeof sessionStorage === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(RELOAD_KEY);
+    const raw = safeSessionStorage.getItem(RELOAD_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ReloadMemory;
     if (!parsed || typeof parsed.path !== "string" || typeof parsed.count !== "number") {
@@ -158,8 +159,8 @@ export function reportUxPageReload(input: {
     stored: readReloadMemory(),
   });
   try {
-    if (assessed.next) sessionStorage.setItem(RELOAD_KEY, JSON.stringify(assessed.next));
-    else sessionStorage.removeItem(RELOAD_KEY);
+    if (assessed.next) safeSessionStorage.setItem(RELOAD_KEY, JSON.stringify(assessed.next));
+    else safeSessionStorage.removeItem(RELOAD_KEY);
   } catch {
     /* private mode */
   }

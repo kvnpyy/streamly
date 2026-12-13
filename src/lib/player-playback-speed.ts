@@ -1,3 +1,4 @@
+import { safeLocalStorage } from "@/lib/safe-web-storage";
 const STORAGE_KEY = "iptv-player-playback-speed-v1";
 
 export const PLAYBACK_SPEED_OPTIONS = [
@@ -29,7 +30,7 @@ export function playbackSpeedLabel(rate: number): string {
 export function readPreferredPlaybackSpeed(): PlaybackSpeedOption {
   if (typeof window === "undefined") return 1;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = safeLocalStorage.getItem(STORAGE_KEY);
     if (raw == null || raw === "") return 1;
     return normalizePlaybackSpeed(parseFloat(raw));
   } catch {
@@ -40,7 +41,7 @@ export function readPreferredPlaybackSpeed(): PlaybackSpeedOption {
 export function writePreferredPlaybackSpeed(rate: number): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(
+    safeLocalStorage.setItem(
       STORAGE_KEY,
       String(normalizePlaybackSpeed(rate))
     );

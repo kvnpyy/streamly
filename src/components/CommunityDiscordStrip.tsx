@@ -19,6 +19,7 @@ import {
   useState,
   type SyntheticEvent,
 } from "react";
+import { safeLocalStorage } from "@/lib/safe-web-storage";
 
 const COLLAPSE_MS = 220;
 
@@ -27,7 +28,7 @@ type StripPhase = "pending" | "open" | "closing" | "gone";
 function persistDismiss() {
   scheduleWhenIdle(() => {
     try {
-      localStorage.setItem(DISCORD_STRIP_DISMISS_KEY, "1");
+      safeLocalStorage.setItem(DISCORD_STRIP_DISMISS_KEY, "1");
     } catch {
       /* quota / private mode */
     }
@@ -43,7 +44,7 @@ export function CommunityDiscordStrip({ className }: { className?: string }) {
 
   useEffect(() => {
     try {
-      const hidden = localStorage.getItem(DISCORD_STRIP_DISMISS_KEY) === "1";
+      const hidden = safeLocalStorage.getItem(DISCORD_STRIP_DISMISS_KEY) === "1";
       queueMicrotask(() => setPhase(hidden ? "gone" : "open"));
     } catch {
       queueMicrotask(() => setPhase("open"));

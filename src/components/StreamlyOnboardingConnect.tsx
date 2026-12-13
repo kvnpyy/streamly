@@ -31,6 +31,7 @@ import { usePrefs } from "@/store/preferences";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { safeSessionStorage } from "@/lib/safe-web-storage";
 
 type Tab = "xtream" | "m3u" | "pin";
 
@@ -86,7 +87,7 @@ export function StreamlyOnboardingConnect() {
   useEffect(() => {
     if (!authBootstrapReady || !streamlySignedIn) return;
     try {
-      const stored = sessionStorage.getItem("iptv-bootstrap-activate-error");
+      const stored = safeSessionStorage.getItem("iptv-bootstrap-activate-error");
       if (stored) queueMicrotask(() => setSavedError(stored));
     } catch {
       /* private mode */
@@ -147,7 +148,7 @@ export function StreamlyOnboardingConnect() {
       if (merged) writeAuthSessionBridge(creds, merged);
       setActiveSavedId(id);
       try {
-        sessionStorage.removeItem("iptv-bootstrap-activate-error");
+        safeSessionStorage.removeItem("iptv-bootstrap-activate-error");
       } catch {
         /* noop */
       }

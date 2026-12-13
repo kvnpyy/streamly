@@ -8,10 +8,11 @@ import {
   type LibraryDiscordNudgeDecision,
 } from "@/lib/library-discord-nudge";
 import { useEffect, useState } from "react";
+import { safeLocalStorage, safeSessionStorage } from "@/lib/safe-web-storage";
 
 function readSessionDecision(): LibraryDiscordNudgeDecision | null {
   try {
-    const value = sessionStorage.getItem(LIBRARY_DISCORD_NUDGE_SESSION_KEY);
+    const value = safeSessionStorage.getItem(LIBRARY_DISCORD_NUDGE_SESSION_KEY);
     if (value === "show" || value === "hide") return value;
   } catch {
     /* private mode */
@@ -21,7 +22,7 @@ function readSessionDecision(): LibraryDiscordNudgeDecision | null {
 
 function readStoredSessions(): number {
   try {
-    const raw = localStorage.getItem(LIBRARY_DISCORD_NUDGE_STATE_KEY);
+    const raw = safeLocalStorage.getItem(LIBRARY_DISCORD_NUDGE_STATE_KEY);
     const n = raw ? Number(raw) : 0;
     return Number.isFinite(n) ? n : 0;
   } catch {
@@ -32,7 +33,7 @@ function readStoredSessions(): number {
 /** Desktop already shows the Discord strip until it is dismissed. */
 function discordStripIsVisible(): boolean {
   try {
-    if (localStorage.getItem(DISCORD_STRIP_DISMISS_KEY) === "1") return false;
+    if (safeLocalStorage.getItem(DISCORD_STRIP_DISMISS_KEY) === "1") return false;
   } catch {
     return false;
   }
@@ -58,11 +59,11 @@ export function LibraryDiscordNudge() {
 
     if (!existing) {
       try {
-        localStorage.setItem(
+        safeLocalStorage.setItem(
           LIBRARY_DISCORD_NUDGE_STATE_KEY,
           String(decision.sessions)
         );
-        sessionStorage.setItem(
+        safeSessionStorage.setItem(
           LIBRARY_DISCORD_NUDGE_SESSION_KEY,
           decision.sessionDecision
         );

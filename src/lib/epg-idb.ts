@@ -1,3 +1,4 @@
+import { safeLocalStorage } from "@/lib/safe-web-storage";
 /**
  * Per-key IndexedDB store for EPG titles — avoids parsing one giant localStorage JSON blob.
  */
@@ -108,11 +109,11 @@ function readIdbBatch(
 /** One-time migration from legacy localStorage blob → IndexedDB keys. */
 export async function migrateLegacyLocalStorageEpg(): Promise<void> {
   if (typeof window === "undefined") return;
-  if (localStorage.getItem(MIGRATED_FLAG) === "1") return;
+  if (safeLocalStorage.getItem(MIGRATED_FLAG) === "1") return;
 
   let legacy: Record<string, EpgCacheEntry> = {};
   try {
-    const raw = localStorage.getItem(LEGACY_LS_KEY);
+    const raw = safeLocalStorage.getItem(LEGACY_LS_KEY);
     if (raw) legacy = JSON.parse(raw) as Record<string, EpgCacheEntry>;
   } catch {
     legacy = {};
@@ -127,8 +128,8 @@ export async function migrateLegacyLocalStorageEpg(): Promise<void> {
   }
 
   try {
-    localStorage.removeItem(LEGACY_LS_KEY);
-    localStorage.setItem(MIGRATED_FLAG, "1");
+    safeLocalStorage.removeItem(LEGACY_LS_KEY);
+    safeLocalStorage.setItem(MIGRATED_FLAG, "1");
   } catch {
     /* private mode */
   }

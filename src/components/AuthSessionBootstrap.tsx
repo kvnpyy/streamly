@@ -25,6 +25,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { safeSessionStorage } from "@/lib/safe-web-storage";
 
 const AuthBootstrapReadyContext = createContext(false);
 
@@ -170,7 +171,7 @@ export function AuthSessionBootstrap({ children }: { children: ReactNode }) {
       if (cancelled) return false;
       if (!activated) {
         try {
-          sessionStorage.setItem(
+          safeSessionStorage.setItem(
             "iptv-bootstrap-activate-error",
             "Could not restore your saved playlist. Try again or reconnect below."
           );

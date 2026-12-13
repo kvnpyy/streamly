@@ -6,66 +6,10 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { usePrefs } from "@/store/preferences";
-
-/** Never throw — iOS Private / quota / WebKit can throw on localStorage access. */
-function safeLocalStorage(): Storage {
-  if (typeof window === "undefined") {
-    const noop = () => {};
-    return {
-      length: 0,
-      clear: noop,
-      getItem: () => null,
-      key: () => null,
-      removeItem: noop,
-      setItem: noop,
-    } as Storage;
-  }
-  const ls = window.localStorage;
-  return {
-    get length() {
-      try {
-        return ls.length;
-      } catch {
-        return 0;
-      }
-    },
-    clear() {
-      try {
-        ls.clear();
-      } catch {
-        /* noop */
-      }
-    },
-    getItem(key: string) {
-      try {
-        return ls.getItem(key);
-      } catch {
-        return null;
-      }
-    },
-    key(index: number) {
-      try {
-        return ls.key(index);
-      } catch {
-        return null;
-      }
-    },
-    removeItem(key: string) {
-      try {
-        ls.removeItem(key);
-      } catch {
-        /* noop */
-      }
-    },
-    setItem(key: string, value: string) {
-      try {
-        ls.setItem(key, value);
-      } catch {
-        /* noop */
-      }
-    },
-  };
-}
+import {
+  safeLocalStorage,
+  safeSessionStorage,
+} from "@/lib/safe-web-storage";
 
 type AuthState = {
   creds: XtreamCredentials | null;
@@ -90,7 +34,7 @@ export function writeAuthSessionBridge(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(
+    safeSessionStorage.setItem(
       AUTH_SESSION_BRIDGE_KEY,
       JSON.stringify({ creds, account, at: Date.now() })
     );
@@ -106,7 +50,7 @@ export function peekAuthSessionBridge(): {
 } | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(AUTH_SESSION_BRIDGE_KEY);
+    const raw = safeSessionStorage.getItem(AUTH_SESSION_BRIDGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as {
       creds?: XtreamCredentials;
@@ -115,7 +59,7 @@ export function peekAuthSessionBridge(): {
     };
     if (!parsed.creds || typeof parsed.at !== "number") return null;
     if (Date.now() - parsed.at > BRIDGE_MAX_AGE_MS) {
-      sessionStorage.removeItem(AUTH_SESSION_BRIDGE_KEY);
+      safeSessionStorage.removeItem(AUTH_SESSION_BRIDGE_KEY);
       return null;
     }
     return { creds: parsed.creds, account: parsed.account ?? null };
@@ -126,7 +70,7 @@ export function peekAuthSessionBridge(): {
 
 export function clearAuthSessionBridge(): void {
   try {
-    sessionStorage.removeItem(AUTH_SESSION_BRIDGE_KEY);
+    safeSessionStorage.removeItem(AUTH_SESSION_BRIDGE_KEY);
   } catch {
     /* noop */
   }
@@ -170,7 +114,7 @@ export const useAuth = create<AuthState>()(
     {
       name: "iptv-auth",
       version: 1,
-      storage: createJSONStorage(() => safeLocalStorage()),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         creds: state.creds,
         account: state.account,

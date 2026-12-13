@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useCallback, useState } from "react";
+import { safeSessionStorage } from "@/lib/safe-web-storage";
 
 const STORAGE_KEY = "iptv-dismiss-tv-remote-hints";
 
@@ -20,7 +21,7 @@ export function TvPlayerRemoteHints({
   const [dismissed, setDismissed] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
-      return sessionStorage.getItem(STORAGE_KEY) === "1";
+      return safeSessionStorage.getItem(STORAGE_KEY) === "1";
     } catch {
       return false;
     }
@@ -28,7 +29,7 @@ export function TvPlayerRemoteHints({
 
   const dismiss = useCallback(() => {
     try {
-      sessionStorage.setItem(STORAGE_KEY, "1");
+      safeSessionStorage.setItem(STORAGE_KEY, "1");
     } catch {
       /* noop */
     }

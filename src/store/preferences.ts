@@ -12,7 +12,8 @@ import {
   trimVodResumeSnapshot,
 } from "@/lib/watch-state-sync";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "@/lib/safe-web-storage";
 import type { TvRegion } from "@/lib/geo-continent";
 
 /** Same rules as `normalizeServer` in `@/lib/utils` — inlined here so this
@@ -435,6 +436,8 @@ export const usePrefs = create<PrefsState>()(
     }),
     {
       name: "iptv-prefs",
+      /** Safe storage: TV-box WebViews can expose localStorage as null. */
+      storage: createJSONStorage(() => safeLocalStorage),
       version: 8,
       /** Defer localStorage parse — `PrefsRehydrateBootstrap` rehydrates on idle. */
       skipHydration: true,
