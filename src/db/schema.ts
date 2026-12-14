@@ -82,6 +82,22 @@ export const userProviderWatchState = sqliteTable(
 
 export type UserProviderWatchState = typeof userProviderWatchState.$inferSelect;
 
+/** Cloud-synced browse settings per Stream user + Xtream login (category visibility). */
+export const userProviderBrowsePrefs = sqliteTable(
+  "user_provider_browse_prefs",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerAccountKey: text("provider_account_key").notNull(),
+    categoryVisibilityJson: text("category_visibility_json").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.providerAccountKey] })]
+);
+
+export type UserProviderBrowsePrefs = typeof userProviderBrowsePrefs.$inferSelect;
+
 /** TMDB weekly trending cache for discovery shelves (Phase 1). */
 export const discoveryTmdbCache = sqliteTable("discovery_tmdb_cache", {
   id: text("id").primaryKey(),

@@ -11,6 +11,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "0.15.4",
+    date: "2026-12-13",
+    summary:
+      "Category visibility now follows your account, so a change on your phone shows up on your laptop.",
+    highlights: [
+      "Settings → Category visibility was only saved on the device you changed it on. It is now saved to your Streamly account for each playlist and loads on every device you sign in on.",
+      "If a device already had a category selection that your account has never saved, it is uploaded the first time, so moving to a new device does not reset it. After that your account's setting wins.",
+      "Without a Streamly account the setting stays on that device.",
+    ],
+  },
+  {
     version: "0.15.3",
     date: "2026-12-12",
     summary:

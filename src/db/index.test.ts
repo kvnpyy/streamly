@@ -55,6 +55,7 @@ describe("getDb startup schema", () => {
         "iptv_provider_accounts",
         "user_provider_favorites",
         "user_provider_watch_state",
+        "user_provider_browse_prefs",
         "tv_pair_codes",
         "tv_pair_redeem_buckets",
       ])

@@ -113,6 +113,16 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
   `);
 
   driver.exec(`
+    CREATE TABLE IF NOT EXISTS user_provider_browse_prefs (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      provider_account_key TEXT NOT NULL,
+      category_visibility_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, provider_account_key)
+    );
+  `);
+
+  driver.exec(`
     CREATE TABLE IF NOT EXISTS discovery_tmdb_cache (
       id TEXT PRIMARY KEY NOT NULL,
       region TEXT NOT NULL DEFAULT 'US',
