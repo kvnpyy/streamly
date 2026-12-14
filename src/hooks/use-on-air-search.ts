@@ -2,6 +2,10 @@
 
 import { catalogKeys } from "@/lib/catalog-queries";
 import type { TvRegion } from "@/lib/geo-continent";
+import {
+  applyLiveVisibility,
+  liveVisibilityKeyFor,
+} from "@/lib/live-visibility-client";
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
@@ -33,6 +37,8 @@ export async function fetchOnAirSearch(
     categoryId?: string | "all";
     tvRegion?: TvRegion;
     hideAdult?: boolean;
+    /** Search every category, ignoring Settings -> Category visibility. */
+    ignoreVisibility?: boolean;
     signal?: AbortSignal;
   }
 ): Promise<OnAirSearchResult> {
@@ -48,6 +54,9 @@ export async function fetchOnAirSearch(
     url.searchParams.set("region", opts.tvRegion);
   }
   if (opts.hideAdult) url.searchParams.set("safe", "1");
+  if ((opts.categoryId === "all" || !opts.categoryId) && !opts.ignoreVisibility) {
+    applyLiveVisibility(url, creds);
+  }
 
   const res = await fetch(url.toString(), {
     method: "GET",
@@ -69,7 +78,8 @@ export function useOnAirSearch(
   q: string,
   categoryId: string | "all",
   tvRegion: TvRegion | undefined,
-  hideAdult: boolean
+  hideAdult: boolean,
+  ignoreVisibility = false
 ): UseQueryResult<OnAirSearchResult, Error> {
   const needle = q.trim().toLowerCase();
   const regionKey = tvRegion && tvRegion !== "All" ? tvRegion : "";
@@ -81,6 +91,9 @@ export function useOnAirSearch(
       regionKey,
       needle,
       hideAdult ? "safe" : "open",
+      creds && categoryId === "all" && !ignoreVisibility
+        ? liveVisibilityKeyFor(creds)
+        : "",
     ],
     queryFn: ({ signal }) =>
       fetchOnAirSearch(creds!, {
@@ -88,6 +101,7 @@ export function useOnAirSearch(
         categoryId,
         tvRegion,
         hideAdult,
+        ignoreVisibility,
         signal,
       }),
     enabled: Boolean(creds) && needle.length >= MIN_SEARCH_QUERY_LEN,

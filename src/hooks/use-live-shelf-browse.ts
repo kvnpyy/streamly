@@ -15,6 +15,8 @@ import {
   useState,
 } from "react";
 import { scheduleWhenIdle } from "@/lib/defer-idle";
+import { liveVisibilityKey } from "@/lib/live-visibility-scope";
+import { browseAccountKey, usePrefs } from "@/store/preferences";
 
 /** Server allows up to 24 categories per shelf-batch request. */
 const SHELVES_PER_FETCH = 24;
@@ -48,6 +50,11 @@ export function useLiveShelfBrowse({
   hideAdult = false,
 }: UseLiveShelfBrowseOptions) {
   const previewLimit = maxPerShelf + 1;
+  // Category visibility picks: a change restarts the shelf list from the top.
+  const visibleLiveIds = usePrefs(
+    (s) => s.browseByAccount[browseAccountKey(creds)]?.liveVisibleCategoryIds
+  );
+  const visKey = liveVisibilityKey(visibleLiveIds);
 
   const [allShelves, setAllShelves] = useState<LiveShelfMeta[]>([]);
   const [visibleShelfCount, setVisibleShelfCount] = useState(initialVisible);
@@ -103,7 +110,9 @@ export function useLiveShelfBrowse({
       }
       return shelfBatchToMeta(res.shelves);
     },
-    [creds, previewLimit, hideAdult]
+    // visKey: the request reads the picks from the store, so re-create on change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [creds, previewLimit, hideAdult, visKey]
   );
 
   const prefetchNext = useCallback(() => {

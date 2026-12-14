@@ -1,6 +1,10 @@
 import { catalogKeys } from "@/lib/catalog-queries";
 import type { TvRegion } from "@/lib/geo-continent";
 import { LIVE_GUIDE_MAX_CHANNELS } from "@/lib/live-guide-limits";
+import {
+  applyLiveVisibility,
+  liveVisibilityKeyFor,
+} from "@/lib/live-visibility-client";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import type { LiveStream } from "@/lib/xtream-types";
 import type { UseQueryOptions } from "@tanstack/react-query";
@@ -24,6 +28,8 @@ export async function fetchLiveCategoryChannels(
     limit?: number;
     streamIds?: number[];
     tvRegion?: TvRegion;
+    /** Skip Settings -> Category visibility (default: "all" honours it). */
+    ignoreVisibility?: boolean;
     signal?: AbortSignal;
   }
 ): Promise<LiveStream[]> {
@@ -34,6 +40,9 @@ export async function fetchLiveCategoryChannels(
     url.searchParams.set("categoryId", opts.categoryId === "all" ? "all" : String(opts.categoryId));
     if (opts.tvRegion && opts.tvRegion !== "All") {
       url.searchParams.set("region", opts.tvRegion);
+    }
+    if (opts.categoryId === "all" && !opts.ignoreVisibility) {
+      applyLiveVisibility(url, creds);
     }
   }
   url.searchParams.set("limit", String(opts.limit ?? LIVE_GUIDE_MAX_CHANNELS));
@@ -67,6 +76,7 @@ export function liveCategoryChannelsQueryOptions(
       categoryId,
       limit,
       regionKey,
+      categoryId === "all" ? liveVisibilityKeyFor(creds) : "",
     ] as const,
     queryFn: ({ signal }) =>
       fetchLiveCategoryChannels(creds, {

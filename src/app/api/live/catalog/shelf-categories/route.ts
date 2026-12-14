@@ -5,6 +5,7 @@ import { liveCatalogDiskKey } from "@/lib/xtream-catalog-disk-cache";
 import type { Category } from "@/lib/xtream-types";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import { parseLiveVisibilityParam, LIVE_VISIBILITY_PARAM } from "@/lib/live-visibility-scope";
 import { looksAdult } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -31,6 +32,9 @@ export async function GET(req: NextRequest) {
     Math.max(1, Number.isFinite(limitRaw) ? limitRaw : 32)
   );
   const hideAdult = req.nextUrl.searchParams.get("safe") === "1";
+  const visible = parseLiveVisibilityParam(
+    req.nextUrl.searchParams.get(LIVE_VISIBILITY_PARAM)
+  );
 
   try {
     const { bundle, index } = await getCachedLiveCatalogEntry(creds);
@@ -43,7 +47,8 @@ export async function GET(req: NextRequest) {
       index
     ).filter(
       (category) =>
-        !hideAdult || !looksAdult({ category_name: category.category_name })
+        (!visible || visible.has(String(category.category_id))) &&
+        (!hideAdult || !looksAdult({ category_name: category.category_name }))
     );
 
     const page = filtered.slice(offset, offset + limit);

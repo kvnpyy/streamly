@@ -8,6 +8,10 @@ import { LIVE_GUIDE_MAX_CHANNELS, LIVE_LIST_MAX_CHANNELS } from "@/lib/live-guid
 import type { LiveStream } from "@/lib/xtream-types";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import {
+  LIVE_VISIBILITY_PARAM,
+  parseLiveVisibilityParam,
+} from "@/lib/live-visibility-scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,11 +20,13 @@ const MAX_LIMIT = LIVE_LIST_MAX_CHANNELS;
 
 function idsForAll(
   index: Record<string, number[]>,
-  limit: number
+  limit: number,
+  allowed?: ReadonlySet<string>
 ): number[] {
   const out: number[] = [];
-  for (const ids of Object.values(index)) {
+  for (const [catId, ids] of Object.entries(index)) {
     if (!ids?.length) continue;
+    if (allowed && !allowed.has(String(catId))) continue;
     for (let i = 0; i < ids.length && out.length < limit; i++) {
       out.push(ids[i]!);
     }
@@ -46,6 +52,11 @@ export async function GET(req: NextRequest) {
   const idsParam = req.nextUrl.searchParams.get("ids")?.trim();
   const categoryId = req.nextUrl.searchParams.get("categoryId")?.trim() || "all";
   const tvRegion = parseTvRegion(req.nextUrl.searchParams.get("region"));
+  // Only the "All" list honours Settings -> Category visibility.
+  const visible =
+    categoryId === "all"
+      ? parseLiveVisibilityParam(req.nextUrl.searchParams.get(LIVE_VISIBILITY_PARAM))
+      : undefined;
 
   try {
     const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
@@ -65,7 +76,10 @@ export async function GET(req: NextRequest) {
       const out: LiveStream[] = [];
       for (const s of bundle.streams) {
         if (out.length >= limit) break;
-        if (cid === null || String(s.category_id) === cid) out.push(s);
+        if (cid === null || String(s.category_id) === cid) {
+          if (visible && !visible.has(String(s.category_id))) continue;
+          out.push(s);
+        }
       }
       return NextResponse.json({ streams: out });
     }
@@ -77,14 +91,15 @@ export async function GET(req: NextRequest) {
         bundle,
         index,
         streamById,
-        limit
+        limit,
+        { allowedCategoryIds: visible }
       );
       return NextResponse.json({ streams: regional });
     }
 
     const ids =
       categoryId === "all"
-        ? idsForAll(index, limit)
+        ? idsForAll(index, limit, visible)
         : lookupStreamIdsForCategory(index, categoryId) ?? [];
 
     let streams = materializeStreamIds(streamById, ids, limit);

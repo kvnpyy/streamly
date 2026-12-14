@@ -59,7 +59,8 @@ function SearchInner() {
       "all",
       undefined,
       searchEnabled,
-      safe
+      safe,
+      true
     )
   );
   const vodSearch = useQuery(

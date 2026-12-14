@@ -1,5 +1,6 @@
 import type { LiveShelfMeta } from "@/lib/live-category-shelf";
 import type { TvRegion } from "@/lib/geo-continent";
+import { applyLiveVisibility } from "@/lib/live-visibility-client";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
 
 export type ShelfBatchItem = {
@@ -55,6 +56,7 @@ export async function fetchLiveShelfBatch(
   url.searchParams.set("count", String(opts.count));
   url.searchParams.set("limit", String(opts.limitPerShelf));
   if (opts.hideAdult) url.searchParams.set("safe", "1");
+  applyLiveVisibility(url, creds);
 
   for (let attempt = 0; attempt < 3; attempt++) {
     if (opts.signal?.aborted) {

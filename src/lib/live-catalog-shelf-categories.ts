@@ -1,4 +1,5 @@
 import type { TvRegion } from "@/lib/geo-continent";
+import { applyLiveVisibility } from "@/lib/live-visibility-client";
 import type { Category, XtreamCredentials } from "@/lib/xtream-types";
 
 function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
@@ -30,6 +31,7 @@ export async function fetchShelfCategoriesPage(
   url.searchParams.set("region", opts.region);
   url.searchParams.set("offset", String(opts.offset));
   url.searchParams.set("limit", String(opts.limit ?? 32));
+  applyLiveVisibility(url, creds);
 
   const res = await fetch(url.toString(), {
     method: "GET",

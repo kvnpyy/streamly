@@ -18,6 +18,7 @@ const MAX_PER_SHELF = 12;
 
 import type { ShelfBatchItem } from "@/lib/live-catalog-shelf-batch";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import { parseLiveVisibilityParam, LIVE_VISIBILITY_PARAM } from "@/lib/live-visibility-scope";
 import { looksAdult } from "@/lib/utils";
 
 /**
@@ -44,6 +45,9 @@ export async function GET(req: NextRequest) {
     Math.max(1, Number.isFinite(limitRaw) ? limitRaw : 7)
   );
   const hideAdult = req.nextUrl.searchParams.get("safe") === "1";
+  const visible = parseLiveVisibilityParam(
+    req.nextUrl.searchParams.get(LIVE_VISIBILITY_PARAM)
+  );
 
   try {
     const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
@@ -57,7 +61,8 @@ export async function GET(req: NextRequest) {
       index
     ).filter(
       (category) =>
-        !hideAdult || !looksAdult({ category_name: category.category_name })
+        (!visible || visible.has(String(category.category_id))) &&
+        (!hideAdult || !looksAdult({ category_name: category.category_name }))
     );
 
     const page = filtered.slice(offset, offset + count);

@@ -7,6 +7,10 @@ import {
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import {
+  LIVE_VISIBILITY_PARAM,
+  parseLiveVisibilityParam,
+} from "@/lib/live-visibility-scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +38,10 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("scanLimit")
   );
   const hideAdult = req.nextUrl.searchParams.get("safe") === "1";
+  const allowedCategoryIds =
+    categoryId === "all"
+      ? parseLiveVisibilityParam(req.nextUrl.searchParams.get(LIVE_VISIBILITY_PARAM))
+      : undefined;
 
   try {
     const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
@@ -44,6 +52,7 @@ export async function GET(req: NextRequest) {
       matchLimit,
       scanPoolLimit,
       hideAdult,
+      allowedCategoryIds,
     });
     return NextResponse.json(result);
   } catch {

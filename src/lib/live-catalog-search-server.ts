@@ -56,6 +56,8 @@ export type LiveCatalogSearchOpts = {
   scanPoolLimit?: number;
   /** Drop adult categories and channels. */
   hideAdult?: boolean;
+  /** With categoryId "all": only these categories (Settings -> Category visibility). */
+  allowedCategoryIds?: ReadonlySet<string>;
 };
 
 export type LiveCatalogSearchResult = {
@@ -92,7 +94,8 @@ export function streamsInScope(
   index: Record<string, number[]>,
   streamById: Map<number, LiveStream>,
   categoryId: string | "all",
-  tvRegion: TvRegion
+  tvRegion: TvRegion,
+  allowedCategoryIds?: ReadonlySet<string>
 ): LiveStream[] {
   const catNames = categoryNameById(bundle.categories);
 
@@ -113,6 +116,7 @@ export function streamsInScope(
     const seen = new Set<number>();
     for (const cat of bundle.categories ?? []) {
       const catId = String(cat.category_id);
+      if (allowedCategoryIds && !allowedCategoryIds.has(catId)) continue;
       const ids = lookupStreamIdsForCategory(index, catId) ?? [];
       for (const id of ids) {
         if (seen.has(id)) continue;
@@ -126,7 +130,9 @@ export function streamsInScope(
     return out;
   }
 
-  return bundle.streams ?? [];
+  const everything = bundle.streams ?? [];
+  if (!allowedCategoryIds) return everything;
+  return everything.filter((s) => allowedCategoryIds.has(String(s.category_id)));
 }
 
 /**
@@ -158,7 +164,8 @@ export function searchLiveCatalog(
     index,
     streamById,
     categoryId,
-    tvRegion
+    tvRegion,
+    opts.allowedCategoryIds
   ).filter((stream) => {
     if (!opts.hideAdult) return true;
     return !looksAdult({

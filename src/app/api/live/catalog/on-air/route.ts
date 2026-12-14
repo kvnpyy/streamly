@@ -9,6 +9,10 @@ import { getOnAirGuide } from "@/lib/on-air-guide-server";
 import { searchOnAirGuide } from "@/lib/on-air-guide";
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import {
+  LIVE_VISIBILITY_PARAM,
+  parseLiveVisibilityParam,
+} from "@/lib/live-visibility-scope";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -35,6 +39,10 @@ export async function GET(req: NextRequest) {
   const categoryId = req.nextUrl.searchParams.get("categoryId")?.trim() || "all";
   const tvRegion = parseTvRegion(req.nextUrl.searchParams.get("region"));
   const hideAdult = req.nextUrl.searchParams.get("safe") === "1";
+  const allowedCategoryIds =
+    categoryId === "all"
+      ? parseLiveVisibilityParam(req.nextUrl.searchParams.get(LIVE_VISIBILITY_PARAM))
+      : undefined;
 
   try {
     const [{ bundle, index, streamById }] = await Promise.all([
@@ -46,7 +54,8 @@ export async function GET(req: NextRequest) {
       index,
       streamById,
       categoryId,
-      tvRegion
+      tvRegion,
+      allowedCategoryIds
     );
     const guide = await getOnAirGuide(creds, bundle.streams ?? []);
     const categoryNameById = new Map(

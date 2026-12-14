@@ -3,6 +3,10 @@ import type { TvRegion } from "@/lib/geo-continent";
 import type {
   LiveCatalogSearchResult,
 } from "@/lib/live-catalog-search-server";
+import {
+  applyLiveVisibility,
+  liveVisibilityKeyFor,
+} from "@/lib/live-visibility-client";
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import type { UseQueryOptions } from "@tanstack/react-query";
@@ -22,6 +26,8 @@ export async function fetchLiveChannelSearch(
     categoryId?: string | "all";
     tvRegion?: TvRegion;
     hideAdult?: boolean;
+    /** Search every category, ignoring Settings -> Category visibility. */
+    ignoreVisibility?: boolean;
     signal?: AbortSignal;
   }
 ): Promise<LiveCatalogSearchResult> {
@@ -43,6 +49,9 @@ export async function fetchLiveChannelSearch(
   url.searchParams.set("matchLimit", "96");
   url.searchParams.set("scanLimit", "480");
   if (opts.hideAdult) url.searchParams.set("safe", "1");
+  if ((opts.categoryId === "all" || !opts.categoryId) && !opts.ignoreVisibility) {
+    applyLiveVisibility(url, creds);
+  }
 
   const res = await fetch(url.toString(), {
     method: "GET",
@@ -67,7 +76,8 @@ export function liveChannelSearchQueryOptions(
   categoryId: string | "all",
   tvRegion: TvRegion | undefined,
   enabled: boolean,
-  hideAdult = false
+  hideAdult = false,
+  ignoreVisibility = false
 ): UseQueryOptions<LiveCatalogSearchResult, Error> {
   const needle = q.trim().toLowerCase();
   const regionKey = tvRegion && tvRegion !== "All" ? tvRegion : "";
@@ -79,6 +89,7 @@ export function liveChannelSearchQueryOptions(
       regionKey,
       needle,
       hideAdult ? "safe" : "open",
+      categoryId === "all" && !ignoreVisibility ? liveVisibilityKeyFor(creds) : "",
     ] as const,
     queryFn: ({ signal }) =>
       fetchLiveChannelSearch(creds, {
@@ -86,6 +97,7 @@ export function liveChannelSearchQueryOptions(
         categoryId,
         tvRegion,
         hideAdult,
+        ignoreVisibility,
         signal,
       }),
     enabled: enabled && needle.length >= MIN_SEARCH_QUERY_LEN,

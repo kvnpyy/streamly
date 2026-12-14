@@ -29,6 +29,15 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.15.5] — 2026-12-13
+
+Live TV now respects Settings → Category visibility everywhere, not just in the category list.
+
+### Fixed
+- After you unchecked categories in Settings → Category visibility, the Live TV home still showed every category and "All" still listed channels from every category. The category rows, the "All" channel list and the TV guide now only use the categories you kept.
+- Searching Live TV and the on-air guide search from the Live page only look inside the categories you kept. The main Search page still searches every category.
+- Clearing your picks (or choosing every category) shows everything again.
+
 ## [0.15.4] — 2026-12-13
 
 Category visibility now follows your account, so a change on your phone shows up on your laptop.

@@ -26,7 +26,12 @@ export function collectRegionalChannelSample(
   index: Record<string, number[]>,
   streamById: Map<number, LiveStream>,
   limit: number,
-  opts?: { maxCategories?: number; perCategory?: number }
+  opts?: {
+    maxCategories?: number;
+    perCategory?: number;
+    /** Only sample these category ids (Settings -> Category visibility). */
+    allowedCategoryIds?: ReadonlySet<string>;
+  }
 ): LiveStream[] {
   if (tvRegion === "All" || !index || !Object.keys(index).length) {
     return [];
@@ -36,6 +41,7 @@ export function collectRegionalChannelSample(
   const perCategory = opts?.perCategory ?? DEFAULT_PER_CATEGORY;
   const diskKey = liveCatalogDiskKey(creds);
   const counts = bundle.countByCategoryId ?? {};
+  const allowed = opts?.allowedCategoryIds;
   const categories = sortCategoriesForTrendingScan(
     getShelfCategoriesForRegion(
       diskKey,
@@ -43,7 +49,7 @@ export function collectRegionalChannelSample(
       bundle.categories,
       counts,
       index
-    )
+    ).filter((c) => !allowed || allowed.has(String(c.category_id)))
   );
 
   const seen = new Set<number>();
