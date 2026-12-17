@@ -51,6 +51,12 @@ import {
 import { isAmazonSilkUserAgent, isTvClassUserAgent, isTvOrSilkUserAgent } from "@/lib/tv-user-agent";
 import { humanizePlaybackErrorResponse } from "@/lib/playback-error-message";
 import {
+  LIVE_UPSTREAM_UNREACHABLE_MESSAGE,
+  liveUnreachableShouldSurface,
+  responseSaysUpstreamUnreachable,
+  STREAM_UPSTREAM_STATE_HEADER,
+} from "@/lib/stream-upstream-unreachable";
+import {
   isRetryableVodTranscodeHttpStatus,
   vodTranscodeFragShouldRetryInPlace,
 } from "@/lib/vod-transcode-http";
@@ -677,6 +683,7 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
 
       /** Live: keep hls.js for Try again (soft reload). Tear down only for VOD or channel change. */
       let pendingHlsDetail = "";
+      let liveUnreachableCount = 0;
       const surfacePlaybackError = (message: string, hlsDetail?: string) => {
         if (cancelled || recoveryGenAtStart !== livePlaybackRecoveryGenRef.current) {
           return;
@@ -788,6 +795,30 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
               if (rid) {
                 streamSupportRequestIdRef.current = rid;
                 setStreamSupportRequestId(rid);
+              }
+              if (isLive) {
+                if (
+                  responseSaysUpstreamUnreachable(
+                    xhr.status,
+                    xhr.getResponseHeader(STREAM_UPSTREAM_STATE_HEADER)
+                  )
+                ) {
+                  liveUnreachableCount += 1;
+                  const vv = videoRef.current;
+                  if (
+                    liveUnreachableShouldSurface({
+                      consecutive: liveUnreachableCount,
+                      startedPlaying:
+                        !!vv &&
+                        vv.currentTime > 0 &&
+                        vv.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA,
+                    })
+                  ) {
+                    surfacePlaybackError(LIVE_UPSTREAM_UNREACHABLE_MESSAGE);
+                  }
+                  return;
+                }
+                if (xhr.status < 400) liveUnreachableCount = 0;
               }
               const isPlaylist = !reqUrl.includes("media=");
               if (vodTranscodeHls && isPlaylist && xhr.status >= 400) {

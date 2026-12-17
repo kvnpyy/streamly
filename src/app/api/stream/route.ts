@@ -55,6 +55,14 @@ import {
 } from "@/lib/vod-stream-probe-server";
 import { isBrowserDocumentNavigation } from "@/lib/stream-proxy-navigation";
 import { handleLiveCopyRemux } from "@/lib/live-copy-remux";
+import {
+  clearUpstreamUnreachable,
+  markUpstreamUnreachable,
+  shouldRetryUpstreamFetch,
+  STREAM_UPSTREAM_STATE_HEADER,
+  STREAM_UPSTREAM_UNREACHABLE,
+  upstreamRecentlyUnreachable,
+} from "@/lib/stream-upstream-unreachable";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
@@ -111,6 +119,7 @@ async function fetchUpstream(
 ): Promise<Response> {
   let last: Response | undefined;
   let lastErr: unknown;
+  const startedAt = Date.now();
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const res = await fetchWithHeadersTimeout(
@@ -126,7 +135,9 @@ async function fetchUpstream(
       // Provider TCP connects often die at ~10s (status null in the slow log).
       // One failure used to 502 the segment and the TV gave up.
       lastErr = err;
-      if (attempt === 2) throw err;
+      if (attempt === 2 || !shouldRetryUpstreamFetch(Date.now() - startedAt)) {
+        throw err;
+      }
     }
     await new Promise((r) => setTimeout(r, 220 * (attempt + 1)));
   }
@@ -144,7 +155,7 @@ function corsHeaders(extra: HeadersInit = {}, requestId?: string): Headers {
     "Range, Origin, Accept, Accept-Language, Content-Type"
   );
   const baseExpose =
-    "Content-Length, Content-Range, Accept-Ranges, X-Vod-Duration-Sec, X-Vod-Start-Offset-Sec, X-Vod-Encoded-Sec, X-Vod-Intro-Start, X-Vod-Intro-End, X-Vod-Intro-Kind, X-Vod-Credits-Start";
+    "Content-Length, Content-Range, Accept-Ranges, X-Vod-Duration-Sec, X-Vod-Start-Offset-Sec, X-Vod-Encoded-Sec, X-Vod-Intro-Start, X-Vod-Intro-End, X-Vod-Intro-Kind, X-Vod-Credits-Start, X-Stream-Upstream";
   h.set(
     "Access-Control-Expose-Headers",
     requestId ? `${baseExpose}, ${STREAM_PROXY_REQUEST_ID_HEADER}` : baseExpose
@@ -602,6 +613,22 @@ async function handle(req: NextRequest, head: boolean) {
   );
   fwdHeaders.set("origin", `${upstreamUrl.protocol}//${upstreamUrl.host}`);
 
+  const viewer = req.headers.get("cf-connecting-ip")?.trim() || clientIp(req);
+  if (!head && upstreamRecentlyUnreachable(upstreamUrl.hostname, viewer)) {
+    return respondShort(
+      new Response("Upstream fetch failed.", {
+        status: 502,
+        headers: corsHeaders(
+          {
+            "content-type": "text/plain",
+            [STREAM_UPSTREAM_STATE_HEADER]: STREAM_UPSTREAM_UNREACHABLE,
+          },
+          requestId
+        ),
+      })
+    );
+  }
+
   let upstream: Response;
   const upstreamT0 = Date.now();
   try {
@@ -621,6 +648,9 @@ async function handle(req: NextRequest, head: boolean) {
       upstreamHost: upstreamUrl.hostname,
       upstreamStatus: null,
     });
+    if (!req.signal.aborted) {
+      markUpstreamUnreachable(upstreamUrl.hostname, viewer);
+    }
     /** Never forward raw Error.message in production — may contain URLs or upstream hints. */
     const detail =
       process.env.NODE_ENV !== "production" && err instanceof Error
@@ -631,10 +661,19 @@ async function handle(req: NextRequest, head: boolean) {
     return respondShort(
       new Response(body, {
         status: 502,
-        headers: corsHeaders({ "content-type": "text/plain" }, requestId),
+        headers: corsHeaders(
+          {
+            "content-type": "text/plain",
+            ...(req.signal.aborted
+              ? {}
+              : { [STREAM_UPSTREAM_STATE_HEADER]: STREAM_UPSTREAM_UNREACHABLE }),
+          },
+          requestId
+        ),
       })
     );
   }
+  clearUpstreamUnreachable(upstreamUrl.hostname, viewer);
 
   maybeLogStreamUpstreamSlow({
     requestId,
