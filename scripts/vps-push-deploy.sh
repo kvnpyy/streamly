@@ -43,6 +43,12 @@ done
 
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+if [ -n "$(git -C "$PROJECT_DIR" status --porcelain)" ]; then
+  echo "Deploy blocked: uncommitted changes in the working tree; live must match a commit." >&2
+  git -C "$PROJECT_DIR" status --short >&2
+  exit 1
+fi
+
 TARGET="${STREAM_DEPLOY_SSH:-}"
 if [ -z "$TARGET" ]; then
   echo "Set STREAM_DEPLOY_SSH, e.g.:" >&2
@@ -178,6 +184,16 @@ health_rc=$?
 set -e
 if [ "$health_rc" -ne 0 ]; then
   exit "$health_rc"
+fi
+
+branch="$(git -C "$PROJECT_DIR" symbolic-ref --quiet --short HEAD || true)"
+if [ -z "$branch" ]; then
+  echo "WARNING: detached HEAD, not pushing to GitHub. Live deploy is healthy." >&2
+elif GIT_TERMINAL_PROMPT=0 git -C "$PROJECT_DIR" push origin "HEAD:refs/heads/$branch" "refs/tags/*:refs/tags/*"; then
+  echo "→ github: pushed $branch and tags"
+else
+  echo "WARNING: GitHub push failed. Live deploy is healthy and was NOT rolled back." >&2
+  echo "Push manually: git push origin HEAD:refs/heads/$branch 'refs/tags/*:refs/tags/*'" >&2
 fi
 
 echo "Done."
