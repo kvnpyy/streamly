@@ -92,7 +92,7 @@ function commitsSince(ref) {
 function bumpLevelForCommit(block) {
   const subject = block.split("\n")[0]?.trim() ?? "";
   if (!subject) return "none";
-  if (/BREAKING CHANGE/i.test(block) || /^[a-z]+(\([^)]+\))?!:/i.test(subject)) {
+  if (/^BREAKING[ -]CHANGE:/m.test(block) || /^[a-z]+(\([^)]+\))?!:/i.test(subject)) {
     return "major";
   }
   if (/^feat(\([^)]+\))?:/i.test(subject)) return "minor";
