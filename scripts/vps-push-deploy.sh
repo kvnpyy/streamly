@@ -43,6 +43,12 @@ done
 
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+branch="$(git -C "$PROJECT_DIR" symbolic-ref --quiet --short HEAD || true)"
+if [ "$branch" != "main" ]; then
+  echo "Deploy blocked: deploys run from main only (currently on ${branch:-detached HEAD}). Merge into main and check out main first." >&2
+  exit 1
+fi
+
 if [ -n "$(git -C "$PROJECT_DIR" status --porcelain)" ]; then
   echo "Deploy blocked: uncommitted changes in the working tree; live must match a commit." >&2
   git -C "$PROJECT_DIR" status --short >&2
@@ -186,10 +192,7 @@ if [ "$health_rc" -ne 0 ]; then
   exit "$health_rc"
 fi
 
-branch="$(git -C "$PROJECT_DIR" symbolic-ref --quiet --short HEAD || true)"
-if [ -z "$branch" ]; then
-  echo "WARNING: detached HEAD, not pushing to GitHub. Live deploy is healthy." >&2
-elif GIT_TERMINAL_PROMPT=0 git -C "$PROJECT_DIR" push origin "HEAD:refs/heads/$branch" "refs/tags/*:refs/tags/*"; then
+if GIT_TERMINAL_PROMPT=0 git -C "$PROJECT_DIR" push origin "HEAD:refs/heads/$branch" "refs/tags/*:refs/tags/*"; then
   echo "→ github: pushed $branch and tags"
 else
   echo "WARNING: GitHub push failed. Live deploy is healthy and was NOT rolled back." >&2

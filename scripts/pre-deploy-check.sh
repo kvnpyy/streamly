@@ -39,6 +39,14 @@ if [ "${SKIP_VERSION_BUMP:-}" != "1" ]; then
   node scripts/bump-version.mjs
 fi
 
+if ! git diff --quiet -- package.json; then
+  version="$(node -p "require('./package.json').version")"
+  git add package.json
+  git commit -q -m "chore: release v$version"
+  git tag -a "v$version" -m "Release $version"
+  echo "==> committed and tagged v$version"
+fi
+
 echo "==> eslint"
 npm run lint
 
