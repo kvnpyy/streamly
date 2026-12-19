@@ -3,7 +3,7 @@ import { safeLocalStorage } from "@/lib/safe-web-storage";
  * Per-key IndexedDB store for EPG titles — avoids parsing one giant localStorage JSON blob.
  */
 
-export type EpgCacheEntry = { title: string; at: number };
+export type EpgCacheEntry = { title: string; at: number; endSec?: number };
 
 const DB_NAME = "iptv_epg_cache_v2";
 const STORE = "epg";

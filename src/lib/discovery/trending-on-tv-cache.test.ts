@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TRENDING_ON_TV_RESPONSE_TTL_MS } from "@/lib/epg-constants";
 import { shouldServeTrendingResponseCache } from "@/lib/discovery/trending-on-tv-cache";
 import type { ScoredLiveEntry } from "@/lib/discovery/live-scoring";
 import type { LiveStream } from "@/lib/xtream-types";
@@ -29,7 +30,12 @@ function entry(
 
 describe("shouldServeTrendingResponseCache", () => {
   const now = 1_000_000;
-  const ttl = 60_000;
+  const ttl = TRENDING_ON_TV_RESPONSE_TTL_MS;
+
+  it("uses a sub-hour assembled shelf TTL", () => {
+    expect(TRENDING_ON_TV_RESPONSE_TTL_MS).toBeLessThanOrEqual(30 * 60 * 1000);
+    expect(TRENDING_ON_TV_RESPONSE_TTL_MS).toBeGreaterThanOrEqual(15 * 60 * 1000);
+  });
 
   it("serves a fresh quality shelf regardless of client hints", () => {
     const cached = {

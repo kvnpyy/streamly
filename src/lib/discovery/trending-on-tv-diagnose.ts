@@ -1,4 +1,5 @@
 import {
+  assembleTrendingOnTvShelf,
   buildEpgPopularOnTvFallback,
   buildLiveTrendingOnTv,
   LIVE_TRENDING_MIN_ITEMS,
@@ -96,10 +97,14 @@ export function diagnoseTrendingOnTvPipeline(
   );
   const fallbackQualityPass = shouldShowTrendingOnTvShelf(fallback);
 
-  let final: ScoredLiveEntry[] = builtQualityPass ? built : [];
-  if (final.length === 0 && fallbackQualityPass) {
-    final = fallback;
-  }
+  const final = assembleTrendingOnTvShelf(
+    input.candidateIds,
+    input.channelById,
+    input.snapshots,
+    tmdb,
+    recentIds,
+    favIds
+  );
   const finalQualityPass = shouldShowTrendingOnTvShelf(final);
 
   return {

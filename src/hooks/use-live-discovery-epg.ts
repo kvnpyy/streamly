@@ -52,6 +52,7 @@ import { shouldShowTrendingOnTvShelf } from "@/lib/discovery/live-trending-quali
 import {
   getBulkCachedEpgTitles,
   setCachedEpgTitlesBatch,
+  type EpgTitleCacheWrite,
 } from "@/lib/epg-local-cache";
 import { SHORT_EPG_STALE_MS } from "@/lib/hooks";
 import { xtream } from "@/lib/xtream";
@@ -214,7 +215,7 @@ export function useLiveDiscoveryEpg({
       const nowSec = Math.floor(Date.now() / 1000);
       let examinedSoFar = scanIds.length - pendingIds.length;
       let batchesDone = 0;
-      const cacheBatch: Array<{ streamId: number; title: string }> = [];
+      const cacheBatch: EpgTitleCacheWrite[] = [];
 
       for (let i = 0; i < pendingIds.length; i += epgConcurrency) {
         if (cancelled) break;
@@ -247,7 +248,11 @@ export function useLiveDiscoveryEpg({
               const snap = snapshotFromListings(listings, nowSec);
               merged.set(streamId, snap);
               if (snap.nowTitle) {
-                cacheBatch.push({ streamId, title: snap.nowTitle });
+                cacheBatch.push({
+                  streamId,
+                  title: snap.nowTitle,
+                  endSec: snap.nowEndSec,
+                });
               }
             } catch {
               /* skip failed channel */

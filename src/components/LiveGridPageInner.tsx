@@ -619,6 +619,8 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
     recents,
     favorites,
     enabled: trendingOnTvShelfEnabled,
+    hideAdult,
+    parentalUnlocked,
   });
 
   const toggleLiveStreamFavorite = useCallback(

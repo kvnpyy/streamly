@@ -51,6 +51,8 @@ function LivePageInner({
         deferredQLower={shell.deferredQLower}
         tvLivingRoom={shell.tvLivingRoom}
         tvBrowser={shell.tvBrowser}
+        hideAdult={shell.hideAdult}
+        parentalUnlocked={shell.parentalUnlocked}
         liveSearchRef={shell.liveSearchRef}
       />
     );

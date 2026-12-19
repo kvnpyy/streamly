@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isEpgTitleCacheFresh, type EpgTitleCacheRow } from "@/lib/epg-cache-fresh";
 import { EPG_CACHE_TTL_MS } from "@/lib/epg-constants";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 
-type EpgCacheEntry = { title: string; at: number };
+type EpgCacheEntry = EpgTitleCacheRow;
 
 type DiskFile = {
   v: 1;
@@ -16,6 +17,13 @@ const memory = new Map<string, EpgCacheEntry>();
 const hydratedAccounts = new Set<string>();
 const dirtyAccounts = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+export type ServerEpgTitleWrite = {
+  streamId: number;
+  title: string;
+  at?: number;
+  endSec?: number;
+};
 
 function cacheRoot(): string {
   return (
@@ -40,7 +48,7 @@ function diskPath(accountKey: string): string {
 
 function pruneMemory(now = Date.now()): void {
   for (const [k, entry] of memory) {
-    if (now - entry.at > EPG_CACHE_TTL_MS) memory.delete(k);
+    if (!isEpgTitleCacheFresh(entry, now)) memory.delete(k);
   }
   if (memory.size <= MEMORY_MAX_KEYS) return;
   const sorted = [...memory.entries()].sort((a, b) => a[1].at - b[1].at);
@@ -62,10 +70,11 @@ export async function hydrateServerEpgCache(
     const now = Date.now();
     for (const [streamId, entry] of Object.entries(file.entries)) {
       if (!entry?.title || typeof entry.at !== "number") continue;
-      if (now - entry.at > EPG_CACHE_TTL_MS) continue;
+      if (!isEpgTitleCacheFresh(entry, now)) continue;
       memory.set(memKey(accountKey, Number(streamId)), {
         title: entry.title,
         at: entry.at,
+        endSec: entry.endSec,
       });
     }
     pruneMemory(now);
@@ -91,7 +100,7 @@ async function flushAccountToDisk(accountKey: string): Promise<void> {
   const prefix = `${accountKey}|`;
   for (const [k, entry] of memory) {
     if (!k.startsWith(prefix)) continue;
-    if (now - entry.at > EPG_CACHE_TTL_MS) continue;
+    if (!isEpgTitleCacheFresh(entry, now)) continue;
     entries[k.slice(prefix.length)] = entry;
   }
   const dir = cacheRoot();
@@ -107,7 +116,7 @@ export function getServerEpgTitle(
   const accountKey = serverEpgAccountKey(creds);
   const entry = memory.get(memKey(accountKey, streamId));
   if (!entry) return undefined;
-  if (Date.now() - entry.at > EPG_CACHE_TTL_MS) {
+  if (!isEpgTitleCacheFresh(entry)) {
     memory.delete(memKey(accountKey, streamId));
     return undefined;
   }
@@ -118,13 +127,23 @@ export function getBulkServerEpgTitles(
   creds: XtreamCredentials,
   streamIds: number[]
 ): Map<number, string> {
+  const rows = getBulkServerEpgEntries(creds, streamIds);
+  const out = new Map<number, string>();
+  for (const [id, row] of rows) out.set(id, row.title);
+  return out;
+}
+
+export function getBulkServerEpgEntries(
+  creds: XtreamCredentials,
+  streamIds: number[]
+): Map<number, EpgCacheEntry> {
   const accountKey = serverEpgAccountKey(creds);
   const now = Date.now();
-  const out = new Map<number, string>();
+  const out = new Map<number, EpgCacheEntry>();
   for (const streamId of streamIds) {
     const entry = memory.get(memKey(accountKey, streamId));
-    if (entry && now - entry.at <= EPG_CACHE_TTL_MS) {
-      out.set(streamId, entry.title);
+    if (entry && isEpgTitleCacheFresh(entry, now)) {
+      out.set(streamId, entry);
     }
   }
   return out;
@@ -133,17 +152,27 @@ export function getBulkServerEpgTitles(
 /** Fresh on-air titles already stored for this account (from earlier guide lookups). */
 export function listFreshServerEpgTitles(
   creds: XtreamCredentials
-): Array<{ streamId: number; title: string }> {
+): Array<{ streamId: number; title: string; at: number; endSec?: number }> {
   const accountKey = serverEpgAccountKey(creds);
   const prefix = `${accountKey}|`;
   const now = Date.now();
-  const out: Array<{ streamId: number; title: string }> = [];
+  const out: Array<{
+    streamId: number;
+    title: string;
+    at: number;
+    endSec?: number;
+  }> = [];
   for (const [key, entry] of memory) {
     if (!key.startsWith(prefix)) continue;
-    if (now - entry.at > EPG_CACHE_TTL_MS) continue;
+    if (!isEpgTitleCacheFresh(entry, now)) continue;
     const streamId = Number(key.slice(prefix.length));
     if (!Number.isFinite(streamId) || streamId <= 0) continue;
-    out.push({ streamId, title: entry.title });
+    out.push({
+      streamId,
+      title: entry.title,
+      at: entry.at,
+      endSec: entry.endSec,
+    });
   }
   return out;
 }
@@ -151,28 +180,52 @@ export function listFreshServerEpgTitles(
 export function setServerEpgTitle(
   creds: XtreamCredentials,
   streamId: number,
-  title: string
+  title: string,
+  opts?: { at?: number; endSec?: number }
 ): void {
   const trimmed = title.trim();
   if (!trimmed) return;
   const accountKey = serverEpgAccountKey(creds);
-  memory.set(memKey(accountKey, streamId), { title: trimmed, at: Date.now() });
+  const key = memKey(accountKey, streamId);
+  const prev = memory.get(key);
+  memory.set(key, {
+    title: trimmed,
+    at: opts?.at ?? prev?.at ?? Date.now(),
+    endSec: opts?.endSec ?? prev?.endSec,
+  });
   pruneMemory();
   scheduleFlush(accountKey);
 }
 
 export function setServerEpgTitlesBatch(
   creds: XtreamCredentials,
-  rows: Array<{ streamId: number; title: string }>
+  rows: ServerEpgTitleWrite[]
 ): void {
   if (!rows.length) return;
   const accountKey = serverEpgAccountKey(creds);
   const now = Date.now();
-  for (const { streamId, title } of rows) {
+  for (const { streamId, title, at, endSec } of rows) {
     const trimmed = title.trim();
     if (!trimmed) continue;
-    memory.set(memKey(accountKey, streamId), { title: trimmed, at: now });
+    const key = memKey(accountKey, streamId);
+    const prev = memory.get(key);
+    memory.set(key, {
+      title: trimmed,
+      at: at ?? prev?.at ?? now,
+      endSec: endSec ?? prev?.endSec,
+    });
   }
   pruneMemory(now);
   scheduleFlush(accountKey);
+}
+
+/** Test helper — drop all in-memory rows between Vitest cases. */
+export function clearServerEpgTitleCacheForTests(): void {
+  memory.clear();
+  hydratedAccounts.clear();
+  dirtyAccounts.clear();
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
 }

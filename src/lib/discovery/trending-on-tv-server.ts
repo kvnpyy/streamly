@@ -1,13 +1,10 @@
 import "server-only";
 
 import {
-  buildEpgPopularOnTvFallback,
-  buildLiveTrendingOnTv,
-  LIVE_TRENDING_MIN_ITEMS,
+  assembleTrendingOnTvShelf,
   LIVE_TRENDING_ON_TV_MAX_SCAN,
   mergeTmdbTrendingLists,
 } from "@/lib/discovery/live-trending-on-tv";
-import { shouldShowTrendingOnTvShelf } from "@/lib/discovery/live-trending-quality";
 import { sortCategoriesForTrendingScan } from "@/lib/discovery/live-trending-categories";
 import { pickLiveDiscoveryCandidateIds } from "@/lib/discovery/live-candidates";
 import type { StreamEpgSnapshot } from "@/lib/discovery/live-epg";
@@ -18,12 +15,23 @@ import {
   syncTmdbTrendingToDb,
 } from "@/lib/discovery/tmdb-sync";
 import {
+  dropEndedSnapshots,
+  filterTrendingEpgHints,
+  filterTrendingStreams,
+  mergeEpgHintsIntoSnapshots,
+  nonAdultCategoryIdSet,
+  streamAllowedInTrendingScope,
+  type TrendingEpgTitleHint,
+  type TrendingScopeOpts,
+  trendingResponseCacheKeySuffix,
+} from "@/lib/discovery/trending-on-tv-filters";
+import {
   shouldServeTrendingResponseCache,
   type TrendingResponseCacheEntry,
 } from "@/lib/discovery/trending-on-tv-cache";
 import { fetchNowPlayingTitleForChannel } from "@/lib/epg-server-short";
 import {
-  getBulkServerEpgTitles,
+  getBulkServerEpgEntries,
   hydrateServerEpgCache,
   setServerEpgTitlesBatch,
 } from "@/lib/epg-server-title-cache";
@@ -45,42 +53,17 @@ const MAX_EPG_FETCH_PER_REQUEST = 28;
 /** Channels from browser EPG cache — primary source for trending after shelf browse. */
 const MAX_HINT_STREAMS = 120;
 
-function allIdsWithSnapshots(
-  candidateIds: number[],
-  snapshots: Map<number, StreamEpgSnapshot>
-): number[] {
-  const ids = new Set(candidateIds);
-  for (const id of snapshots.keys()) ids.add(id);
-  return [...ids];
-}
-
-function tryEpgFallback(
-  candidateIds: number[],
-  channelById: Map<number, LiveStream>,
-  snapshots: Map<number, StreamEpgSnapshot>,
-  recentIds: Set<number>,
-  favIds: Set<number>
-): ScoredLiveEntry[] {
-  const fallback = buildEpgPopularOnTvFallback(
-    allIdsWithSnapshots(candidateIds, snapshots),
-    channelById,
-    snapshots,
-    recentIds,
-    favIds
-  );
-  return shouldShowTrendingOnTvShelf(fallback) ? fallback : [];
-}
+export type { TrendingEpgTitleHint as EpgTitleHint };
 
 const responseCache = new Map<string, TrendingResponseCacheEntry>();
-
-export type EpgTitleHint = { streamId: number; title: string };
 
 function responseKey(
   creds: XtreamCredentials,
   tvRegion: TvRegion,
-  tmdbCountry: string
+  tmdbCountry: string,
+  scope: TrendingScopeOpts
 ): string {
-  return `${creds.server}|${creds.username}|${tvRegion}|${tmdbCountry}`;
+  return `${creds.server}|${creds.username}|${tvRegion}|${tmdbCountry}|${trendingResponseCacheKeySuffix(scope)}`;
 }
 
 /** Test helper — clear in-process shelf cache between cases. */
@@ -88,24 +71,19 @@ export function clearTrendingOnTvResponseCacheForTests(): void {
   responseCache.clear();
 }
 
-function mergeEpgHintsIntoSnapshots(
-  snapshots: Map<number, StreamEpgSnapshot>,
-  hints: EpgTitleHint[]
-): void {
-  for (const { streamId, title } of hints) {
-    const trimmed = title?.trim();
-    if (!trimmed || !Number.isFinite(streamId) || streamId <= 0) continue;
-    snapshots.set(streamId, { nowTitle: trimmed });
-  }
-}
-
 function collectRegionalStreams(
   creds: XtreamCredentials,
   tvRegion: TvRegion,
   bundle: Awaited<ReturnType<typeof getCachedLiveCatalogEntry>>["bundle"],
   index: Awaited<ReturnType<typeof getCachedLiveCatalogEntry>>["index"],
-  streamById: Awaited<ReturnType<typeof getCachedLiveCatalogEntry>>["streamById"]
+  streamById: Awaited<ReturnType<typeof getCachedLiveCatalogEntry>>["streamById"],
+  scope: TrendingScopeOpts
 ): LiveStream[] {
+  const categoryRows = bundle.categories.map((c) => ({
+    category_id: c.category_id,
+    category_name: c.category_name,
+  }));
+
   if (tvRegion !== "All") {
     const regional = collectRegionalChannelSample(
       creds,
@@ -117,14 +95,16 @@ function collectRegionalStreams(
       {
         maxCategories: MAX_CATEGORIES_SAMPLE,
         perCategory: CHANNELS_PER_CATEGORY,
+        allowedCategoryIds: scope.allowedCategoryIds,
       }
     );
-    if (regional.length > 0) return regional;
+    const filtered = filterTrendingStreams(regional, categoryRows, scope);
+    if (filtered.length > 0) return filtered;
   }
 
   const diskKey = liveCatalogDiskKey(creds);
   const counts = bundle.countByCategoryId ?? {};
-  const categories = sortCategoriesForTrendingScan(
+  let categories = sortCategoriesForTrendingScan(
     getShelfCategoriesForRegion(
       diskKey,
       tvRegion,
@@ -133,6 +113,20 @@ function collectRegionalStreams(
       index
     )
   );
+  if (scope.allowedCategoryIds) {
+    categories = categories.filter((c) =>
+      scope.allowedCategoryIds!.has(String(c.category_id))
+    );
+  }
+  if (scope.hideAdult && !scope.parentalUnlocked) {
+    const allowedCats = nonAdultCategoryIdSet(
+      categoryRows,
+      scope.allowedCategoryIds
+    );
+    categories = categories.filter((c) =>
+      allowedCats.has(String(c.category_id))
+    );
+  }
 
   const seen = new Set<number>();
   const out: LiveStream[] = [];
@@ -145,10 +139,10 @@ function collectRegionalStreams(
       ids,
       CHANNELS_PER_CATEGORY
     );
-    const filtered = filterStreamsForTvRegion(
-      streams,
-      tvRegion,
-      cat.category_name
+    const filtered = filterTrendingStreams(
+      filterStreamsForTvRegion(streams, tvRegion, cat.category_name),
+      categoryRows,
+      scope
     );
     for (const s of filtered.slice(0, CHANNELS_PER_CATEGORY)) {
       if (seen.has(s.stream_id)) continue;
@@ -162,41 +156,57 @@ function collectRegionalStreams(
 }
 
 function filterEpgHintsForRegion(
-  hints: EpgTitleHint[],
+  hints: TrendingEpgTitleHint[],
   tvRegion: TvRegion,
   streamById: Map<number, LiveStream>,
-  categories: { category_id: string; category_name: string }[]
-): EpgTitleHint[] {
-  if (tvRegion === "All" || hints.length === 0) return hints;
-  return hints.filter(({ streamId }) => {
+  categories: { category_id: string; category_name: string }[],
+  scope: TrendingScopeOpts
+): TrendingEpgTitleHint[] {
+  const scoped = filterTrendingEpgHints(hints, streamById, categories, scope);
+  if (tvRegion === "All") return scoped;
+  return scoped.filter(({ streamId }) => {
     const stream = streamById.get(streamId);
     if (!stream) return false;
-    const catName = categoryNameForStream(stream, categories) ?? "";
+    const catName =
+      categories.find((c) => String(c.category_id) === String(stream.category_id))
+        ?.category_name ?? "";
     return filterStreamsForTvRegion([stream], tvRegion, catName).length > 0;
   });
 }
 
 function mergeChannelsWithHints(
   regional: LiveStream[],
-  hints: EpgTitleHint[],
+  hints: TrendingEpgTitleHint[],
   streamById: Map<number, LiveStream>,
   tvRegion: TvRegion,
-  categories: { category_id: string; category_name: string }[]
+  categories: { category_id: string; category_name: string }[],
+  scope: TrendingScopeOpts
 ): LiveStream[] {
   const byId = new Map(regional.map((c) => [c.stream_id, c]));
   for (const { streamId } of hints.slice(0, MAX_HINT_STREAMS)) {
     const s = streamById.get(streamId);
-    if (!s) continue;
-    const catName = categoryNameForStream(s, categories) ?? "";
-    if (
-      tvRegion !== "All" &&
-      filterStreamsForTvRegion([s], tvRegion, catName).length === 0
-    ) {
-      continue;
-    }
+    if (!s || !streamAllowed(s, categories, scope, tvRegion)) continue;
     byId.set(streamId, s);
   }
-  return [...byId.values()];
+  return filterTrendingStreams([...byId.values()], categories, scope);
+}
+
+function streamAllowed(
+  stream: LiveStream,
+  categories: { category_id: string; category_name: string }[],
+  scope: TrendingScopeOpts,
+  tvRegion: TvRegion
+): boolean {
+  const catName =
+    categories.find((c) => String(c.category_id) === String(stream.category_id))
+      ?.category_name ?? "";
+  if (
+    tvRegion !== "All" &&
+    filterStreamsForTvRegion([stream], tvRegion, catName).length === 0
+  ) {
+    return false;
+  }
+  return streamAllowedInTrendingScope(stream, categories, scope);
 }
 
 function categoryNameForStream(
@@ -214,10 +224,15 @@ async function fillEpgSnapshots(
   channelById: Map<number, LiveStream>,
   categories: { category_id: string; category_name: string }[]
 ): Promise<void> {
-  const cached = getBulkServerEpgTitles(creds, candidateIds);
-  for (const [streamId, title] of cached) {
-    snapshots.set(streamId, { nowTitle: title });
+  const cached = getBulkServerEpgEntries(creds, candidateIds);
+  const nowSec = Math.floor(Date.now() / 1000);
+  for (const [streamId, entry] of cached) {
+    snapshots.set(streamId, {
+      nowTitle: entry.title,
+      nowEndSec: entry.endSec,
+    });
   }
+  dropEndedSnapshots(snapshots, nowSec);
 
   const missing = candidateIds
     .filter((id) => !snapshots.has(id))
@@ -237,7 +252,16 @@ async function fillEpgSnapshots(
       })
     );
   }
+  dropEndedSnapshots(snapshots, nowSec);
 }
+
+export type TrendingOnTvServerOpts = {
+  priorityStreamIds?: number[];
+  epgHints?: TrendingEpgTitleHint[];
+  allowedCategoryIds?: ReadonlySet<string>;
+  hideAdult?: boolean;
+  parentalUnlocked?: boolean;
+};
 
 export type TrendingOnTvServerResult = {
   items: ScoredLiveEntry[];
@@ -248,17 +272,18 @@ export type TrendingOnTvServerResult = {
 export async function buildTrendingOnTvForAccount(
   creds: XtreamCredentials,
   tvRegion: TvRegion,
-  opts?: { priorityStreamIds?: number[]; epgHints?: EpgTitleHint[] }
+  opts?: TrendingOnTvServerOpts
 ): Promise<TrendingOnTvServerResult> {
+  const scope: TrendingScopeOpts = {
+    allowedCategoryIds: opts?.allowedCategoryIds,
+    hideAdult: opts?.hideAdult ?? false,
+    parentalUnlocked: opts?.parentalUnlocked ?? false,
+  };
   const tmdbCountry = resolveTmdbCountry({ tvRegion });
   const rawHints = opts?.epgHints ?? [];
-  const rKey = responseKey(creds, tvRegion, tmdbCountry);
+  const rKey = responseKey(creds, tvRegion, tmdbCountry, scope);
   const cached = responseCache.get(rKey);
 
-  /**
-   * Fast path: serve a warm assembled shelf even when the client sends EPG hints.
-   * Hints still land in the title cache so the *next* rebuild is richer.
-   */
   if (cached && shouldServeTrendingResponseCache(cached)) {
     if (rawHints.length > 0) {
       setServerEpgTitlesBatch(creds, rawHints);
@@ -270,10 +295,6 @@ export async function buildTrendingOnTvForAccount(
     };
   }
 
-  if (cached && !shouldShowTrendingOnTvShelf(cached.items)) {
-    responseCache.delete(rKey);
-  }
-
   const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
   const categoryRows = bundle.categories.map((c) => ({
     category_id: c.category_id,
@@ -283,7 +304,8 @@ export async function buildTrendingOnTvForAccount(
     rawHints,
     tvRegion,
     streamById,
-    categoryRows
+    categoryRows,
+    scope
   );
 
   await hydrateServerEpgCache(creds);
@@ -291,10 +313,17 @@ export async function buildTrendingOnTvForAccount(
     setServerEpgTitlesBatch(creds, hints);
   }
 
-  let channels = collectRegionalStreams(creds, tvRegion, bundle, index, streamById);
+  let channels = collectRegionalStreams(
+    creds,
+    tvRegion,
+    bundle,
+    index,
+    streamById,
+    scope
+  );
 
   if (channels.length === 0 && tvRegion !== "All") {
-    channels = collectRegionalStreams(creds, "All", bundle, index, streamById);
+    channels = collectRegionalStreams(creds, "All", bundle, index, streamById, scope);
   }
 
   channels = mergeChannelsWithHints(
@@ -302,21 +331,15 @@ export async function buildTrendingOnTvForAccount(
     hints,
     streamById,
     tvRegion,
-    categoryRows
+    categoryRows,
+    scope
   );
 
   const channelById = new Map<number, LiveStream>();
   for (const c of channels) channelById.set(c.stream_id, c);
   for (const { streamId } of hints) {
     const s = streamById.get(streamId);
-    if (!s) continue;
-    const catName = categoryNameForStream(s, categoryRows) ?? "";
-    if (
-      tvRegion !== "All" &&
-      filterStreamsForTvRegion([s], tvRegion, catName).length === 0
-    ) {
-      continue;
-    }
+    if (!s || !streamAllowed(s, categoryRows, scope, tvRegion)) continue;
     channelById.set(streamId, s);
   }
 
@@ -328,21 +351,7 @@ export async function buildTrendingOnTvForAccount(
 
   const snapshots = new Map<number, StreamEpgSnapshot>();
   mergeEpgHintsIntoSnapshots(snapshots, hints);
-
-  if (hints.length >= LIVE_TRENDING_MIN_ITEMS) {
-    const hintIds = hints
-      .map((h) => h.streamId)
-      .filter((id) => channelById.has(id));
-    const quick = tryEpgFallback(hintIds, channelById, snapshots, recentIds, favIds);
-    if (quick.length > 0) {
-      responseCache.set(rKey, {
-        items: quick,
-        tmdbCountry,
-        at: Date.now(),
-      });
-      return { items: quick, tmdbCountry, cached: false };
-    }
-  }
+  dropEndedSnapshots(snapshots);
 
   const candidateIds = pickLiveDiscoveryCandidateIds(
     [...channelById.values()],
@@ -385,7 +394,7 @@ export async function buildTrendingOnTvForAccount(
   }
   const tmdbMerged = mergeTmdbTrendingLists(movieTrending, tvTrending);
 
-  const built = buildLiveTrendingOnTv(
+  const items = assembleTrendingOnTvShelf(
     candidateIds,
     channelById,
     snapshots,
@@ -393,17 +402,6 @@ export async function buildTrendingOnTvForAccount(
     recentIds,
     favIds
   );
-  let items = shouldShowTrendingOnTvShelf(built) ? built : [];
-
-  if (items.length === 0) {
-    items = tryEpgFallback(
-      candidateIds,
-      channelById,
-      snapshots,
-      recentIds,
-      favIds
-    );
-  }
 
   if (items.length > 0) {
     responseCache.set(rKey, { items, tmdbCountry, at: Date.now() });

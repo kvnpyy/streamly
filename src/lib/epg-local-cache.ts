@@ -3,6 +3,7 @@
  * Avoids synchronous JSON.parse of huge localStorage blobs on Library first paint.
  */
 
+import { isEpgTitleCacheFresh } from "@/lib/epg-cache-fresh";
 import { EPG_CACHE_TTL_MS } from "@/lib/epg-constants";
 import { scheduleWhenIdle } from "@/lib/defer-idle";
 import { isLibraryHomePath } from "@/lib/home-route";
@@ -37,7 +38,7 @@ function recomputeAccountCount(prefix: string, store: Store, now = Date.now()): 
   let count = 0;
   for (const [k, entry] of Object.entries(store)) {
     if (!k.startsWith(prefix)) continue;
-    if (now - entry.at > EPG_CACHE_TTL_MS) continue;
+    if (!isEpgTitleCacheFresh(entry, now)) continue;
     count++;
   }
   accountTitleCounts.set(prefix, count);
@@ -50,7 +51,7 @@ function cacheKey(server: string, username: string, streamId: number): string {
 
 function pruneExpired(store: Store, now = Date.now()): void {
   for (const k of Object.keys(store)) {
-    if (now - store[k]!.at > EPG_CACHE_TTL_MS) delete store[k];
+    if (!isEpgTitleCacheFresh(store[k]!, now)) delete store[k];
   }
 }
 
@@ -78,7 +79,7 @@ async function hydrateFromDisk(): Promise<void> {
       if (!memory) memory = {};
       const now = Date.now();
       for (const [k, entry] of batch) {
-        if (now - entry.at <= EPG_CACHE_TTL_MS) {
+        if (isEpgTitleCacheFresh(entry, now)) {
           memory[k] = entry;
         }
       }
@@ -130,16 +131,29 @@ function scheduleFlush(): void {
   }, FLUSH_MS);
 }
 
+export type EpgTitleCacheWrite = {
+  streamId: number;
+  title: string;
+  at?: number;
+  endSec?: number;
+};
+
 function touchEntry(
   server: string,
   username: string,
   streamId: number,
-  title: string
+  title: string,
+  opts?: { at?: number; endSec?: number }
 ): void {
   const store = ensureMemory();
   const k = cacheKey(server, username, streamId);
   const had = store[k] != null;
-  store[k] = { title, at: Date.now() };
+  const prev = store[k];
+  store[k] = {
+    title,
+    at: opts?.at ?? prev?.at ?? Date.now(),
+    endSec: opts?.endSec ?? prev?.endSec,
+  };
   dirtyKeys.add(k);
   trimMemory(store);
   scheduleFlush();
@@ -158,7 +172,7 @@ export function getCachedEpgTitle(
   const store = ensureMemory();
   const entry = store[cacheKey(server, username, streamId)];
   if (!entry) return null;
-  if (Date.now() - entry.at > EPG_CACHE_TTL_MS) return null;
+  if (!isEpgTitleCacheFresh(entry)) return null;
   return entry.title;
 }
 
@@ -166,22 +180,28 @@ export function setCachedEpgTitle(
   server: string,
   username: string,
   streamId: number,
-  title: string
+  title: string,
+  opts?: { endSec?: number }
 ): void {
-  touchEntry(server, username, streamId, title);
+  touchEntry(server, username, streamId, title, opts);
 }
 
 export function setCachedEpgTitlesBatch(
   server: string,
   username: string,
-  entries: Array<{ streamId: number; title: string }>
+  entries: EpgTitleCacheWrite[]
 ): void {
   if (!entries.length) return;
   const store = ensureMemory();
   const now = Date.now();
-  for (const { streamId, title } of entries) {
+  for (const { streamId, title, at, endSec } of entries) {
     const k = cacheKey(server, username, streamId);
-    store[k] = { title, at: now };
+    const prev = store[k];
+    store[k] = {
+      title,
+      at: at ?? prev?.at ?? now,
+      endSec: endSec ?? prev?.endSec,
+    };
     dirtyKeys.add(k);
   }
   pruneExpired(store, now);
@@ -200,7 +220,7 @@ export function getBulkCachedEpgTitles(
   const result = new Map<number, string>();
   for (const id of streamIds) {
     const entry = store[cacheKey(server, username, id)];
-    if (entry && now - entry.at <= EPG_CACHE_TTL_MS) {
+    if (entry && isEpgTitleCacheFresh(entry, now)) {
       result.set(id, entry.title);
     }
   }
@@ -217,7 +237,7 @@ export function getCachedEpgKnownIds(
   const known = new Set<number>();
   for (const id of streamIds) {
     const entry = store[cacheKey(server, username, id)];
-    if (entry && now - entry.at <= EPG_CACHE_TTL_MS) known.add(id);
+    if (entry && isEpgTitleCacheFresh(entry, now)) known.add(id);
   }
   return known;
 }
@@ -238,22 +258,30 @@ export function listCachedEpgTitlesForAccount(
   server: string,
   username: string,
   maxEntries = 600
-): Array<{ streamId: number; title: string }> {
+): Array<{ streamId: number; title: string; at: number; endSec?: number }> {
   const store = ensureMemory();
   const prefix = `${server}|${username}|`;
   const now = Date.now();
-  const rows: Array<{ streamId: number; title: string; at: number }> = [];
+  const rows: Array<{
+    streamId: number;
+    title: string;
+    at: number;
+    endSec?: number;
+  }> = [];
 
   for (const [k, entry] of Object.entries(store)) {
     if (!k.startsWith(prefix)) continue;
-    if (now - entry.at > EPG_CACHE_TTL_MS) continue;
+    if (!isEpgTitleCacheFresh(entry, now)) continue;
     const streamId = Number(k.slice(prefix.length));
     if (!Number.isFinite(streamId) || streamId <= 0) continue;
-    rows.push({ streamId, title: entry.title, at: entry.at });
+    rows.push({
+      streamId,
+      title: entry.title,
+      at: entry.at,
+      endSec: entry.endSec,
+    });
   }
 
   rows.sort((a, b) => b.at - a.at);
-  return rows
-    .slice(0, maxEntries)
-    .map(({ streamId, title }) => ({ streamId, title }));
+  return rows.slice(0, maxEntries);
 }

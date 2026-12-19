@@ -2,7 +2,12 @@
 
 import { create } from "zustand";
 
-export type ShelfEpgHint = { streamId: number; title: string };
+export type ShelfEpgHint = {
+  streamId: number;
+  title: string;
+  at?: number;
+  endSec?: number;
+};
 
 /**
  * Survives AppShell unmounting the Live browse tree during playback so closing

@@ -5,6 +5,10 @@ import {
 } from "@/lib/discovery/trending-on-tv-server";
 import { isLiveTrendingShelfEnabled } from "@/lib/live-epg-policy";
 import { parseTvRegion, type TvRegion } from "@/lib/geo-continent";
+import {
+  LIVE_VISIBILITY_PARAM,
+  parseLiveVisibilityParam,
+} from "@/lib/live-visibility-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
 
@@ -34,16 +38,54 @@ function parseEpgHints(body: unknown): EpgTitleHint[] {
     if (!Number.isFinite(streamId) || streamId <= 0) continue;
     const trimmed = title.trim();
     if (!trimmed) continue;
-    out.push({ streamId, title: trimmed });
+    const atRaw = (row as { at?: unknown }).at;
+    const at =
+      typeof atRaw === "number" && Number.isFinite(atRaw) ? atRaw : undefined;
+    const endSecRaw = (row as { endSec?: unknown }).endSec;
+    const endSec =
+      typeof endSecRaw === "number" && Number.isFinite(endSecRaw)
+        ? endSecRaw
+        : undefined;
+    out.push({ streamId, title: trimmed, at, endSec });
   }
   return out;
+}
+
+function readTrendingScope(req: NextRequest, body: unknown | null) {
+  const visFromBody =
+    body && typeof body === "object" ? (body as { vis?: unknown }).vis : null;
+  const visRaw =
+    typeof visFromBody === "string"
+      ? visFromBody
+      : req.nextUrl.searchParams.get(LIVE_VISIBILITY_PARAM);
+  const allowedCategoryIds = parseLiveVisibilityParam(visRaw);
+
+  const safeFromBody =
+    body && typeof body === "object" ? (body as { safe?: unknown }).safe : null;
+  const hideAdult =
+    safeFromBody === 1 ||
+    safeFromBody === "1" ||
+    req.nextUrl.searchParams.get("safe") === "1";
+
+  const unlockFromBody =
+    body && typeof body === "object"
+      ? (body as { parentalUnlocked?: unknown }).parentalUnlocked
+      : null;
+  const parentalUnlocked =
+    unlockFromBody === 1 ||
+    unlockFromBody === "1" ||
+    unlockFromBody === true ||
+    req.nextUrl.searchParams.get("parentalUnlocked") === "1";
+
+  return { allowedCategoryIds, hideAdult, parentalUnlocked };
 }
 
 async function handleTrendingOnTv(
   req: NextRequest,
   tvRegion: TvRegion,
   priorityStreamIds: number[],
-  epgHints: EpgTitleHint[]
+  epgHints: EpgTitleHint[],
+  scope: ReturnType<typeof readTrendingScope>
 ) {
   if (!isDiscoveryShelvesEnabled() || !isLiveTrendingShelfEnabled()) {
     return NextResponse.json({ enabled: false, items: [] });
@@ -57,6 +99,9 @@ async function handleTrendingOnTv(
     const result = await buildTrendingOnTvForAccount(creds, tvRegion, {
       priorityStreamIds,
       epgHints,
+      allowedCategoryIds: scope.allowedCategoryIds,
+      hideAdult: scope.hideAdult,
+      parentalUnlocked: scope.parentalUnlocked,
     });
     const debug =
       process.env.NODE_ENV === "development" ||
@@ -105,7 +150,8 @@ export async function GET(req: NextRequest) {
   const priorityStreamIds = parsePriorityIds(
     req.nextUrl.searchParams.get("priorityIds")
   );
-  return handleTrendingOnTv(req, tvRegion, priorityStreamIds, []);
+  const scope = readTrendingScope(req, null);
+  return handleTrendingOnTv(req, tvRegion, priorityStreamIds, [], scope);
 }
 
 export async function POST(req: NextRequest) {
@@ -137,5 +183,6 @@ export async function POST(req: NextRequest) {
     : parsePriorityIds(req.nextUrl.searchParams.get("priorityIds"));
 
   const epgHints = parseEpgHints(body);
-  return handleTrendingOnTv(req, tvRegion, priorityStreamIds, epgHints);
+  const scope = readTrendingScope(req, body);
+  return handleTrendingOnTv(req, tvRegion, priorityStreamIds, epgHints, scope);
 }

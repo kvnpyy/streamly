@@ -74,7 +74,9 @@ export async function fetchNowPlayingTitle(
       );
       const title = snap?.nowTitle?.trim();
       if (title) {
-        setServerEpgTitle(creds, streamId, title);
+        setServerEpgTitle(creds, streamId, title, {
+          endSec: snap.nowEndSec,
+        });
         return title;
       }
     }
