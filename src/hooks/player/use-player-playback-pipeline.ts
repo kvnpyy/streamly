@@ -1636,6 +1636,10 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
       }
       if (stallTimer.current) clearTimeout(stallTimer.current);
 
+      if (isLive) {
+        releaseLiveRemuxPlayback(providerUrl);
+      }
+
       const hlsToDestroy = hlsRef.current;
       hlsRef.current = null;
       deferredTeardownCancelRef.current = scheduleDeferredPlayerTeardown(() => {
@@ -1674,9 +1678,6 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
           }
         }
         releaseHlsOnTeardown(hlsToDestroy, video);
-        if (isLive) {
-          releaseLiveRemuxPlayback(providerUrl);
-        }
         if (vodTranscodeHls) {
           releaseVodTranscodePlayback(url);
         }
