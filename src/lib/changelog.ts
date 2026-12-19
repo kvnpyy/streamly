@@ -11,6 +11,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "0.15.8",
+    date: "2026-12-19",
+    summary:
+      "Live TV on a Samsung TV no longer gets stuck on 502 errors after browsing channels.",
+    highlights: [
+      "Browsing channels on a Samsung TV sent background pre-load requests, and when one of those failed to reach your provider, Streamly locked out that provider for 60 seconds. Every real playback request from the TV was then rejected with a 502 error, and moving to another channel restarted the lockout.",
+      "Failed pre-load requests no longer start that lockout, and TV browsers no longer pre-load channels while you browse. Live TV on the TV now tries your provider directly.",
+    ],
+  },
+  {
     version: "0.15.7",
     date: "2026-12-19",
     summary:
