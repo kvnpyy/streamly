@@ -59,6 +59,7 @@ import { handleLiveCopyRemux } from "@/lib/live-copy-remux";
 import {
   clearUpstreamUnreachable,
   markUpstreamUnreachable,
+  shouldMarkUpstreamUnreachableOnFetchError,
   shouldRetryUpstreamFetch,
   STREAM_UPSTREAM_STATE_HEADER,
   STREAM_UPSTREAM_UNREACHABLE,
@@ -178,6 +179,23 @@ function responseHostname(upstream: Response, fallback: string): string {
     return new URL(upstream.url).hostname || fallback;
   } catch {
     return fallback;
+  }
+}
+
+function upstreamFetchMethod(head: boolean, streamType: string): string {
+  if (head && (streamType === "hls" || streamType === "mpegts")) return "GET";
+  return head ? "HEAD" : "GET";
+}
+
+async function discardUpstreamBodyForHead(
+  upstream: Response,
+  head: boolean
+): Promise<void> {
+  if (!head || !upstream.body) return;
+  try {
+    await upstream.body.cancel();
+  } catch {
+    /* ignore */
   }
 }
 
@@ -644,7 +662,7 @@ async function handle(req: NextRequest, head: boolean) {
   const upstreamT0 = Date.now();
   try {
     upstream = await fetchUpstream(upstreamUrl.toString(), {
-      method: head ? "HEAD" : "GET",
+      method: upstreamFetchMethod(head, type),
       headers: fwdHeaders,
       redirect: "follow",
       cache: "no-store",
@@ -659,7 +677,11 @@ async function handle(req: NextRequest, head: boolean) {
       upstreamHost: upstreamUrl.hostname,
       upstreamStatus: null,
     });
-    if (!req.signal.aborted) {
+    const markUnreachable = shouldMarkUpstreamUnreachableOnFetchError({
+      isHead: head,
+      signalAborted: req.signal.aborted,
+    });
+    if (markUnreachable) {
       markUpstreamUnreachable(upstreamUrl.hostname, viewer);
     }
     /** Never forward raw Error.message in production — may contain URLs or upstream hints. */
@@ -675,9 +697,9 @@ async function handle(req: NextRequest, head: boolean) {
         headers: corsHeaders(
           {
             "content-type": "text/plain",
-            ...(req.signal.aborted
-              ? {}
-              : { [STREAM_UPSTREAM_STATE_HEADER]: STREAM_UPSTREAM_UNREACHABLE }),
+            ...(markUnreachable
+              ? { [STREAM_UPSTREAM_STATE_HEADER]: STREAM_UPSTREAM_UNREACHABLE }
+              : {}),
           },
           requestId
         ),
@@ -731,6 +753,7 @@ async function handle(req: NextRequest, head: boolean) {
       isManifest(contentType, new URL(upstream.url).pathname))
   ) {
     if (head) {
+      await discardUpstreamBodyForHead(upstream, head);
       return respondShort(
         new Response(null, {
           status: upstreamResponseStatus,
@@ -759,6 +782,7 @@ async function handle(req: NextRequest, head: boolean) {
       declaredLen > MAX_HLS_MANIFEST_REWRITE_CHARS
     ) {
       if (head || !upstream.body) {
+        await discardUpstreamBodyForHead(upstream, head);
         return respondShort(
           new Response(null, {
             status: upstreamResponseStatus,
@@ -812,6 +836,7 @@ async function handle(req: NextRequest, head: boolean) {
   }
 
   if (head || !upstream.body) {
+    await discardUpstreamBodyForHead(upstream, head);
     return respondShort(
       new Response(null, {
         status: upstreamResponseStatus,
