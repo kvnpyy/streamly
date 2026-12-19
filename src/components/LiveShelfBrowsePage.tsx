@@ -61,6 +61,8 @@ export type LiveShelfBrowsePageProps = {
   tvLivingRoom: boolean;
   /** TV browsers have no TopBar search field — keep the page field. */
   tvBrowser?: boolean;
+  hideAdult?: boolean;
+  parentalUnlocked?: boolean;
   liveSearchRef: React.RefObject<HTMLInputElement | null>;
 };
 
@@ -86,6 +88,8 @@ export function LiveShelfBrowsePage({
   deferredQLower,
   tvLivingRoom,
   tvBrowser = false,
+  hideAdult = false,
+  parentalUnlocked = false,
   liveSearchRef,
 }: LiveShelfBrowsePageProps) {
   const { play } = usePlayer();
@@ -352,6 +356,8 @@ export function LiveShelfBrowsePage({
           tvRegion={tvRegion}
           recents={recents}
           favorites={favorites}
+          hideAdult={hideAdult}
+          parentalUnlocked={parentalUnlocked}
           onRecent={(stream) =>
             addRecent({
               kind: "live",

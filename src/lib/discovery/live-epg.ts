@@ -1,6 +1,10 @@
 import type { EpgListingLike } from "@/lib/epg-time";
 import { epgProgramRangeUnixSec } from "@/lib/epg-time";
-import { decodeEpgText, nowPlayingTitleFromListings } from "@/lib/epg-text";
+import {
+  decodeEpgText,
+  findNowPlayingListing,
+  nowPlayingTitleFromListings,
+} from "@/lib/epg-text";
 
 /** Local wall-clock prime-time window for “Tonight” shelves (6:00 PM – 11:30 PM). */
 export function localPrimeTimeWindowSec(nowSec: number): {
@@ -65,6 +69,8 @@ export function tonightProgramFromListings(
 
 export type StreamEpgSnapshot = {
   nowTitle?: string;
+  /** Unix seconds when the current listing ends (omit when unknown). */
+  nowEndSec?: number;
   tonight?: TonightProgram;
 };
 
@@ -74,8 +80,18 @@ export function snapshotFromListings(
 ): StreamEpgSnapshot {
   const nowTitle = nowPlayingTitleFromListings(listings, nowSec);
   const tonight = tonightProgramFromListings(listings, nowSec);
+  let nowEndSec: number | undefined;
+  if (nowTitle) {
+    const current = findNowPlayingListing(
+      listings as Parameters<typeof findNowPlayingListing>[0],
+      nowSec
+    );
+    const r = current ? epgProgramRangeUnixSec(current) : null;
+    if (r && r.end > nowSec) nowEndSec = r.end;
+  }
   return {
     nowTitle,
+    nowEndSec,
     tonight: tonight ?? undefined,
   };
 }

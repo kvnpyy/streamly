@@ -9,6 +9,7 @@ import {
   diversifyTrendingOnTvEntries,
   isChannelOnlyListing,
   programmeLooksLikeStaleRerun,
+  shouldShowTrendingOnTvShelf,
 } from "@/lib/discovery/live-trending-quality";
 import { programmeLooksLikeSports } from "@/lib/discovery/sports-keywords";
 import type { TmdbTrendingItem } from "@/lib/discovery/types";
@@ -149,6 +150,77 @@ export function buildLiveTrendingOnTv(
   results.sort((a, b) => b.score - a.score);
   const filtered = filterScoredLiveEntries(results);
   return diversifyTrendingOnTvEntries(filtered, limit);
+}
+
+export function isTmdbTrendingOnTvEntry(entry: ScoredLiveEntry): boolean {
+  return entry.detail?.startsWith("Trending:") ?? false;
+}
+
+export function countTmdbTrendingOnTvMatches(items: ScoredLiveEntry[]): number {
+  return items.filter(isTmdbTrendingOnTvEntry).length;
+}
+
+function mergeTrendingWithEpgFallback(
+  primary: ScoredLiveEntry[],
+  fallback: ScoredLiveEntry[],
+  limit = LIVE_TRENDING_ON_TV_DISPLAY_LIMIT
+): ScoredLiveEntry[] {
+  const seen = new Set<number>();
+  const out: ScoredLiveEntry[] = [];
+  for (const entry of primary) {
+    if (seen.has(entry.stream.stream_id)) continue;
+    seen.add(entry.stream.stream_id);
+    out.push(entry);
+  }
+  for (const entry of fallback) {
+    if (out.length >= limit) break;
+    if (seen.has(entry.stream.stream_id)) continue;
+    seen.add(entry.stream.stream_id);
+    out.push({ ...entry, detail: undefined });
+  }
+  return out;
+}
+
+/**
+ * TMDB matches first; on-air popularity only fills gaps when TMDB has fewer than
+ * LIVE_TRENDING_MIN_ITEMS matches (fallback rows are not labeled as TMDB trending).
+ */
+export function assembleTrendingOnTvShelf(
+  candidateIds: number[],
+  channelById: Map<number, LiveStream>,
+  snapshots: Map<number, StreamEpgSnapshot>,
+  trending: TmdbTrendingItem[],
+  recentIds: Set<number>,
+  favIds: Set<number>
+): ScoredLiveEntry[] {
+  const built = buildLiveTrendingOnTv(
+    candidateIds,
+    channelById,
+    snapshots,
+    trending,
+    recentIds,
+    favIds
+  );
+
+  const tmdbMatches = countTmdbTrendingOnTvMatches(built);
+  if (tmdbMatches >= LIVE_TRENDING_MIN_ITEMS && shouldShowTrendingOnTvShelf(built)) {
+    return built;
+  }
+
+  const fallback = buildEpgPopularOnTvFallback(
+    candidateIds,
+    channelById,
+    snapshots,
+    recentIds,
+    favIds
+  );
+
+  if (tmdbMatches === 0) {
+    return shouldShowTrendingOnTvShelf(fallback) ? fallback : [];
+  }
+
+  const merged = mergeTrendingWithEpgFallback(built, fallback);
+  return shouldShowTrendingOnTvShelf(merged) ? merged : [];
 }
 
 /**

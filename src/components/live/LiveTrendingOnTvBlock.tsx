@@ -21,6 +21,8 @@ type LiveTrendingOnTvBlockProps = {
   recents?: RecentItem[];
   favorites?: Favorite[];
   enabled?: boolean;
+  hideAdult?: boolean;
+  parentalUnlocked?: boolean;
   tvLayout?: boolean;
   onRecent?: (stream: import("@/lib/xtream-types").LiveStream) => void;
   isFavorite: (streamId: number) => boolean;
@@ -33,6 +35,8 @@ export function LiveTrendingOnTvBlock({
   recents = [],
   favorites = [],
   enabled = true,
+  hideAdult = false,
+  parentalUnlocked = false,
   tvLayout = false,
   onRecent,
   isFavorite,
@@ -45,6 +49,8 @@ export function LiveTrendingOnTvBlock({
     recents,
     favorites,
     enabled,
+    hideAdult,
+    parentalUnlocked,
   });
 
   const playEntry = (entry: ScoredLiveEntry) => {

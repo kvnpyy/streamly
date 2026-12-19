@@ -30,13 +30,28 @@ describe("trendingOnTvQueryKey", () => {
     const b = trendingOnTvQueryKey("srv", "user", "North America", [1, 2, 3]);
     expect(a).toEqual(b);
     expect(a).not.toContain("epg");
-    expect(a.length).toBe(5);
+    expect(a.length).toBe(7);
   });
 
   it("caps priority ids so long recent lists do not thrash the key", () => {
     const ids = Array.from({ length: 20 }, (_, i) => i + 1);
     const key = trendingOnTvQueryKey("srv", "user", "All", ids);
     expect(key[4].split(",")).toHaveLength(8);
+  });
+
+  it("includes visibility and safe tokens in the query key", () => {
+    const open = trendingOnTvQueryKey("srv", "user", "All", [], {
+      visKey: "visabc.2",
+      hideAdult: false,
+    });
+    const safe = trendingOnTvQueryKey("srv", "user", "All", [], {
+      visKey: "visabc.2",
+      hideAdult: true,
+      parentalUnlocked: false,
+    });
+    expect(open[6]).toBe("open");
+    expect(safe[6]).toBe("safe");
+    expect(open[5]).toBe("visabc.2");
   });
 });
 

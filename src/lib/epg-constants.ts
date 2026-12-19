@@ -14,11 +14,10 @@ const HOUR_MS = 60 * 60 * 1000;
 export const EPG_CACHE_TTL_MS = 4 * HOUR_MS;
 
 /**
- * Trending-on-TV shelf API result (server in-memory response cache).
- * Served for the account+region even when the client sends EPG hints — hints
- * only improve the next rebuild, they must not bypass a warm shelf.
+ * Trending-on-TV assembled shelf (server in-memory response cache).
+ * Short TTL so ended programmes drop off without waiting on per-title cache.
  */
-export const TRENDING_ON_TV_RESPONSE_TTL_MS = 4 * HOUR_MS;
+export const TRENDING_ON_TV_RESPONSE_TTL_MS = 20 * 60 * 1000;
 
 /** Cold Live page: max wait for shelf EPG hints before the first trending request. */
 export const TRENDING_ON_TV_SHELF_HINT_WAIT_MS = 400;

@@ -13,6 +13,10 @@ import {
   TRENDING_ON_TV_SHELF_HINT_WAIT_MS,
 } from "@/lib/epg-constants";
 import { isLiveTrendingShelfEnabled } from "@/lib/live-epg-policy";
+import {
+  applyLiveVisibility,
+  liveVisibilityKeyFor,
+} from "@/lib/live-visibility-client";
 import type { TvRegion } from "@/lib/geo-continent";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
 import type { Favorite, RecentItem } from "@/store/preferences";
@@ -56,20 +60,27 @@ export function trendingOnTvQueryKey(
   server: string,
   username: string,
   tvRegion: TvRegion,
-  priorityStreamIds: number[]
+  priorityStreamIds: number[],
+  opts?: { hideAdult?: boolean; parentalUnlocked?: boolean; visKey?: string }
 ): readonly [
   "trending-on-tv",
   string,
   string,
   TvRegion,
   string,
+  string,
+  string,
 ] {
+  const safe =
+    opts?.hideAdult && !opts?.parentalUnlocked ? "safe" : "open";
   return [
     "trending-on-tv",
     server,
     username,
     tvRegion,
     priorityStreamIds.slice(0, 8).join(","),
+    opts?.visKey ?? "",
+    safe,
   ] as const;
 }
 
@@ -84,17 +95,24 @@ export function shouldSkipTrendingShelfHintWait(opts: {
 }
 
 function mergeEpgHints(
-  ...groups: Array<Array<{ streamId: number; title: string }>>
+  ...groups: Array<
+    Array<{ streamId: number; title: string; at?: number; endSec?: number }>
+  >
 ): ShelfEpgHint[] {
-  const byId = new Map<number, string>();
+  const byId = new Map<number, ShelfEpgHint>();
   for (const group of groups) {
-    for (const { streamId, title } of group) {
-      const t = title?.trim();
-      if (!t || !Number.isFinite(streamId) || streamId <= 0) continue;
-      byId.set(streamId, t);
+    for (const row of group) {
+      const t = row.title?.trim();
+      if (!t || !Number.isFinite(row.streamId) || row.streamId <= 0) continue;
+      byId.set(row.streamId, {
+        streamId: row.streamId,
+        title: t,
+        at: row.at,
+        endSec: row.endSec,
+      });
     }
   }
-  return [...byId.entries()].map(([streamId, title]) => ({ streamId, title }));
+  return [...byId.values()];
 }
 
 function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
@@ -133,6 +151,7 @@ async function fetchTrendingOnTv(
   tvRegion: TvRegion,
   priorityStreamIds: number[],
   shelfHints: ShelfEpgHint[],
+  opts: { hideAdult: boolean; parentalUnlocked: boolean },
   signal?: AbortSignal
 ): Promise<TrendingOnTvResponse> {
   await whenEpgLocalCacheHydrated();
@@ -142,9 +161,12 @@ async function fetchTrendingOnTv(
   );
   const origin =
     typeof window !== "undefined" ? window.location.origin : "";
-  const url = `${origin}/api/discovery/trending-on-tv`;
+  const url = new URL(`${origin}/api/discovery/trending-on-tv`);
+  applyLiveVisibility(url, creds);
+  if (opts.hideAdult) url.searchParams.set("safe", "1");
+  if (opts.parentalUnlocked) url.searchParams.set("parentalUnlocked", "1");
 
-  const res = await fetch(url, {
+  const res = await fetch(url.toString(), {
     method: "POST",
     headers: catalogHeaders(creds),
     body: JSON.stringify({
@@ -167,6 +189,8 @@ type UseTrendingOnTvOpts = {
   recents?: RecentItem[];
   favorites?: Favorite[];
   enabled?: boolean;
+  hideAdult?: boolean;
+  parentalUnlocked?: boolean;
 };
 
 export function useTrendingOnTv({
@@ -175,6 +199,8 @@ export function useTrendingOnTv({
   recents = [],
   favorites = [],
   enabled = true,
+  hideAdult = false,
+  parentalUnlocked = false,
 }: UseTrendingOnTvOpts) {
   const discoveryOn =
     isDiscoveryShelvesEnabled() && isLiveTrendingShelfEnabled() && enabled;
@@ -219,15 +245,26 @@ export function useTrendingOnTv({
     return () => clearTimeout(t);
   }, [tvRegion, shelfEpgHints.length, epgCache.count]);
 
+  const visKey = liveVisibilityKeyFor(creds);
+
   const queryKey = useMemo(
     () =>
       trendingOnTvQueryKey(
         creds.server,
         creds.username,
         tvRegion,
-        priorityStreamIds
+        priorityStreamIds,
+        { hideAdult, parentalUnlocked, visKey }
       ),
-    [creds.server, creds.username, tvRegion, priorityStreamIds]
+    [
+      creds.server,
+      creds.username,
+      tvRegion,
+      priorityStreamIds,
+      hideAdult,
+      parentalUnlocked,
+      visKey,
+    ]
   );
 
   const query = useQuery({
@@ -238,6 +275,7 @@ export function useTrendingOnTv({
         tvRegion,
         priorityStreamIds,
         shelfEpgHints,
+        { hideAdult, parentalUnlocked },
         signal
       ),
     enabled: discoveryOn && shelfWaitDone,
