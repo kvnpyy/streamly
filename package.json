@@ -1,6 +1,6 @@
 {
   "name": "iptv-player",
-  "version": "0.15.7",
+  "version": "0.15.8",
   "private": true,
   "scripts": {
     "dev": "next dev",
