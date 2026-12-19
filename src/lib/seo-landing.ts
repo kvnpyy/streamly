@@ -1,25 +1,36 @@
 import {
+  LANDING_DEVICE_HEADING,
+  LANDING_DEVICE_LEAD,
+  LANDING_DEVICE_PLATFORMS,
+  LANDING_PRIVACY_SNIPPET,
+} from "@/lib/seo-product-shared";
+import {
   DEFAULT_SITE_URL,
   SITE_NAME,
   USER_CONTENT_DISCLAIMER_SHORT,
   absoluteSiteUrl,
 } from "@/lib/site-brand";
 
+export { LANDING_DEVICE_HEADING, LANDING_DEVICE_LEAD, LANDING_DEVICE_PLATFORMS };
+
 export const SITE_SEO_TITLE =
-  "IPTV Web Player — Xtream Codes & M3U in the Browser | Streamly";
+  "IPTV Web Player — Free Online Browser Player & Web App | Streamly";
 
 export const SITE_SEO_DESCRIPTION =
-  "Free IPTV web player, no install. Sign in with Xtream or M3U and watch live TV, EPG, movies, and series in any browser, including your TV's.";
+  "Free IPTV web player and IPTV browser player — no app download. Watch live TV online with Xtream Codes or M3U/M3U8 playlists in Chrome, Safari, Firefox, or Edge on MacBook, Windows, Linux, and smart TV browsers.";
 
 export const SITE_SEO_KEYWORDS = [
   "IPTV Web Player",
   "IPTV web player",
   "iptv web player",
-  "modern IPTV web player",
+  "free online IPTV player",
+  "IPTV browser player",
+  "IPTV web app",
+  "online IPTV player",
+  "web IPTV player",
   "Xtream Codes web player",
-  "browser IPTV player",
   "M3U web player",
-  "self-hosted IPTV player",
+  "browser IPTV player",
   "watch IPTV in browser",
   "live TV web player",
   "Streamly",
@@ -28,14 +39,15 @@ export const SITE_SEO_KEYWORDS = [
 
 /** Keep H1 keyword-clear for SEO; voice lives in the subhead and sections below. */
 export const LANDING_H1 =
-  "Streamly — Modern IPTV Web Player for Xtream Codes";
+  "Streamly — Free IPTV Web Player for Browser & TV";
 
-export const LANDING_HERO_KICKER = "I was tired of five different IPTV apps";
+export const LANDING_HERO_KICKER = "Browser-based IPTV — not another app store hunt";
 
-export const LANDING_HERO_TAGLINE = "Bring your Xtream login or M3U. No app.";
+export const LANDING_HERO_TAGLINE =
+  "Free online IPTV player for Xtream Codes and M3U — no download required.";
 
 export const LANDING_HERO_LEAD =
-  "Streamly is a modern IPTV web player for Xtream Codes — open it in Chrome, Safari, or your TV browser, sign in with your provider (or paste an M3U playlist), and watch live TV, movies, and series without sideloading another APK. Same panel you already pay for, just in a tab.";
+  "Streamly is an IPTV web app that runs in Chrome, Safari, Firefox, or Edge on your MacBook, Windows PC, Linux machine, phone, or Samsung/LG smart TV browser. Sign in with Xtream or paste an M3U/M3U8 playlist and watch live TV, EPG, movies, and series in a tab — same subscription you already have, zero sideloaded APKs.";
 
 export const LANDING_HERO_ASIDE =
   "We don't sell channels. You need your own subscription. Please follow your provider's terms and the law where you live.";
@@ -131,7 +143,7 @@ export const LANDING_COMPARE_CARDS = [
 
 export const LANDING_GUIDES_HEADING = "If you want to go deeper";
 
-export const LANDING_FAQ_HEADING = "Stuff people ask";
+export const LANDING_FAQ_HEADING = "FAQ";
 
 export const LANDING_CTA_HEADING = "Try the player";
 
@@ -142,36 +154,50 @@ export const LANDING_FAQ = [
   {
     question: "What's an IPTV web player?",
     answer:
-      "A site that plays your provider's streams in the browser. Live TV, movies, series. You use your login or M3U playlist. No app on every device. Streamly is built for Xtream Codes panels and normal M3U links.",
+      "A website — not an app store download — that plays your provider's IPTV streams in the browser. You use your Xtream login or an M3U/M3U8 playlist for live TV, movies, and series. Streamly is a free IPTV browser player built for both formats.",
   },
   {
-    question: "Does Streamly sell channels?",
+    question: "Is Streamly free? Do I need to install an app?",
+    answer:
+      "The player is 100% free at iptvwebplayer.org. There is no app download required — open the site, connect your provider, and watch. You still need your own paid IPTV subscription for content; we do not sell channels.",
+  },
+  {
+    question: "Does it work on MacBook, Windows, and Linux?",
+    answer:
+      "Yes. Use Chrome, Safari, Firefox, or Edge on macOS, Windows, or Linux. It is the same IPTV web app everywhere — bookmark one URL instead of juggling per-device installs.",
+  },
+  {
+    question: "Can I watch on a smart TV without installing an app?",
+    answer:
+      "On many Samsung (Tizen) and LG (webOS) TVs, open the built-in browser and go to iptvwebplayer.org. Fire TV and Android TV browsers work too. See the Smart TV page for platform-specific tips.",
+  },
+  {
+    question: "Does Streamly support Xtream Codes and M3U playlists?",
+    answer:
+      "Yes. Sign in with server URL, username, and password for Xtream panels, or paste an M3U/M3U8 link for playlist-style providers. Dedicated guides: Xtream Codes web player and M3U player online pages on this site.",
+  },
+  {
+    question: "Which browsers work best?",
+    answer:
+      "Recent Chrome, Edge, Brave, Safari, and Firefox. Playback depends on what your provider sends — usually HLS (.m3u8). Safari on Mac is often smooth; Windows Chrome is well tested for live TV.",
+  },
+  {
+    question: "Does Streamly sell channels or playlists?",
     answer: `No. ${USER_CONTENT_DISCLAIMER_SHORT}`,
   },
   {
-    question: "Will my provider work?",
-    answer:
-      "Usually yes if they give you Xtream Codes (server, username, password) or a standard M3U/M3U8 URL. You still need an active subscription with them. I can't fix that part.",
+    question: "How does Streamly handle my playlist and privacy?",
+    answer: LANDING_PRIVACY_SNIPPET,
   },
   {
-    question: "Do I need to install anything?",
+    question: "Can I self-host Streamly?",
     answer:
-      "Nope. Browser only. Bookmark it on your phone, tablet, laptop, or TV browser. That's the point.",
+      "Yes. Run Docker on your own VPS if you want a self-hosted IPTV web player. There is a Compose walkthrough on the blog — or use iptvwebplayer.org if you do not want to operate servers.",
   },
   {
-    question: "Which browsers?",
+    question: "Where can I get help or suggest features?",
     answer:
-      "Chrome, Edge, Brave, Safari, Firefox. Recent versions. Playback depends on what your provider sends, usually HLS. I've spent too long on live playback in Windows Chrome. Safari on Mac is often smoother. Your mileage may vary.",
-  },
-  {
-    question: "Can I self-host?",
-    answer:
-      "Yes. Docker on your own VPS if you want a self-hosted IPTV player. I posted my Compose setup on the blog. Or just use iptvwebplayer.org if you don't want to run it yourself.",
-  },
-  {
-    question: "Is there a community or support chat?",
-    answer:
-      "Yes — join the official Streamly Discord (discord.gg/QGFKJt9t7A) for setup help, release notes, and chat. Share feature ideas in GitHub Discussions (Feedback & Ideas) without opening an issue. Email is still best for account, privacy, and legal requests. Links are in the site footer or Settings.",
+      "Join the official Streamly Discord (discord.gg/QGFKJt9t7A) for setup help and release notes. Use GitHub Discussions (Feedback & Ideas) for feature ideas. Email is best for account, privacy, and legal requests — links are in the footer or Settings.",
   },
 ] as const;
 
@@ -200,7 +226,7 @@ export function buildLandingSoftwareJsonLd() {
     applicationCategory: "MultimediaApplication",
     operatingSystem: "Web",
     description:
-      "Streamly — modern IPTV web player for Xtream Codes and M3U playlists. Live TV, movies, series, and EPG in your browser. Bring your own subscription.",
+      "Free IPTV web player and browser app for Xtream Codes and M3U/M3U8 playlists. Live TV, movies, series, and EPG online — no install.",
     url,
     offers: {
       "@type": "Offer",
@@ -217,11 +243,11 @@ export function buildLandingWebSiteJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "Streamly — Modern IPTV Web Player for Xtream Codes",
-    alternateName: [SITE_NAME, "IPTV Web Player"],
+    name: "Streamly — Free IPTV Web Player",
+    alternateName: [SITE_NAME, "IPTV Web Player", "IPTV browser player"],
     url: origin,
     description:
-      "Streamly is a modern IPTV web player for Xtream Codes and M3U playlists in your browser.",
+      "Free online IPTV web player for Xtream Codes and M3U playlists — live TV in your browser with no app download.",
     potentialAction: {
       "@type": "SearchAction",
       target: `${origin}/login`,
