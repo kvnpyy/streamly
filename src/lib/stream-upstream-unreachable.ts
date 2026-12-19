@@ -55,6 +55,14 @@ export function shouldRetryUpstreamFetch(elapsedMs: number): boolean {
   return elapsedMs < RETRY_WINDOW_MS;
 }
 
+/** Speculative client HEAD preloads must not start the per-viewer upstream cooldown. */
+export function shouldMarkUpstreamUnreachableOnFetchError(opts: {
+  isHead: boolean;
+  signalAborted: boolean;
+}): boolean {
+  return !opts.signalAborted && !opts.isHead;
+}
+
 export function responseSaysUpstreamUnreachable(
   status: number,
   stateHeader: string | null

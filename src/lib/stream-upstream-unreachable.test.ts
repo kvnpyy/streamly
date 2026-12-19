@@ -7,6 +7,7 @@ import {
   markUpstreamUnreachable,
   resetUpstreamUnreachableForTests,
   responseSaysUpstreamUnreachable,
+  shouldMarkUpstreamUnreachableOnFetchError,
   shouldRetryUpstreamFetch,
   STREAM_UPSTREAM_STATE_HEADER,
   STREAM_UPSTREAM_UNREACHABLE,
@@ -30,6 +31,29 @@ describe("upstream unreachable memory", () => {
     markUpstreamUnreachable("Host.Example", "v", 0);
     clearUpstreamUnreachable("host.example", "v");
     expect(upstreamRecentlyUnreachable("host.example", "v", 1)).toBe(false);
+  });
+});
+
+describe("upstream unreachable marking policy", () => {
+  it("skips cooldown for speculative HEAD preloads", () => {
+    expect(
+      shouldMarkUpstreamUnreachableOnFetchError({
+        isHead: true,
+        signalAborted: false,
+      })
+    ).toBe(false);
+    expect(
+      shouldMarkUpstreamUnreachableOnFetchError({
+        isHead: false,
+        signalAborted: false,
+      })
+    ).toBe(true);
+    expect(
+      shouldMarkUpstreamUnreachableOnFetchError({
+        isHead: false,
+        signalAborted: true,
+      })
+    ).toBe(false);
   });
 });
 
@@ -82,6 +106,8 @@ describe("stream proxy wiring", () => {
     expect(route).toContain("markUpstreamUnreachable(");
     expect(route).toContain("upstreamRecentlyUnreachable(");
     expect(route).toContain("shouldRetryUpstreamFetch(");
+    expect(route).toContain("shouldMarkUpstreamUnreachableOnFetchError(");
+    expect(route).toContain("upstreamFetchMethod(");
   });
 
   it("player reads the label instead of spinning forever", () => {
