@@ -4,6 +4,7 @@ import {
   buildLiveCopyRemuxArgs,
   liveRemuxJobHash,
   liveRemuxMediaBasename,
+  releaseLiveRemuxJobsForUpstream,
   rewriteLiveRemuxPlaylist,
 } from "./live-copy-remux";
 
@@ -40,6 +41,11 @@ describe("live copy remux", () => {
     expect(liveRemuxMediaBasename("../seg_00012.ts")).toBe("seg_00012.ts");
     expect(liveRemuxMediaBasename("index.m3u8")).toBeNull();
     expect(liveRemuxMediaBasename("seg_12.ts/../../etc/passwd")).toBeNull();
+  });
+
+  it("releaseLiveRemuxJobsForUpstream is a no-op when no jobs exist", () => {
+    expect(releaseLiveRemuxJobsForUpstream("https://cdn.example/live.m3u8")).toBe(0);
+    expect(releaseLiveRemuxJobsForUpstream("not-a-url")).toBe(0);
   });
 
   it("rewrites relative segments onto the remux proxy and leaves tags alone", () => {

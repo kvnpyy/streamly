@@ -46,6 +46,7 @@ import {
 import {
   playbackUrlUsesLiveBrowserTranscode,
   playbackUrlUsesLiveRemux,
+  releaseLiveRemuxPlayback,
   withLiveHlsCompatMse,
 } from "@/lib/stream-url";
 import { isAmazonSilkUserAgent, isTvClassUserAgent, isTvOrSilkUserAgent } from "@/lib/tv-user-agent";
@@ -1634,6 +1635,10 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
         vodSeekRestartTimerRef.current = null;
       }
       if (stallTimer.current) clearTimeout(stallTimer.current);
+
+      if (isLive) {
+        releaseLiveRemuxPlayback(providerUrl);
+      }
 
       const hlsToDestroy = hlsRef.current;
       hlsRef.current = null;

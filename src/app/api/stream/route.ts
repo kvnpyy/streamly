@@ -41,6 +41,7 @@ import {
   isStreamProxyUaCheckDisabled,
   streamProxyUaAllowExtraFromEnv,
 } from "@/lib/stream-client-user-agent";
+import { releaseLiveRemuxJobsForUpstream } from "@/lib/live-copy-remux";
 import { limitStreamProxy } from "@/lib/stream-rate-limit";
 import {
   handleVodTranscodeRequest,
@@ -284,6 +285,7 @@ async function handle(req: NextRequest, head: boolean) {
     req.method === "GET" &&
     url.searchParams.get("probe") !== "1" &&
     url.searchParams.get("transcode") !== "release" &&
+    url.searchParams.get("remux") !== "release" &&
     isBrowserDocumentNavigation(req.headers)
   ) {
     // Relative Location — req.url is http://127.0.0.1:3000 behind Caddy.
@@ -453,6 +455,15 @@ async function handle(req: NextRequest, head: boolean) {
   }
 
   const liveRemuxMode = url.searchParams.get("remux");
+  if (liveRemuxMode === "release") {
+    releaseLiveRemuxJobsForUpstream(target);
+    return respondShort(
+      new Response(null, {
+        status: 204,
+        headers: corsHeaders(undefined, requestId),
+      })
+    );
+  }
   if (
     (liveRemuxMode === "copy" || liveRemuxMode === "browser") &&
     type === "hls"

@@ -84,10 +84,12 @@ export function usePlayerLiveSupplements(p: UsePlayerLiveSupplementsParams) {
 
     if (playlist.kind === "series") return;
 
+    const warmControllers: AbortController[] = [];
     const warm = (i: number) => {
       const u = items[i]?.url;
       if (!u) return;
       const ac = new AbortController();
+      warmControllers.push(ac);
       const kill = setTimeout(() => ac.abort(), 12000);
       fetch(u, { cache: "no-store", signal: ac.signal })
         .catch(() => {})
@@ -95,5 +97,8 @@ export function usePlayerLiveSupplements(p: UsePlayerLiveSupplementsParams) {
     };
     warm((index + 1) % n);
     warm((index - 1 + n) % n);
+    return () => {
+      for (const ac of warmControllers) ac.abort();
+    };
   }, [open, playlist, index, silkLikeClient, mobileLikeViewport, tvBrowser]);
 }

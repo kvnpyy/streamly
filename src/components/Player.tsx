@@ -3168,7 +3168,6 @@ export function PlayerOverlay() {
     setStalled,
     setLoading,
     setError,
-    extensionHint: chromiumPlaybackHint,
   });
 
   // EPG: derive now-playing for live

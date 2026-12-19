@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type RefObject } from "react";
+import { buildLiveStartupStallErrorMessage } from "@/lib/live-playback-stall-message";
 import type { PlayerSource } from "@/store/player";
 
 function videoHasMeaningfulBuffer(video: HTMLVideoElement): boolean {
@@ -21,8 +22,6 @@ export type UsePlayerStallEscalationParams = {
   setStalled: (value: boolean) => void;
   setLoading: (value: boolean) => void;
   setError: (message: string | null) => void;
-  /** Extra hint (e.g. wallet extensions on Chromium). */
-  extensionHint?: string | null;
 };
 
 /**
@@ -41,7 +40,6 @@ export function usePlayerStallEscalation(p: UsePlayerStallEscalationParams) {
     setStalled,
     setLoading,
     setError,
-    extensionHint,
   } = p;
 
   useEffect(() => {
@@ -72,10 +70,7 @@ export function usePlayerStallEscalation(p: UsePlayerStallEscalationParams) {
       }
       setStalled(false);
       setLoading(false);
-      const ext = extensionHint ? ` ${extensionHint}` : "";
-      setError(
-        `This channel didn't start after several retries. It may be offline at your provider, or playback may be blocked by a browser extension.${ext} Tap Try again, use Incognito with extensions off, or copy the stream URL for VLC.`
-      );
+      setError(buildLiveStartupStallErrorMessage());
     }, escalateMs);
 
     return () => {
@@ -92,6 +87,5 @@ export function usePlayerStallEscalation(p: UsePlayerStallEscalationParams) {
     setStalled,
     setLoading,
     setError,
-    extensionHint,
   ]);
 }
