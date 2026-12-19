@@ -29,6 +29,17 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.15.7] — 2026-12-19
+
+Live TV no longer fails on a Samsung TV after watching on a laptop, and Trending on TV follows TMDB, your category visibility and safe mode.
+
+### Fixed
+- Closing the player on a laptop could leave the server's live stream running for up to 45 seconds, which used up your provider's single connection and made Live TV fail on a Samsung TV. Closing the player now frees that connection right away, and TV browsers get TV-specific error guidance instead of the desktop Chrome message.
+- Trending on TV now matches what is on air against TMDB trending titles first, and only falls back to on-air scoring when fewer than 3 titles match.
+- Trending on TV now respects Settings category visibility, safe mode and the parental lock, so hidden or adult categories no longer appear there.
+- Trending on TV no longer lists shows that have already ended.
+- When a live TV provider blocks our server, the player now explains that instead of spinning, and fails faster on repeat attempts.
+
 ## [0.15.5] — 2026-12-13
 
 Live TV now respects Settings → Category visibility everywhere, not just in the category list.

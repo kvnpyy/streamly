@@ -61,7 +61,7 @@ export function filterTrendingStreams(
   categories: { category_id: string; category_name: string }[],
   scope: TrendingScopeOpts
 ): LiveStream[] {
-  let list = filterByVisibleCategory(streams, scope.allowedCategoryIds);
+  const list = filterByVisibleCategory(streams, scope.allowedCategoryIds);
   if (!scope.hideAdult || scope.parentalUnlocked) return list;
   const allowedCatIds = nonAdultCategoryIdSet(categories, scope.allowedCategoryIds);
   return filterAdultLiveStreams(
