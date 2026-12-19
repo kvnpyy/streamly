@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   appendStreamCompatMse,
   extractStreamProxyUpstream,
@@ -8,6 +8,7 @@ import {
   withLiveBrowserTranscode,
   withLiveCopyRemux,
   withLiveHlsCompatMse,
+  releaseLiveRemuxPlayback,
 } from "./stream-url";
 
 describe("stream-url", () => {
@@ -68,5 +69,21 @@ describe("stream-url", () => {
     expect(playbackUrlUsesLiveBrowserTranscode(next!)).toBe(true);
     expect(playbackUrlUsesLiveRemux(next!)).toBe(false);
     expect(withLiveBrowserTranscode("https://cdn.example/live.m3u8")).toBeNull();
+  });
+
+  it("releaseLiveRemuxPlayback beacons remux=release for upstream", () => {
+    const beacon = vi.fn().mockReturnValue(true);
+    vi.stubGlobal("window", {
+      location: { origin: "http://localhost" },
+    });
+    vi.stubGlobal("navigator", { sendBeacon: beacon });
+    const base =
+      "/api/stream?u=https%3A%2F%2Fpanel.example%2Flive.m3u8&type=hls&remux=copy";
+    releaseLiveRemuxPlayback(base);
+    expect(beacon).toHaveBeenCalledTimes(1);
+    const [url] = beacon.mock.calls[0] as [string, string];
+    expect(url).toContain("remux=release");
+    expect(url).toContain("u=");
+    vi.unstubAllGlobals();
   });
 });

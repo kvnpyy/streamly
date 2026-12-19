@@ -135,3 +135,27 @@ export function withLiveHlsCompatMse(proxyUrl: string, isLive: boolean): string 
   if (!isLive || !streamProxyTypeIsHls(proxyUrl)) return proxyUrl;
   return appendStreamCompatMse(proxyUrl);
 }
+
+/** Tell the server to stop live copy/browser remux when the player closes. */
+export function releaseLiveRemuxPlayback(proxyUrl: string): void {
+  if (typeof window === "undefined") return;
+  const upstream = extractStreamProxyUpstream(proxyUrl);
+  if (!upstream) return;
+  try {
+    const releaseUrl = new URL("/api/stream", window.location.origin);
+    releaseUrl.searchParams.set("remux", "release");
+    releaseUrl.searchParams.set("u", upstream);
+    const beaconUrl = releaseUrl.toString();
+    if (typeof navigator.sendBeacon === "function") {
+      navigator.sendBeacon(beaconUrl, "");
+    } else {
+      void fetch(beaconUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+      });
+    }
+  } catch {
+    /* noop */
+  }
+}

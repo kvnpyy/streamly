@@ -251,6 +251,20 @@ function killJob(job: Job): void {
   void rm(job.dir, { recursive: true, force: true }).catch(() => {});
 }
 
+/** Stop ffmpeg remux jobs for this channel (copy + browser). Frees single-connection panels. */
+export function releaseLiveRemuxJobsForUpstream(upstream: string): number {
+  if (!/^https?:\/\//i.test(upstream.trim())) return 0;
+  let released = 0;
+  for (const mode of ["copy", "browser"] as const) {
+    const hash = liveRemuxJobHash(upstream, mode);
+    const job = jobs.get(hash);
+    if (!job) continue;
+    killJob(job);
+    released += 1;
+  }
+  return released;
+}
+
 function sweepIdle(now: number): void {
   for (const job of jobs.values()) {
     if (now - job.lastAccessMs >= IDLE_MS) killJob(job);

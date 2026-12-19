@@ -1,3 +1,8 @@
+import {
+  isAmazonSilkUserAgent,
+  isTvClassUserAgent,
+} from "@/lib/tv-user-agent";
+
 /** True for Safari / iOS WebKit — excludes Chromium, CriOS, FxiOS, Edg. */
 export function isSafariFamilyWithoutChromium(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -31,6 +36,7 @@ export function isChromiumBasedDesktopBrowser(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
   if (/Android|webOS|iPhone|iPad|iPod|Mobile\b/i.test(ua)) return false;
+  if (isTvClassUserAgent(ua) || isAmazonSilkUserAgent(ua)) return false;
   const isFirefox = /\bFirefox\//.test(ua);
   const isSafariDesktop =
     /\bSafari\//.test(ua) &&

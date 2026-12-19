@@ -46,6 +46,7 @@ import {
 import {
   playbackUrlUsesLiveBrowserTranscode,
   playbackUrlUsesLiveRemux,
+  releaseLiveRemuxPlayback,
   withLiveHlsCompatMse,
 } from "@/lib/stream-url";
 import { isAmazonSilkUserAgent, isTvClassUserAgent, isTvOrSilkUserAgent } from "@/lib/tv-user-agent";
@@ -1673,6 +1674,9 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
           }
         }
         releaseHlsOnTeardown(hlsToDestroy, video);
+        if (isLive) {
+          releaseLiveRemuxPlayback(providerUrl);
+        }
         if (vodTranscodeHls) {
           releaseVodTranscodePlayback(url);
         }
