@@ -1,6 +1,10 @@
 import { ProductLandingJsonLd } from "@/components/landing/ProductLandingJsonLd";
 import { ProductLandingPage } from "@/components/landing/ProductLandingPage";
-import { DEMO_STREAM_ATTRIBUTION, LANDING_SHOTS } from "@/lib/landing-screenshots";
+import {
+  DEMO_STREAM_ATTRIBUTION,
+  LANDING_SHOTS,
+  LIVE_TV_SCREENSHOT_CAPTION,
+} from "@/lib/landing-screenshots";
 import {
   buildM3uLandingJsonLd,
   M3U_FAQ,
@@ -66,7 +70,7 @@ export default function M3uPlayerPage() {
           items: [
             {
               shot: LANDING_SHOTS.liveTvEpg,
-              caption: "Full live TV grid and EPG after playlist load",
+              caption: LIVE_TV_SCREENSHOT_CAPTION,
             },
             {
               shot: LANDING_SHOTS.tvMode,

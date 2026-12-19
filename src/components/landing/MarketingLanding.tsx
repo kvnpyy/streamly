@@ -5,7 +5,7 @@ import { CommunityGitHubLink } from "@/components/CommunityGitHubLink";
 import { LandingAppShowcase } from "@/components/landing/LandingAppShowcase";
 import { LandingScreenshotFrame } from "@/components/landing/LandingScreenshotFrame";
 import { LandingSectionEyebrow } from "@/components/landing/LandingSectionEyebrow";
-import { LANDING_SHOTS } from "@/lib/landing-screenshots";
+import { LANDING_SHOTS, LIVE_TV_SCREENSHOT_CAPTION } from "@/lib/landing-screenshots";
 import { UserContentDisclaimer } from "@/components/UserContentDisclaimer";
 import { getAllBlogPosts } from "@/lib/blog/registry";
 import {
@@ -210,7 +210,7 @@ export function MarketingLanding() {
               <LandingScreenshotFrame
                 shot={LANDING_SHOTS.liveTvEpg}
                 frame="browser"
-                caption="Live TV, trending shelves & 12-hour guide"
+                caption={LIVE_TV_SCREENSHOT_CAPTION}
                 priority
               />
             </div>

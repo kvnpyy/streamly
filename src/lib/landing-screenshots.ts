@@ -10,7 +10,7 @@ export const LANDING_SHOTS = {
     src: "/images/landing/live-tv-epg.webp",
     width: 1400,
     height: 781,
-    alt: "Streamly live TV with Trending on TV shelves and 12-hour electronic program guide",
+    alt: "Streamly live TV with Trending on TV rows, category channel lists, and now playing",
   },
   moviesVod: {
     src: "/images/landing/movies-vod.webp",
@@ -35,11 +35,14 @@ export const LANDING_SHOTS = {
 export const DEMO_STREAM_ATTRIBUTION =
   "Demo stream preview · Blender Open Movies (CC BY)";
 
+export const LIVE_TV_SCREENSHOT_CAPTION =
+  "Live TV — Trending on TV & category channels";
+
 export const LANDING_SHOWCASE_ITEMS = [
   {
     shot: LANDING_SHOTS.liveTvEpg,
     frame: "browser" as const,
-    caption: "Live TV, trending shelves & 12-hour guide",
+    caption: LIVE_TV_SCREENSHOT_CAPTION,
   },
   {
     shot: LANDING_SHOTS.moviesVod,

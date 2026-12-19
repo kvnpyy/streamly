@@ -1,6 +1,6 @@
 import { ProductLandingJsonLd } from "@/components/landing/ProductLandingJsonLd";
 import { ProductLandingPage } from "@/components/landing/ProductLandingPage";
-import { LANDING_SHOTS } from "@/lib/landing-screenshots";
+import { LANDING_SHOTS, LIVE_TV_SCREENSHOT_CAPTION } from "@/lib/landing-screenshots";
 import {
   buildXtreamLandingJsonLd,
   XTREAM_FAQ,
@@ -58,7 +58,7 @@ export default function XtreamCodesPlayerPage() {
         heroScreenshot={{
           shot: LANDING_SHOTS.liveTvEpg,
           frame: "browser",
-          caption: "Live grid, trending shelves & program guide",
+          caption: LIVE_TV_SCREENSHOT_CAPTION,
         }}
         previewStrip={{
           heading: "Movies, VOD & TV layout",

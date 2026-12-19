@@ -18,7 +18,7 @@ export function LandingAppShowcase() {
           Real app UI — not marketing filler
         </h2>
         <p className="text-(--text-dim) text-sm sm:text-base mb-10 max-w-2xl">
-          What you get after sign-in: live guide, VOD shelves, in-tab playback, and TV layouts.
+          What you get after sign-in: live channels, VOD shelves, in-tab playback, and TV layouts.
         </p>
         <ul className="grid gap-8 sm:grid-cols-2">
           {LANDING_SHOWCASE_ITEMS.map((item) => (
