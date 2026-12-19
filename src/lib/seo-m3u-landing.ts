@@ -35,7 +35,7 @@ export const M3U_HERO_TAGLINE =
   "Watch M3U and M3U8 playlists online with channel search and guide support.";
 
 export const M3U_HERO_LEAD =
-  "Paste an M3U or M3U8 link from your provider and stream in the browser — on MacBook, Windows, Linux, phone, or smart TV. Streamly handles HLS (.m3u8) and many MPEG-TS entries so you are not stuck installing yet another IPTV app.";
+  "Paste your provider's M3U or M3U8 URL and watch in the browser on any screen. HLS and many TS streams, channel search, and guide support when the playlist includes it.";
 
 export const M3U_TRUST_CHIPS = [
   "M3U & M3U8 URLs",
@@ -48,33 +48,32 @@ export const M3U_TRUST_CHIPS = [
 export const M3U_FEATURES: readonly LandingFeature[] = [
   {
     title: "M3U & M3U8 URL playback",
-    body: "Load standard IPTV playlists by URL. Streamly fetches the list and plays compatible streams in-page.",
+    body: "Load playlists by URL and play compatible streams in the tab.",
     icon: "link",
-    wide: true,
   },
   {
     title: "HLS and TS in the browser",
-    body: "Modern browsers get smooth HLS via adaptive streaming. Many .ts-style entries are transcoded for web playback when needed.",
+    body: "Smooth HLS; TS entries adapted for web when needed.",
     icon: "tv",
   },
   {
     title: "Channel search",
-    body: "Large playlists stay usable — find channels by name instead of scrolling hundreds of rows blind.",
+    body: "Name search so huge lists stay browsable.",
     icon: "monitor",
   },
   {
     title: "Program guide support",
-    body: "When your playlist or provider exposes EPG metadata, you can see what's on without leaving the player.",
+    body: "EPG when your playlist or provider metadata includes it.",
     icon: "film",
   },
   {
     title: "Works everywhere you browse",
-    body: "Same free M3U web player on desktop, tablet, and TV browsers. No per-device APK or sideload dance.",
+    body: "Desktop, tablet, and TV — same free web player.",
     icon: "devices",
   },
   {
     title: "Private to your playlist",
-    body: "Your M3U URL is stored locally for your session. Streamly does not sell playlists or rebroadcast channels.",
+    body: "URL stays on your device; we don't sell or rebroadcast.",
     icon: "shield",
   },
 ];

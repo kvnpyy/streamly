@@ -34,7 +34,7 @@ export const XTREAM_HERO_TAGLINE =
   "Online Xtream player with live TV, VOD, series, and EPG. No APK.";
 
 export const XTREAM_HERO_LEAD =
-  "Use the Xtream login your provider already gave you. Streamly talks to your panel like a native app, except everything runs in a web browser — MacBook, Windows, phone, or Samsung/LG smart TV. Free to use; you keep your own subscription.";
+  "Server URL, username, password — the login your provider already issued. Full panel browsing in the browser on desktop, phone, or smart TV. Free player; your subscription stays with your provider.";
 
 export const XTREAM_TRUST_CHIPS = [
   "Live TV + EPG",
@@ -47,33 +47,32 @@ export const XTREAM_TRUST_CHIPS = [
 export const XTREAM_FEATURES: readonly LandingFeature[] = [
   {
     title: "Full live TV grid",
-    body: "Browse categories from your Xtream panel with channel logos and a proper grid — not a random text list.",
+    body: "Categories, logos, and Trending shelves from your Xtream panel.",
     icon: "tv",
-    wide: true,
   },
   {
     title: "Movies & series (VOD)",
-    body: "When your provider exposes VOD, you get posters, categories, and resume-friendly playback in the browser.",
+    body: "Poster libraries with genres and ratings when VOD is enabled.",
     icon: "film",
   },
   {
     title: "Electronic program guide",
-    body: "See what's on now and what's next when your panel sends EPG data. Handy for sports and prime time.",
+    body: "12-hour guide and what's on now when EPG is available.",
     icon: "monitor",
   },
   {
     title: "Instant browser playback",
-    body: "HLS and compatible streams start in-page. No sideloading, no unknown APK sources — just your panel credentials.",
+    body: "HLS in-page — no APK, just your panel credentials.",
     icon: "link",
   },
   {
     title: "Every screen, same URL",
-    body: "Bookmark iptvwebplayer.org on desktop and TV. Remote-friendly layout when you open it on a big screen.",
+    body: "One bookmark for desktop, mobile, and TV browser.",
     icon: "devices",
   },
   {
     title: "Credentials stay yours",
-    body: "Streamly does not resell Xtream panels. Your server, username, and password are used only to reach your provider.",
+    body: "We don't resell panels — logins only reach your provider.",
     icon: "shield",
   },
 ];

@@ -2,8 +2,10 @@ import { BrandMark } from "@/components/BrandMark";
 import { CommunityDiscordLink } from "@/components/CommunityDiscordLink";
 import { CommunityGitHubFeedbackLink } from "@/components/CommunityGitHubFeedbackLink";
 import { CommunityGitHubLink } from "@/components/CommunityGitHubLink";
-import { LandingHeroPreview } from "@/components/landing/LandingHeroPreview";
+import { LandingAppShowcase } from "@/components/landing/LandingAppShowcase";
+import { LandingScreenshotFrame } from "@/components/landing/LandingScreenshotFrame";
 import { LandingSectionEyebrow } from "@/components/landing/LandingSectionEyebrow";
+import { LANDING_SHOTS } from "@/lib/landing-screenshots";
 import { UserContentDisclaimer } from "@/components/UserContentDisclaimer";
 import { getAllBlogPosts } from "@/lib/blog/registry";
 import {
@@ -31,7 +33,6 @@ import {
 } from "@/lib/seo-landing";
 import { PRODUCT_PAGES } from "@/lib/seo-product-shared";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site-brand";
-import { cn } from "@/lib/utils";
 import {
   ChevronRight,
   Film,
@@ -69,9 +70,9 @@ const HERO_TRUST = [
 ];
 
 const NAV_ANCHORS = [
+  { href: "#showcase", label: "Screenshots" },
   { href: "#features", label: "Features" },
   { href: "#how", label: "How it works" },
-  { href: "#devices", label: "Devices" },
   { href: "#faq", label: "FAQ" },
 ] as const;
 
@@ -190,7 +191,7 @@ export function MarketingLanding() {
                   Self-hosted IPTV player (Docker)
                 </Link>
               </div>
-              <p className="mt-7 text-[15px] sm:text-base text-(--text-dim) max-w-xl leading-[1.7]">
+              <p className="mt-7 text-[15px] sm:text-base text-(--text-dim) max-w-xl leading-relaxed">
                 {LANDING_HERO_LEAD}
               </p>
               <ul className="mt-5 flex flex-wrap gap-2" aria-label="Supported formats">
@@ -205,11 +206,18 @@ export function MarketingLanding() {
                 <span>{LANDING_HERO_ASIDE}</span>
               </p>
             </div>
-            <div>
-              <LandingHeroPreview />
+            <div className="landing-hero-preview lg:justify-self-end w-full max-w-lg mx-auto lg:max-w-none">
+              <LandingScreenshotFrame
+                shot={LANDING_SHOTS.liveTvEpg}
+                frame="browser"
+                caption="Live TV, trending shelves & 12-hour guide"
+                priority
+              />
             </div>
           </div>
         </section>
+
+        <LandingAppShowcase />
 
         {/* Features */}
         <section
@@ -225,30 +233,20 @@ export function MarketingLanding() {
             {LANDING_FEATURES_HEADING}
           </h2>
           <p className="text-(--text-dim) text-sm sm:text-base mb-8 max-w-2xl leading-relaxed">
-            I hate cluttered players. This is what Streamly actually does. Not a marketing
-            slide with thirty bullet points.
+            Six things Streamly does well — same app shown in the screenshots above.
           </p>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {LANDING_FEATURES.map((f) => {
               const Icon = FEATURE_ICONS[f.icon];
-              const isWide = Boolean(f.wide);
               return (
                 <li
                   key={f.title}
-                  className={cn(
-                    "group landing-card-lift flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 hover:border-white/18 hover:bg-white/[0.05]",
-                    isWide && "sm:col-span-2 lg:col-span-2 lg:p-6 lg:flex-row lg:items-start lg:gap-5"
-                  )}
+                  className="group landing-card-lift flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 hover:border-white/18 hover:bg-white/[0.05]"
                 >
-                  <span
-                    className={cn(
-                      "inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--brand)/15 text-(--brand-2) group-hover:bg-(--brand)/22 transition-colors",
-                      isWide && "lg:size-12"
-                    )}
-                  >
-                    <Icon className={cn("size-5", isWide && "lg:size-6")} aria-hidden />
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--brand)/15 text-(--brand-2) group-hover:bg-(--brand)/22 transition-colors">
+                    <Icon className="size-5" aria-hidden />
                   </span>
-                  <div className={cn(isWide && "lg:flex-1")}>
+                  <div>
                     <h3 className="font-semibold text-(--text) mb-1.5 text-[15px] sm:text-base">
                       {f.title}
                     </h3>

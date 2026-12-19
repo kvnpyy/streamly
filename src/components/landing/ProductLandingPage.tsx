@@ -2,7 +2,10 @@ import { BrandMark } from "@/components/BrandMark";
 import { CommunityDiscordLink } from "@/components/CommunityDiscordLink";
 import { CommunityGitHubFeedbackLink } from "@/components/CommunityGitHubFeedbackLink";
 import { CommunityGitHubLink } from "@/components/CommunityGitHubLink";
+import { LandingPreviewStrip, type LandingPreviewItem } from "@/components/landing/LandingPreviewStrip";
+import { LandingScreenshotFrame } from "@/components/landing/LandingScreenshotFrame";
 import { LandingSectionEyebrow } from "@/components/landing/LandingSectionEyebrow";
+import type { LandingScreenshot } from "@/lib/landing-screenshots";
 import { UserContentDisclaimer } from "@/components/UserContentDisclaimer";
 import {
   LANDING_DEVICE_HEADING,
@@ -55,6 +58,13 @@ export type ProductLandingPageProps = {
   ctaHeading: string;
   ctaLead: string;
   siblingProduct?: { href: string; label: string };
+  heroScreenshot?: {
+    shot: LandingScreenshot;
+    frame?: "browser" | "tv" | "plain";
+    caption?: string;
+    attribution?: string;
+  };
+  previewStrip?: { heading: string; items: readonly LandingPreviewItem[] };
 };
 
 const FOOTER_PRODUCT_LINKS = [
@@ -80,6 +90,8 @@ export function ProductLandingPage({
   ctaHeading,
   ctaLead,
   siblingProduct,
+  heroScreenshot,
+  previewStrip,
 }: ProductLandingPageProps) {
   return (
     <div className="min-h-screen bg-[#06070b] text-[#eef0f6] selection:bg-[#7c5cff]/35">
@@ -144,39 +156,59 @@ export function ProductLandingPage({
 
       <main id="main-content">
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-14 sm:pb-16">
-          <p className="inline-flex items-center gap-2 rounded-full border border-(--brand-2)/25 bg-(--brand-2)/8 px-3.5 py-1.5 text-xs sm:text-sm text-(--brand-2) font-medium mb-5">
-            <span className="landing-live-dot size-1.5 rounded-full bg-(--brand-2) shrink-0" />
-            <span>{kicker}</span>
-          </p>
-          <h1 className="text-[2rem] sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-(--text) max-w-3xl text-balance leading-[1.1]">
-            {h1Before}
-            <span className="bg-gradient-to-r from-[#eef0f6] via-[#c4b5fd] to-[#00e0c6] bg-clip-text text-transparent">
-              {h1Keyword}
-            </span>
-            {h1After}
-          </h1>
-          <p className="mt-4 text-lg sm:text-xl font-medium text-(--text) max-w-2xl leading-snug">
-            {tagline}
-          </p>
-          <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-3">
-            <Link
-              href="/login"
-              className="landing-focus-ring inline-flex items-center justify-center gap-2 rounded-xl btn-brand px-8 py-3.5 text-base font-semibold text-white min-h-12 shadow-[0_12px_40px_rgba(124,92,255,0.35)] hover:shadow-[0_16px_48px_rgba(124,92,255,0.42)] transition-shadow"
-            >
-              Open player
-              <ChevronRight className="size-4" aria-hidden />
-            </Link>
+          <div
+            className={cn(
+              "grid gap-10 lg:gap-14 items-center",
+              heroScreenshot && "lg:grid-cols-[1.05fr_0.95fr]"
+            )}
+          >
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full border border-(--brand-2)/25 bg-(--brand-2)/8 px-3.5 py-1.5 text-xs sm:text-sm text-(--brand-2) font-medium mb-5">
+                <span className="landing-live-dot size-1.5 rounded-full bg-(--brand-2) shrink-0" />
+                <span>{kicker}</span>
+              </p>
+              <h1 className="text-[2rem] sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-(--text) max-w-2xl text-balance leading-[1.1]">
+                {h1Before}
+                <span className="bg-gradient-to-r from-[#eef0f6] via-[#c4b5fd] to-[#00e0c6] bg-clip-text text-transparent">
+                  {h1Keyword}
+                </span>
+                {h1After}
+              </h1>
+              <p className="mt-4 text-lg sm:text-xl font-medium text-(--text) max-w-xl leading-snug">
+                {tagline}
+              </p>
+              <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-3">
+                <Link
+                  href="/login"
+                  className="landing-focus-ring inline-flex items-center justify-center gap-2 rounded-xl btn-brand px-8 py-3.5 text-base font-semibold text-white min-h-12 shadow-[0_12px_40px_rgba(124,92,255,0.35)] hover:shadow-[0_16px_48px_rgba(124,92,255,0.42)] transition-shadow"
+                >
+                  Open player
+                  <ChevronRight className="size-4" aria-hidden />
+                </Link>
+              </div>
+              <p className="mt-7 text-[15px] sm:text-base text-(--text-dim) max-w-xl leading-relaxed">
+                {lead}
+              </p>
+              <ul className="mt-5 flex flex-wrap gap-2" aria-label="Highlights">
+                {trustChips.map((label) => (
+                  <li key={label} className="chip text-[11px] sm:text-xs">
+                    {label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {heroScreenshot ? (
+              <div className="landing-hero-preview lg:justify-self-end w-full max-w-lg mx-auto lg:max-w-none">
+                <LandingScreenshotFrame
+                  shot={heroScreenshot.shot}
+                  frame={heroScreenshot.frame ?? "browser"}
+                  caption={heroScreenshot.caption}
+                  attribution={heroScreenshot.attribution}
+                  priority
+                />
+              </div>
+            ) : null}
           </div>
-          <p className="mt-7 text-[15px] sm:text-base text-(--text-dim) max-w-2xl leading-[1.7]">
-            {lead}
-          </p>
-          <ul className="mt-5 flex flex-wrap gap-2" aria-label="Highlights">
-            {trustChips.map((label) => (
-              <li key={label} className="chip text-[11px] sm:text-xs">
-                {label}
-              </li>
-            ))}
-          </ul>
         </section>
 
         <section
@@ -197,24 +229,15 @@ export function ProductLandingPage({
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {features.map((f) => {
               const Icon = FEATURE_ICONS[f.icon];
-              const isWide = Boolean(f.wide);
               return (
                 <li
                   key={f.title}
-                  className={cn(
-                    "group landing-card-lift flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 hover:border-white/18 hover:bg-white/[0.05]",
-                    isWide && "sm:col-span-2 lg:col-span-2 lg:p-6 lg:flex-row lg:items-start lg:gap-5"
-                  )}
+                  className="group landing-card-lift flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 hover:border-white/18 hover:bg-white/[0.05]"
                 >
-                  <span
-                    className={cn(
-                      "inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--brand)/15 text-(--brand-2) group-hover:bg-(--brand)/22 transition-colors",
-                      isWide && "lg:size-12"
-                    )}
-                  >
-                    <Icon className={cn("size-5", isWide && "lg:size-6")} aria-hidden />
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--brand)/15 text-(--brand-2) group-hover:bg-(--brand)/22 transition-colors">
+                    <Icon className="size-5" aria-hidden />
                   </span>
-                  <div className={cn(isWide && "lg:flex-1")}>
+                  <div>
                     <h3 className="font-semibold text-(--text) mb-1.5 text-[15px] sm:text-base">
                       {f.title}
                     </h3>
@@ -225,6 +248,12 @@ export function ProductLandingPage({
             })}
           </ul>
         </section>
+
+        {previewStrip ? (
+          <div className="border-y border-white/8 bg-white/[0.02]">
+            <LandingPreviewStrip heading={previewStrip.heading} items={previewStrip.items} />
+          </div>
+        ) : null}
 
         <section
           id="how"

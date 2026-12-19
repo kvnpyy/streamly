@@ -8,7 +8,7 @@ export type ProductFaqItem = {
 export const LANDING_DEVICE_HEADING = "Works on the devices you already use";
 
 export const LANDING_DEVICE_LEAD =
-  "Streamly is a browser-based IPTV web app — no download from an app store. Open iptvwebplayer.org in Chrome, Safari, Firefox, or Edge on your MacBook, Windows PC, or Linux machine. Samsung Smart TVs (Tizen) and LG TVs (webOS) work through the built-in TV browser. Bookmark the same URL on every screen.";
+  "Chrome, Safari, Firefox, or Edge on Mac, Windows, and Linux. Samsung Tizen and LG webOS via the TV browser — same URL, no app store.";
 
 export const LANDING_DEVICE_PLATFORMS = [
   "Google Chrome",

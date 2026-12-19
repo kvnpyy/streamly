@@ -47,7 +47,7 @@ export const LANDING_HERO_TAGLINE =
   "Free online IPTV player for Xtream Codes and M3U — no download required.";
 
 export const LANDING_HERO_LEAD =
-  "Streamly is an IPTV web app that runs in Chrome, Safari, Firefox, or Edge on your MacBook, Windows PC, Linux machine, phone, or Samsung/LG smart TV browser. Sign in with Xtream or paste an M3U/M3U8 playlist and watch live TV, EPG, movies, and series in a tab — same subscription you already have, zero sideloaded APKs.";
+  "One tab in Chrome, Safari, Firefox, or Edge — Mac, Windows, Linux, phone, or TV browser. Xtream login or M3U URL, then live TV, guide, movies, and series. Your subscription, no APK.";
 
 export const LANDING_HERO_ASIDE =
   "We don't sell channels. You need your own subscription. Please follow your provider's terms and the law where you live.";
@@ -72,33 +72,32 @@ export type LandingFeature = {
 export const LANDING_FEATURES: readonly LandingFeature[] = [
   {
     title: "Live TV + EPG",
-    body: "Channel grid and what's on now. I probably use the guide more than I should. Still beats guessing which match is on.",
+    body: "Channel grid, Trending on TV, and a 12-hour guide when your provider sends EPG.",
     icon: "tv",
-    wide: true,
   },
   {
     title: "Movies & series",
-    body: "If your Xtream panel has VOD, you get posters and categories. Not a sad text-only list.",
+    body: "Posters, categories, and filters — not a flat text channel list.",
     icon: "film",
   },
   {
     title: "Xtream Codes & M3U",
-    body: "Server URL, username, password. Or an M3U link. That's it. No extra account with us.",
+    body: "Panel login or playlist URL. No reseller account with us.",
     icon: "link",
   },
   {
     title: "One URL, every screen",
-    body: "Bookmark iptvwebplayer.org on your phone, iPad, or PC. Same Streamly everywhere. No installs per device.",
+    body: "Same bookmark on phone, tablet, desktop, and TV browser.",
     icon: "devices",
   },
   {
     title: "TV browser mode",
-    body: "Big tiles and remote-friendly focus. I watch in a Fire TV browser sometimes, so I refused to ship tiny buttons.",
+    body: "Large tiles, glowing focus ring, remote-friendly Comfort layout.",
     icon: "monitor",
   },
   {
     title: "Your creds stay yours",
-    body: "Streamly doesn't sell playlists. Logins stay on your device. We proxy streams so HLS actually plays in the browser without CORS nonsense.",
+    body: "We don't sell playlists. Logins stay on your device; streams proxy for browser playback.",
     icon: "shield",
   },
 ];
@@ -109,34 +108,34 @@ export const LANDING_STEPS = [
   {
     step: "1",
     title: "Open & sign in",
-    body: "Go to iptvwebplayer.org. Enter your Xtream server or M3U URL. Quick if you already have the details saved somewhere.",
+    body: "Open iptvwebplayer.org and enter Xtream or your M3U URL.",
   },
   {
     step: "2",
     title: "Browse your panel",
-    body: "Live, movies, series. Whatever your provider exposes. Feels close to their native app, except it's a tab.",
+    body: "Live, movies, and series from whatever your panel exposes.",
   },
   {
     step: "3",
     title: "Press play",
-    body: "HLS in the browser. No APK. No lecture from your roommate about unknown sources.",
+    body: "HLS in the browser — no APK, no sideloading.",
   },
 ] as const;
 
 export const LANDING_COMPARE_HEADING = "Not another reseller portal";
 
 export const LANDING_COMPARE_LEAD =
-  "Search for IPTV web player and you get a lot of white-label sites for resellers. Streamly isn't that. I made it for people who already have a sub and want a simple browser player. Not a business-in-a-box.";
+  "Not a reseller storefront — a browser player for people who already have a subscription.";
 
 export const LANDING_COMPARE_CARDS = [
   {
     title: "You, not a reseller",
-    body: "Use the login your provider gave you. Watch at iptvwebplayer.org. I'm not selling you a panel.",
+    body: "Your provider's login. We don't sell panels or lines.",
     icon: "user" as const,
   },
   {
     title: "Real Xtream browsing",
-    body: "Categories, EPG, movies, series. Not a flat M3U dump with no metadata. If your panel has it, Streamly tries to show it right.",
+    body: "Categories, EPG, movies, and series when your panel provides them.",
     icon: "grid" as const,
   },
 ] as const;

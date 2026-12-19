@@ -1,5 +1,6 @@
 import { ProductLandingJsonLd } from "@/components/landing/ProductLandingJsonLd";
 import { ProductLandingPage } from "@/components/landing/ProductLandingPage";
+import { LANDING_SHOTS } from "@/lib/landing-screenshots";
 import {
   buildXtreamLandingJsonLd,
   XTREAM_FAQ,
@@ -52,8 +53,27 @@ export default function XtreamCodesPlayerPage() {
         lead={XTREAM_HERO_LEAD}
         trustChips={XTREAM_TRUST_CHIPS}
         featuresHeading="Built for real Xtream panels"
-        featuresLead="Not a reseller storefront — a browser client for the subscription you already pay for."
+        featuresLead="Browser client for the subscription you already pay for."
         features={XTREAM_FEATURES}
+        heroScreenshot={{
+          shot: LANDING_SHOTS.liveTvEpg,
+          frame: "browser",
+          caption: "Live grid, trending shelves & program guide",
+        }}
+        previewStrip={{
+          heading: "Movies, VOD & TV layout",
+          items: [
+            {
+              shot: LANDING_SHOTS.moviesVod,
+              caption: "Poster library with ratings and filters",
+            },
+            {
+              shot: LANDING_SHOTS.tvMode,
+              frame: "tv",
+              caption: "Comfort TV mode for remote browsing",
+            },
+          ],
+        }}
         stepsHeading="Three steps to stream Xtream in the browser"
         steps={XTREAM_STEPS}
         faqHeading="Xtream web player FAQ"

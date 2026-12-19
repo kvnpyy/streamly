@@ -1,5 +1,6 @@
 import { ProductLandingJsonLd } from "@/components/landing/ProductLandingJsonLd";
 import { ProductLandingPage } from "@/components/landing/ProductLandingPage";
+import { DEMO_STREAM_ATTRIBUTION, LANDING_SHOTS } from "@/lib/landing-screenshots";
 import {
   buildM3uLandingJsonLd,
   M3U_FAQ,
@@ -52,8 +53,28 @@ export default function M3uPlayerPage() {
         lead={M3U_HERO_LEAD}
         trustChips={M3U_TRUST_CHIPS}
         featuresHeading="M3U playback, tuned for the web"
-        featuresLead="Paste your playlist link and watch — search, guide, and adaptive HLS when your provider sends it."
+        featuresLead="Playlist URL, search, guide, and adaptive HLS in one tab."
         features={M3U_FEATURES}
+        heroScreenshot={{
+          shot: LANDING_SHOTS.m3uPlayer,
+          frame: "browser",
+          caption: "In-browser live player with channel switcher & PiP",
+          attribution: DEMO_STREAM_ATTRIBUTION,
+        }}
+        previewStrip={{
+          heading: "Guide & living-room layout",
+          items: [
+            {
+              shot: LANDING_SHOTS.liveTvEpg,
+              caption: "Full live TV grid and EPG after playlist load",
+            },
+            {
+              shot: LANDING_SHOTS.tvMode,
+              frame: "tv",
+              caption: "Smart TV Comfort mode with focus-friendly tiles",
+            },
+          ],
+        }}
         stepsHeading="Three steps to play M3U online"
         steps={M3U_STEPS}
         faqHeading="M3U & M3U8 player FAQ"
