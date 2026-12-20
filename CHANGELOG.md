@@ -29,6 +29,19 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.16.0] — 2026-12-19
+
+The homepage now shows real Streamly screenshots, and there are new pages for Xtream Codes and M3U playlists.
+
+### Changed
+- The homepage title, description and intro now cover free online, browser and web app IPTV players, with a device compatibility section and an expanded FAQ.
+- The homepage hero and a new showcase section use real screenshots of Streamly: the Live TV channel list, the Movies library, playback in the browser, and TV mode.
+
+### Added
+- New `/xtream-codes-player` page explaining how to watch Xtream Codes logins in the browser.
+- New `/m3u-player` page explaining how to play M3U and M3U8 playlists online.
+- Both new pages are listed in `sitemap.xml` and linked from the homepage and footer.
+
 ## [0.15.8] — 2026-12-19
 
 Live TV on a Samsung TV no longer gets stuck on 502 errors after browsing channels.
