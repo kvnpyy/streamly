@@ -2,8 +2,10 @@ import { BrandMark } from "@/components/BrandMark";
 import { CommunityDiscordLink } from "@/components/CommunityDiscordLink";
 import { CommunityGitHubFeedbackLink } from "@/components/CommunityGitHubFeedbackLink";
 import { CommunityGitHubLink } from "@/components/CommunityGitHubLink";
-import { LandingHeroPreview } from "@/components/landing/LandingHeroPreview";
+import { LandingAppShowcase } from "@/components/landing/LandingAppShowcase";
+import { LandingScreenshotFrame } from "@/components/landing/LandingScreenshotFrame";
 import { LandingSectionEyebrow } from "@/components/landing/LandingSectionEyebrow";
+import { LANDING_SHOTS, LIVE_TV_SCREENSHOT_CAPTION } from "@/lib/landing-screenshots";
 import { UserContentDisclaimer } from "@/components/UserContentDisclaimer";
 import { getAllBlogPosts } from "@/lib/blog/registry";
 import {
@@ -12,6 +14,9 @@ import {
   LANDING_COMPARE_LEAD,
   LANDING_CTA_HEADING,
   LANDING_CTA_LEAD,
+  LANDING_DEVICE_HEADING,
+  LANDING_DEVICE_LEAD,
+  LANDING_DEVICE_PLATFORMS,
   LANDING_FAQ,
   LANDING_FAQ_HEADING,
   LANDING_FEATURES,
@@ -26,8 +31,8 @@ import {
   LANDING_STEPS_HEADING,
   type LandingFeatureIcon,
 } from "@/lib/seo-landing";
+import { PRODUCT_PAGES } from "@/lib/seo-product-shared";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site-brand";
-import { cn } from "@/lib/utils";
 import {
   ChevronRight,
   Film,
@@ -56,9 +61,16 @@ const COMPARE_ICONS: Record<(typeof LANDING_COMPARE_CARDS)[number]["icon"], Luci
   grid: Grid3x3,
 };
 
-const HERO_TRUST = ["Xtream Codes", "M3U playlist", "Live EPG", "No install"];
+const HERO_TRUST = [
+  "100% free player",
+  "Xtream Codes",
+  "M3U / M3U8",
+  "IPTV browser",
+  "No install",
+];
 
 const NAV_ANCHORS = [
+  { href: "#showcase", label: "Screenshots" },
   { href: "#features", label: "Features" },
   { href: "#how", label: "How it works" },
   { href: "#faq", label: "FAQ" },
@@ -179,7 +191,7 @@ export function MarketingLanding() {
                   Self-hosted IPTV player (Docker)
                 </Link>
               </div>
-              <p className="mt-7 text-[15px] sm:text-base text-(--text-dim) max-w-xl leading-[1.7]">
+              <p className="mt-7 text-[15px] sm:text-base text-(--text-dim) max-w-xl leading-relaxed">
                 {LANDING_HERO_LEAD}
               </p>
               <ul className="mt-5 flex flex-wrap gap-2" aria-label="Supported formats">
@@ -194,11 +206,18 @@ export function MarketingLanding() {
                 <span>{LANDING_HERO_ASIDE}</span>
               </p>
             </div>
-            <div>
-              <LandingHeroPreview />
+            <div className="landing-hero-preview lg:justify-self-end w-full max-w-lg mx-auto lg:max-w-none">
+              <LandingScreenshotFrame
+                shot={LANDING_SHOTS.liveTvEpg}
+                frame="browser"
+                caption={LIVE_TV_SCREENSHOT_CAPTION}
+                priority
+              />
             </div>
           </div>
         </section>
+
+        <LandingAppShowcase />
 
         {/* Features */}
         <section
@@ -214,30 +233,20 @@ export function MarketingLanding() {
             {LANDING_FEATURES_HEADING}
           </h2>
           <p className="text-(--text-dim) text-sm sm:text-base mb-8 max-w-2xl leading-relaxed">
-            I hate cluttered players. This is what Streamly actually does. Not a marketing
-            slide with thirty bullet points.
+            Six things Streamly does well — same app shown in the screenshots above.
           </p>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {LANDING_FEATURES.map((f) => {
               const Icon = FEATURE_ICONS[f.icon];
-              const isWide = Boolean(f.wide);
               return (
                 <li
                   key={f.title}
-                  className={cn(
-                    "group landing-card-lift flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 hover:border-white/18 hover:bg-white/[0.05]",
-                    isWide && "sm:col-span-2 lg:col-span-2 lg:p-6 lg:flex-row lg:items-start lg:gap-5"
-                  )}
+                  className="group landing-card-lift flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 hover:border-white/18 hover:bg-white/[0.05]"
                 >
-                  <span
-                    className={cn(
-                      "inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--brand)/15 text-(--brand-2) group-hover:bg-(--brand)/22 transition-colors",
-                      isWide && "lg:size-12"
-                    )}
-                  >
-                    <Icon className={cn("size-5", isWide && "lg:size-6")} aria-hidden />
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--brand)/15 text-(--brand-2) group-hover:bg-(--brand)/22 transition-colors">
+                    <Icon className="size-5" aria-hidden />
                   </span>
-                  <div className={cn(isWide && "lg:flex-1")}>
+                  <div>
                     <h3 className="font-semibold text-(--text) mb-1.5 text-[15px] sm:text-base">
                       {f.title}
                     </h3>
@@ -371,6 +380,71 @@ export function MarketingLanding() {
           </section>
         )}
 
+        {/* Dedicated players */}
+        <section
+          className="max-w-6xl mx-auto px-4 sm:px-6 pb-14"
+          aria-labelledby="players-heading"
+        >
+          <LandingSectionEyebrow>Formats</LandingSectionEyebrow>
+          <h2
+            id="players-heading"
+            className="text-xl sm:text-2xl font-semibold text-(--text) mb-6"
+          >
+            Xtream or M3U — pick your path
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {PRODUCT_PAGES.map((page) => (
+              <li key={page.href}>
+                <Link
+                  href={page.href}
+                  className="landing-focus-ring landing-card-lift group flex h-full flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-6 hover:border-(--brand)/30 hover:bg-white/[0.05]"
+                >
+                  <h3 className="font-semibold text-(--text) group-hover:text-(--brand-2) transition-colors">
+                    {page.title}
+                  </h3>
+                  <p className="mt-2 text-sm text-(--text-dim) leading-relaxed flex-1">
+                    {page.body}
+                  </p>
+                  <span className="mt-4 inline-flex items-center gap-1 text-sm text-(--brand-2) font-medium">
+                    Learn more
+                    <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* Devices */}
+        <section
+          id="devices"
+          className="scroll-mt-24 border-y border-white/8 bg-white/[0.02]"
+          aria-labelledby="devices-heading"
+        >
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
+            <LandingSectionEyebrow>Compatibility</LandingSectionEyebrow>
+            <h2
+              id="devices-heading"
+              className="text-xl sm:text-2xl lg:text-[1.75rem] font-semibold text-(--text) mb-4 text-balance"
+            >
+              {LANDING_DEVICE_HEADING}
+            </h2>
+            <p className="text-(--text-dim) max-w-3xl leading-relaxed mb-8 text-[15px] sm:text-base">
+              {LANDING_DEVICE_LEAD}
+            </p>
+            <ul className="flex flex-wrap gap-2" aria-label="Supported browsers and devices">
+              {LANDING_DEVICE_PLATFORMS.map((name) => (
+                <li
+                  key={name}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm text-(--text-dim)"
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
         {/* FAQ */}
         <section
           id="faq"
@@ -476,6 +550,15 @@ export function MarketingLanding() {
                 >
                   {item.label}
                 </a>
+              ))}
+              {PRODUCT_PAGES.map((page) => (
+                <Link
+                  key={page.href}
+                  href={page.href}
+                  className="min-h-10 inline-flex items-center hover:text-(--text) landing-focus-ring rounded"
+                >
+                  {page.title}
+                </Link>
               ))}
               <Link
                 href="/tv"
