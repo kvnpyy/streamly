@@ -1,7 +1,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
+import {
+  decideLiveRemuxRestart,
+  LIVE_REMUX_EXHAUSTED_RETRY_AFTER_SEC,
+  recordLiveRemuxProcessExit,
+  redactUrlForRemuxLog,
+} from "./live-copy-remux-restart";
 
 const IPTV_UA =
   "Mozilla/5.0 (Linux; Android 9; SM-G960F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 IPTVSmartersPlayer/3.1.5";
@@ -11,6 +17,7 @@ const IDLE_MS = 45_000;
 const PLAYLIST_WAIT_MS = 8_000;
 /** First H.264 segment is slower than a copy. */
 const BROWSER_PLAYLIST_WAIT_MS = 15_000;
+const STDERR_TAIL_MAX = 4096;
 
 export type LiveRemuxMode = "copy" | "browser";
 
@@ -189,9 +196,20 @@ export function rewriteLiveRemuxPlaylist(
 type Job = {
   hash: string;
   dir: string;
+  upstream: string;
+  mode: LiveRemuxMode;
   proc: ChildProcess | null;
   lastAccessMs: number;
   ready: Promise<boolean>;
+  procStartedAtMs: number;
+  lastExitAtMs: number;
+  lastExitCode: number | null;
+  consecutiveQuickExits: number;
+  restartTimestamps: number[];
+  restartBlocked: "none" | "wait" | "exhausted";
+  restartWaitMs: number;
+  stderrTail: string;
+  spawnInflight: Promise<void> | null;
 };
 
 const jobs = new Map<string, Job>();
@@ -240,6 +258,147 @@ async function waitForPlaylist(dir: string, timeoutMs: number): Promise<boolean>
   return false;
 }
 
+function jobProcessAlive(job: Job): boolean {
+  const p = job.proc;
+  return p != null && p.exitCode == null && !p.killed;
+}
+
+function appendStderrTail(job: Job, chunk: Buffer): void {
+  job.stderrTail = (job.stderrTail + chunk.toString("utf8")).slice(-STDERR_TAIL_MAX);
+}
+
+function logRemuxProcessExit(job: Job, code: number | null, signal: NodeJS.Signals | null): void {
+  const host = redactUrlForRemuxLog(job.upstream);
+  const detail = job.stderrTail.trim().replace(/\s+/g, " ").slice(0, 500);
+  const suffix = detail ? ` stderr="${detail}"` : "";
+  console.warn(
+    `[live-remux] ffmpeg exited hash=${job.hash} mode=${job.mode} upstream=${host} code=${code ?? "null"} signal=${signal ?? "null"} quickExits=${job.consecutiveQuickExits}${suffix}`
+  );
+}
+
+async function clearRemuxOutputDir(dir: string): Promise<void> {
+  let names: string[] = [];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return;
+  }
+  await Promise.all(
+    names.map((name) => rm(path.join(dir, name), { recursive: true, force: true }))
+  );
+}
+
+function wireFfmpegProcess(job: Job, proc: ChildProcess): void {
+  job.proc = proc;
+  job.procStartedAtMs = Date.now();
+  job.stderrTail = "";
+  proc.stderr?.on("data", (chunk: Buffer) => appendStderrTail(job, chunk));
+  proc.on("error", () => {
+    if (jobs.get(job.hash) === job) {
+      void handleFfmpegExit(job, proc, null, null);
+    }
+  });
+  proc.on("exit", (code, signal) => {
+    void handleFfmpegExit(job, proc, code, signal);
+  });
+}
+
+async function handleFfmpegExit(
+  job: Job,
+  proc: ChildProcess,
+  code: number | null,
+  signal: NodeJS.Signals | null
+): Promise<void> {
+  if (job.proc !== proc) return;
+  job.proc = null;
+  const exitAt = Date.now();
+  job.lastExitAtMs = exitAt;
+  job.lastExitCode = code;
+  const updated = recordLiveRemuxProcessExit({
+    procStartedAtMs: job.procStartedAtMs,
+    exitAtMs: exitAt,
+    consecutiveQuickExits: job.consecutiveQuickExits,
+    restartTimestamps: job.restartTimestamps,
+  });
+  job.consecutiveQuickExits = updated.consecutiveQuickExits;
+  job.restartTimestamps = updated.restartTimestamps;
+  logRemuxProcessExit(job, code, signal);
+  refreshRestartGate(job);
+}
+
+function refreshRestartGate(job: Job): void {
+  const decision = decideLiveRemuxRestart({
+    nowMs: Date.now(),
+    lastExitAtMs: job.lastExitAtMs,
+    consecutiveQuickExits: job.consecutiveQuickExits,
+    restartTimestamps: job.restartTimestamps,
+  });
+  if (decision.action === "exhausted") {
+    job.restartBlocked = "exhausted";
+    job.restartWaitMs = LIVE_REMUX_EXHAUSTED_RETRY_AFTER_SEC * 1000;
+    return;
+  }
+  if (decision.action === "wait") {
+    job.restartBlocked = "wait";
+    job.restartWaitMs = decision.backoffMs;
+    return;
+  }
+  job.restartBlocked = "none";
+  job.restartWaitMs = 0;
+}
+
+async function spawnFfmpegForJob(job: Job, ffmpeg: string): Promise<void> {
+  await clearRemuxOutputDir(job.dir);
+  const args =
+    job.mode === "browser"
+      ? buildLiveBrowserTranscodeArgs({ inputUrl: job.upstream, outputDir: job.dir })
+      : buildLiveCopyRemuxArgs({ inputUrl: job.upstream, outputDir: job.dir });
+  const proc = spawn(ffmpeg, args, { stdio: ["ignore", "ignore", "pipe"] });
+  job.ready = waitForPlaylist(
+    job.dir,
+    job.mode === "browser" ? BROWSER_PLAYLIST_WAIT_MS : PLAYLIST_WAIT_MS
+  );
+  wireFfmpegProcess(job, proc);
+  job.restartTimestamps.push(Date.now());
+  refreshRestartGate(job);
+}
+
+function remuxProcessState(
+  job: Job
+): "running" | "wait" | "exhausted" | "needs-spawn" {
+  refreshRestartGate(job);
+  if (jobProcessAlive(job)) return "running";
+  if (job.restartBlocked === "exhausted") return "exhausted";
+  if (job.restartBlocked === "wait") return "wait";
+  return "needs-spawn";
+}
+
+async function ensureJobProcessRunning(
+  job: Job,
+  ffmpeg: string
+): Promise<"running" | "wait" | "exhausted"> {
+  if (job.spawnInflight) {
+    await job.spawnInflight;
+    const after = remuxProcessState(job);
+    return after === "needs-spawn" ? "wait" : after;
+  }
+  const initial = remuxProcessState(job);
+  if (initial !== "needs-spawn") {
+    return initial;
+  }
+  const inflight = (async () => {
+    await spawnFfmpegForJob(job, ffmpeg);
+  })();
+  job.spawnInflight = inflight;
+  try {
+    await inflight;
+  } finally {
+    if (job.spawnInflight === inflight) job.spawnInflight = null;
+  }
+  const after = remuxProcessState(job);
+  return after === "needs-spawn" ? "wait" : after;
+}
+
 function killJob(job: Job): void {
   try {
     job.proc?.kill("SIGKILL");
@@ -274,41 +433,46 @@ function sweepIdle(now: number): void {
 async function ensureJob(
   upstream: string,
   mode: LiveRemuxMode
-): Promise<Job | "busy" | "no-ffmpeg"> {
+): Promise<Job | "busy" | "no-ffmpeg" | "wait" | "exhausted"> {
   sweepIdle(Date.now());
   const hash = liveRemuxJobHash(upstream, mode);
+  const ffmpeg = await resolveFfmpeg();
+  if (!ffmpeg) return "no-ffmpeg";
+
   const existing = jobs.get(hash);
   if (existing) {
     existing.lastAccessMs = Date.now();
+    const procState = await ensureJobProcessRunning(existing, ffmpeg);
+    if (procState === "exhausted") return "exhausted";
+    if (procState === "wait") return "wait";
     return existing;
   }
   if (jobs.size >= maxJobs()) return "busy";
-  const ffmpeg = await resolveFfmpeg();
-  if (!ffmpeg) return "no-ffmpeg";
+
   const dir = path.join(cacheRoot(), hash);
   await mkdir(dir, { recursive: true });
-  const args =
-    mode === "browser"
-      ? buildLiveBrowserTranscodeArgs({ inputUrl: upstream, outputDir: dir })
-      : buildLiveCopyRemuxArgs({ inputUrl: upstream, outputDir: dir });
-  const proc = spawn(ffmpeg, args, { stdio: "ignore" });
   const job: Job = {
     hash,
     dir,
-    proc,
+    upstream,
+    mode,
+    proc: null,
     lastAccessMs: Date.now(),
-    ready: waitForPlaylist(
-      dir,
-      mode === "browser" ? BROWSER_PLAYLIST_WAIT_MS : PLAYLIST_WAIT_MS
-    ),
+    ready: Promise.resolve(false),
+    procStartedAtMs: 0,
+    lastExitAtMs: 0,
+    lastExitCode: null,
+    consecutiveQuickExits: 0,
+    restartTimestamps: [],
+    restartBlocked: "none",
+    restartWaitMs: 0,
+    stderrTail: "",
+    spawnInflight: null,
   };
-  proc.on("error", () => {
-    if (jobs.get(hash) === job) killJob(job);
-  });
-  proc.on("exit", () => {
-    if (job.proc === proc) job.proc = null;
-  });
   jobs.set(hash, job);
+  const procState = await ensureJobProcessRunning(job, ffmpeg);
+  if (procState === "exhausted") return "exhausted";
+  if (procState === "wait") return "wait";
   return job;
 }
 
@@ -323,6 +487,18 @@ function segmentQueryPath(requestUrl: string): string {
   const url = new URL(requestUrl);
   url.searchParams.delete("media");
   return `${url.pathname}${url.search}`;
+}
+
+function remuxUnavailable(
+  message: string,
+  retryAfterSec: number
+): LiveRemuxResult {
+  return {
+    status: 503,
+    body: message,
+    contentType: "text/plain",
+    extraHeaders: { "retry-after": String(retryAfterSec) },
+  };
 }
 
 export async function handleLiveCopyRemux(opts: {
@@ -352,9 +528,10 @@ export async function handleLiveCopyRemux(opts: {
     return { status: 400, body: "Invalid segment", contentType: "text/plain" };
   }
 
-  let job: Job | "busy" | "no-ffmpeg";
+  const mode = opts.mode === "browser" ? "browser" : "copy";
+  let job: Job | "busy" | "no-ffmpeg" | "wait" | "exhausted";
   try {
-    job = await ensureJob(opts.upstream, opts.mode === "browser" ? "browser" : "copy");
+    job = await ensureJob(opts.upstream, mode);
   } catch {
     return {
       status: 503,
@@ -363,12 +540,7 @@ export async function handleLiveCopyRemux(opts: {
     };
   }
   if (job === "busy") {
-    return {
-      status: 503,
-      body: "Live stabilize is busy.",
-      contentType: "text/plain",
-      extraHeaders: { "retry-after": "3" },
-    };
+    return remuxUnavailable("Live stabilize is busy.", 3);
   }
   if (job === "no-ffmpeg") {
     return {
@@ -376,6 +548,22 @@ export async function handleLiveCopyRemux(opts: {
       body: "Live stabilize is unavailable.",
       contentType: "text/plain",
     };
+  }
+  if (job === "exhausted") {
+    return remuxUnavailable(
+      "Live stabilize is recovering from upstream errors.",
+      LIVE_REMUX_EXHAUSTED_RETRY_AFTER_SEC
+    );
+  }
+  if (job === "wait") {
+    const retrySec = Math.max(
+      1,
+      Math.ceil(
+        (jobs.get(liveRemuxJobHash(opts.upstream, mode))?.restartWaitMs ?? 1000) /
+          1000
+      )
+    );
+    return remuxUnavailable("Live stabilize is restarting.", retrySec);
   }
 
   job.lastAccessMs = Date.now();
@@ -398,6 +586,18 @@ export async function handleLiveCopyRemux(opts: {
     }
   }
 
+  if (!jobProcessAlive(job)) {
+    refreshRestartGate(job);
+    if (job.restartBlocked === "exhausted") {
+      return remuxUnavailable(
+        "Live stabilize is recovering from upstream errors.",
+        LIVE_REMUX_EXHAUSTED_RETRY_AFTER_SEC
+      );
+    }
+    const retrySec = Math.max(1, Math.ceil(job.restartWaitMs / 1000));
+    return remuxUnavailable("Live stabilize is restarting.", retrySec);
+  }
+
   const ready = await job.ready;
   const playlistPath = path.join(job.dir, "index.m3u8");
   let text = "";
@@ -407,12 +607,7 @@ export async function handleLiveCopyRemux(opts: {
     text = "";
   }
   if (!ready && !text.includes("#EXTINF")) {
-    return {
-      status: 503,
-      body: "Live stabilize is not ready.",
-      contentType: "text/plain",
-      extraHeaders: { "retry-after": "2" },
-    };
+    return remuxUnavailable("Live stabilize is not ready.", 2);
   }
   const rewritten = rewriteLiveRemuxPlaylist(text, segmentQueryPath(opts.requestUrl));
   return {
@@ -422,3 +617,19 @@ export async function handleLiveCopyRemux(opts: {
     extraHeaders: { "cache-control": "no-store" },
   };
 }
+
+/** @internal */
+export function __resetLiveRemuxJobsForTests(): void {
+  for (const job of [...jobs.values()]) killJob(job);
+  resolvedFfmpeg = undefined;
+}
+
+/** @internal */
+export function __getLiveRemuxJobForTests(
+  upstream: string,
+  mode: LiveRemuxMode = "copy"
+): Job | undefined {
+  return jobs.get(liveRemuxJobHash(upstream, mode));
+}
+
+export type { Job as LiveRemuxJobForTests };
