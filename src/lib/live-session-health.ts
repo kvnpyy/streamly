@@ -6,11 +6,22 @@ export type LiveSessionOutcome = "stall" | "healthy";
 
 export const HEALTHY_LIVE_SESSION_SAMPLE_RATE = 0.01;
 
+export type LiveStallRecoveryOutcome = "recovered" | "not_recovered" | "unknown";
+
 export type LiveSessionNote = {
   hlsErrorDetail?: string;
   bufferAheadSec?: number;
   recoveryAction?: string;
   playheadStuck?: boolean;
+  videoPaused?: boolean;
+  msSinceLastPlay?: number | null;
+  msSinceLastPlaying?: number | null;
+  documentHidden?: boolean;
+  readyState?: number;
+  stuckMs?: number;
+  secSinceChannelStart?: number | null;
+  secSinceLastDisplayModeChange?: number | null;
+  recoveredWithin5s?: LiveStallRecoveryOutcome;
 };
 
 export type LiveSessionEvent = {
@@ -24,6 +35,15 @@ export type LiveSessionEvent = {
     recoveryAction: string;
     hlsErrorDetail: string;
     deviceClass: LiveDeviceClass;
+    videoPaused?: boolean;
+    msSinceLastPlay?: number | null;
+    msSinceLastPlaying?: number | null;
+    documentHidden?: boolean;
+    readyState?: number;
+    stuckMs?: number;
+    secSinceChannelStart?: number | null;
+    secSinceLastDisplayModeChange?: number | null;
+    recoveredWithin5s?: LiveStallRecoveryOutcome;
   };
 };
 
@@ -99,9 +119,33 @@ export function buildLiveSessionEvent(
       recoveryAction,
       hlsErrorDetail,
       deviceClass,
+      ...(note.videoPaused !== undefined
+        ? { videoPaused: note.videoPaused }
+        : {}),
+      ...(note.msSinceLastPlay !== undefined
+        ? { msSinceLastPlay: note.msSinceLastPlay }
+        : {}),
+      ...(note.msSinceLastPlaying !== undefined
+        ? { msSinceLastPlaying: note.msSinceLastPlaying }
+        : {}),
+      ...(note.documentHidden !== undefined
+        ? { documentHidden: note.documentHidden }
+        : {}),
+      ...(note.readyState !== undefined ? { readyState: note.readyState } : {}),
+      ...(note.stuckMs !== undefined ? { stuckMs: note.stuckMs } : {}),
+      ...(note.secSinceChannelStart !== undefined
+        ? { secSinceChannelStart: note.secSinceChannelStart }
+        : {}),
+      ...(note.secSinceLastDisplayModeChange !== undefined
+        ? { secSinceLastDisplayModeChange: note.secSinceLastDisplayModeChange }
+        : {}),
+      ...(note.recoveredWithin5s !== undefined
+        ? { recoveredWithin5s: note.recoveredWithin5s }
+        : {}),
     },
   };
 }
+
 
 /**
  * One explicit event per live viewing. The first stall wins. A session that

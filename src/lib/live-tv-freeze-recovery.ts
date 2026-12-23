@@ -16,6 +16,8 @@ export const TV_LIVE_RECOVERY_COOLDOWN_MS = 20_000;
 export const TV_LIVE_MIN_PLAYHEAD_SEC = 3;
 export const TV_LIVE_BUFFER_AHEAD_MIN_SEC = 1.5;
 export const TV_LIVE_PLAYHEAD_EPS_SEC = 0.25;
+/** Desktop/phone: decoder wedge must hold the playhead this long (paused time excluded). */
+export const GENTLE_LIVE_DECODER_STALL_MIN_MS = 3_000;
 
 export const TV_LIVE_MAX_AUTO_REINITS = 2;
 
@@ -217,7 +219,9 @@ export function nextGentleLiveFreezeAction(
     bufferAheadSec: input.bufferAheadSec,
     readyState: input.readyState,
   });
-  const frozen = decoderStall || input.stuckMs >= TV_LIVE_FREEZE_STUCK_MS;
+  const frozen =
+    (decoderStall && input.stuckMs >= GENTLE_LIVE_DECODER_STALL_MIN_MS) ||
+    input.stuckMs >= TV_LIVE_FREEZE_STUCK_MS;
   if (!frozen) return "none";
   if (!decoderStall) return "reload";
   if (input.recoveryStep <= 0) return "reload";
@@ -245,6 +249,23 @@ export function stuckRecoveryCountsTowardRemux(
   action: TvLiveFreezeAction
 ): boolean {
   return action === "reload" || action === "media" || action === "reinit";
+}
+
+export function liveFreezeRecoveryCountsTowardRemux(opts: {
+  policy: LiveFreezePolicy;
+  action: TvLiveFreezeAction;
+  stuckMs: number;
+  decoderStall: boolean;
+}): boolean {
+  if (!stuckRecoveryCountsTowardRemux(opts.action)) return false;
+  if (
+    opts.policy === "gentle" &&
+    opts.decoderStall &&
+    opts.stuckMs < GENTLE_LIVE_DECODER_STALL_MIN_MS
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export const LIVE_STUCK_RECOVERIES_BEFORE_REMUX = 2;
@@ -301,7 +322,12 @@ export function sampleTvLiveFreezeWatch(
   prev: TvLiveFreezeWatchState,
   sample: TvLiveFreezeSample,
   policy: LiveFreezePolicy = "tv"
-): { state: TvLiveFreezeWatchState; action: TvLiveFreezeAction } {
+): {
+  state: TvLiveFreezeWatchState;
+  action: TvLiveFreezeAction;
+  stuckMs: number;
+  decoderStall: boolean;
+} {
   const stuck = playheadLooksStuck(sample.currentTime, prev.lastCurrentTime);
   let stuckSinceMs = prev.stuckSinceMs;
   const userPaused = sample.paused && !sample.fullscreen;
@@ -340,20 +366,29 @@ export function sampleTvLiveFreezeWatch(
     policy === "gentle"
       ? nextGentleLiveFreezeAction(freezeInput)
       : nextTvLiveFreezeAction(freezeInput);
-  const gentleDecoderStall =
-    policy === "gentle" &&
-    isGentleDecoderStall({
-      playheadStuck: playheadLooksStuck(
-        sample.currentTime,
-        prev.lastCurrentTime
-      ),
-      bufferAheadSec: sample.bufferAheadSec,
-      readyState: sample.readyState,
-    });
+  const playheadStuck = playheadLooksStuck(
+    sample.currentTime,
+    prev.lastCurrentTime
+  );
+  const decoderStall =
+    policy === "gentle"
+      ? isGentleDecoderStall({
+          playheadStuck,
+          bufferAheadSec: sample.bufferAheadSec,
+          readyState: sample.readyState,
+        })
+      : isTvLiveDecoderStall({
+          waitingMs: freezeInput.waitingMs,
+          bufferAheadSec: sample.bufferAheadSec,
+          readyState: sample.readyState,
+          playheadStuck,
+        });
 
   const recovered = moved && action === "none";
   return {
     action,
+    stuckMs: freezeInput.stuckMs,
+    decoderStall,
     state: {
       lastCurrentTime: sample.currentTime,
       stuckSinceMs,
@@ -364,7 +399,7 @@ export function sampleTvLiveFreezeWatch(
           ? recovered
             ? 0
             : prev.recoveryStep
-          : stepAfterLiveFreezeAction(action, policy, gentleDecoderStall),
+          : stepAfterLiveFreezeAction(action, policy, decoderStall),
       lastRecoveryAtMs:
         action === "none" ? prev.lastRecoveryAtMs : sample.nowMs,
       reinitCount: recovered

@@ -4,6 +4,7 @@ import {
   detectLiveDeviceClass,
   type LiveSessionEvent,
   type LiveSessionNote,
+  type LiveStallRecoveryOutcome,
 } from "@/lib/live-session-health";
 
 export type PlaybackBreadcrumbEvent =
@@ -19,7 +20,8 @@ export type PlaybackBreadcrumbEvent =
   | "tv_live_freeze_media"
   | "tv_live_freeze_reload"
   | "live_mpegts_start"
-  | "live_mpegts_fallback";
+  | "live_mpegts_fallback"
+  | "live_stall_recovery_5s";
 
 /** Lightweight playback trail for Sentry — no credentials or raw upstream URLs. */
 export function playbackBreadcrumb(
@@ -71,8 +73,18 @@ export function beginLivePlaybackSession(): void {
 
 /** Explicit stall event. Not an XHR exception, so the fetch ignore list does not drop it. */
 export function noteLiveSessionStall(note: LiveSessionNote): void {
-  const event = liveSession?.noteStall(note);
+  const event = liveSession?.noteStall({
+    ...note,
+    recoveredWithin5s: note.recoveredWithin5s ?? "unknown",
+  });
   if (event) emitLiveSessionEvent(event);
+}
+
+/** Breadcrumb only — pairs with the immediate stall message via session context. */
+export function noteLiveStallRecoveryWithin5s(
+  outcome: LiveStallRecoveryOutcome
+): void {
+  playbackBreadcrumb("live_stall_recovery_5s", { recoveredWithin5s: outcome });
 }
 
 /** Call when the live channel closes. Healthy sessions are sampled at 1%. */

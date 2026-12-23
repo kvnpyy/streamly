@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  GENTLE_LIVE_DECODER_STALL_MIN_MS,
   TV_LIVE_DECODER_STALL_MS,
   TV_LIVE_FREEZE_STUCK_MS,
   TV_LIVE_MAX_AUTO_REINITS,
@@ -9,6 +10,7 @@ import {
   bufferAheadAtPlayhead,
   initialTvLiveFreezeWatchState,
   isGentleDecoderStall,
+  liveFreezeRecoveryCountsTowardRemux,
   nextGentleLiveFreezeAction,
   nextTvLiveFreezeAction,
   playheadLooksStuck,
@@ -19,6 +21,7 @@ import {
   tvLiveFullscreenResumeAction,
   type TvLiveFreezeInputs,
 } from "@/lib/live-tv-freeze-recovery";
+import { buildLiveSessionEvent } from "./live-session-health";
 
 function base(over: Partial<TvLiveFreezeInputs> = {}): TvLiveFreezeInputs {
   return {
@@ -295,9 +298,25 @@ describe("nextGentleLiveFreezeAction", () => {
     ).toBe("reload");
   });
 
-  it("uses recoverMediaError only after a gentle kick failed a decoder stall", () => {
+  it("waits for 3s of stuck time before a gentle decoder stall reload", () => {
     const decoder = base({
       stuckMs: 1_000,
+      bufferAheadSec: 3,
+      readyState: 3,
+      waitingMs: 0,
+    });
+    expect(nextGentleLiveFreezeAction(decoder)).toBe("none");
+    expect(
+      nextGentleLiveFreezeAction({
+        ...decoder,
+        stuckMs: GENTLE_LIVE_DECODER_STALL_MIN_MS,
+      })
+    ).toBe("reload");
+  });
+
+  it("uses recoverMediaError only after a gentle kick failed a decoder stall", () => {
+    const decoder = base({
+      stuckMs: GENTLE_LIVE_DECODER_STALL_MIN_MS,
       bufferAheadSec: 3,
       readyState: 3,
       waitingMs: 0,
@@ -324,6 +343,124 @@ describe("nextGentleLiveFreezeAction", () => {
         readyState: 2,
       })
     ).toBe(false);
+  });
+});
+
+describe("gentle pause, resume, and channel start", () => {
+  const liveSample = (
+    nowMs: number,
+    over: Partial<{
+      currentTime: number;
+      paused: boolean;
+      bufferAheadSec: number;
+      sawProgress: boolean;
+    }> = {}
+  ) => ({
+    nowMs,
+    currentTime: over.currentTime ?? 21,
+    paused: over.paused ?? false,
+    hasError: false,
+    readyState: 3,
+    bufferAheadSec: over.bufferAheadSec ?? 4,
+    ...over,
+  });
+
+  it("does not recover when the next sample after resume lands 100–200 ms after motion starts", () => {
+    let state = initialTvLiveFreezeWatchState();
+    state = sampleTvLiveFreezeWatch(
+      state,
+      liveSample(0, { currentTime: 20 }),
+      "gentle"
+    ).state;
+    state = sampleTvLiveFreezeWatch(
+      state,
+      liveSample(1_000, { currentTime: 21 }),
+      "gentle"
+    ).state;
+    state = sampleTvLiveFreezeWatch(
+      state,
+      liveSample(5_000, { currentTime: 22, paused: true }),
+      "gentle"
+    ).state;
+    const soonAfterResume = sampleTvLiveFreezeWatch(
+      state,
+      liveSample(5_150, { currentTime: 22.12, paused: false }),
+      "gentle"
+    );
+    expect(soonAfterResume.action).toBe("none");
+  });
+
+  it("does not recover after a long pause and immediate resume", () => {
+    let state = initialTvLiveFreezeWatchState();
+    state = sampleTvLiveFreezeWatch(
+      state,
+      liveSample(0, { currentTime: 40 }),
+      "gentle"
+    ).state;
+    state = sampleTvLiveFreezeWatch(
+      state,
+      liveSample(60_000, { currentTime: 40, paused: true }),
+      "gentle"
+    ).state;
+    const resumed = sampleTvLiveFreezeWatch(
+      state,
+      liveSample(60_150, { currentTime: 40.05, paused: false }),
+      "gentle"
+    );
+    expect(resumed.action).toBe("none");
+  });
+
+  it("does not recover on a brief stuck sample right after channel join", () => {
+    const first = sampleTvLiveFreezeWatch(
+      initialTvLiveFreezeWatchState(),
+      liveSample(0, { currentTime: 0.2 }),
+      "gentle"
+    );
+    expect(first.action).toBe("none");
+    const briefStuck = sampleTvLiveFreezeWatch(first.state, {
+      nowMs: 1_000,
+      currentTime: 0.2,
+      paused: false,
+      hasError: false,
+      readyState: 3,
+      bufferAheadSec: 4,
+    }, "gentle");
+    expect(briefStuck.action).toBe("none");
+  });
+
+  it("reloads at the first gentle sample at or after 3 s of decoder stall", () => {
+    const state = sampleTvLiveFreezeWatch(
+      initialTvLiveFreezeWatchState(),
+      liveSample(0, { currentTime: 31 }),
+      "gentle"
+    ).state;
+    expect(
+      sampleTvLiveFreezeWatch(
+        state,
+        liveSample(2_000, { currentTime: 31 }),
+        "gentle"
+      ).action
+    ).toBe("none");
+    expect(
+      sampleTvLiveFreezeWatch(
+        state,
+        liveSample(3_000, { currentTime: 31 }),
+        "gentle"
+      ).action
+    ).toBe("reload");
+  });
+
+  it("keeps steady playback on none", () => {
+    let state = initialTvLiveFreezeWatchState();
+    for (let t = 0; t <= 20_000; t += 1_000) {
+      const out = sampleTvLiveFreezeWatch(
+        state,
+        liveSample(t, { currentTime: 10 + t / 1_000 }),
+        "gentle"
+      );
+      expect(out.action).toBe("none");
+      state = out.state;
+    }
   });
 });
 
@@ -356,6 +493,33 @@ describe("sampleTvLiveFreezeWatch gentle policy", () => {
 });
 
 describe("live remux budget", () => {
+  it("does not count gentle decoder recoveries below the stuck threshold", () => {
+    expect(
+      liveFreezeRecoveryCountsTowardRemux({
+        policy: "gentle",
+        action: "reload",
+        stuckMs: 500,
+        decoderStall: true,
+      })
+    ).toBe(false);
+    expect(
+      liveFreezeRecoveryCountsTowardRemux({
+        policy: "gentle",
+        action: "reload",
+        stuckMs: GENTLE_LIVE_DECODER_STALL_MIN_MS,
+        decoderStall: true,
+      })
+    ).toBe(true);
+    expect(
+      liveFreezeRecoveryCountsTowardRemux({
+        policy: "tv",
+        action: "reload",
+        stuckMs: 500,
+        decoderStall: true,
+      })
+    ).toBe(true);
+  });
+
   it("counts stream recoveries and switches after two, once", () => {
     expect(stuckRecoveryCountsTowardRemux("play")).toBe(false);
     expect(stuckRecoveryCountsTowardRemux("reload")).toBe(true);
@@ -387,6 +551,53 @@ describe("live remux budget", () => {
         gaveUp: true,
       })
     ).toBe(false);
+  });
+});
+
+describe("live stall report fields", () => {
+  it("includes diagnostics without URLs or credentials", () => {
+    const event = buildLiveSessionEvent("stall", "desktop", {
+      hlsErrorDetail: "playhead_freeze",
+      bufferAheadSec: 2.5,
+      recoveryAction: "reload",
+      playheadStuck: true,
+      videoPaused: false,
+      msSinceLastPlay: 420,
+      msSinceLastPlaying: 380,
+      documentHidden: false,
+      readyState: 3,
+      stuckMs: 3100,
+      secSinceChannelStart: 12.4,
+      secSinceLastDisplayModeChange: null,
+      recoveredWithin5s: "unknown",
+    });
+    const serialized = JSON.stringify(event.extra);
+    expect(serialized).not.toMatch(/https?:\/\//i);
+    expect(serialized).not.toMatch(/\/api\/stream/i);
+    expect(event.extra.recoveredWithin5s).toBe("unknown");
+    expect(event.extra.stuckMs).toBe(3100);
+    expect(event.extra.secSinceLastDisplayModeChange).toBeNull();
+  });
+
+  it("records recovered, not recovered, and unknown outcomes", () => {
+    expect(
+      buildLiveSessionEvent("stall", "mobile", {
+        hlsErrorDetail: "playhead_freeze",
+        recoveredWithin5s: "recovered",
+      }).extra.recoveredWithin5s
+    ).toBe("recovered");
+    expect(
+      buildLiveSessionEvent("stall", "mobile", {
+        hlsErrorDetail: "playhead_freeze",
+        recoveredWithin5s: "not_recovered",
+      }).extra.recoveredWithin5s
+    ).toBe("not_recovered");
+    expect(
+      buildLiveSessionEvent("stall", "mobile", {
+        hlsErrorDetail: "playhead_freeze",
+        recoveredWithin5s: "unknown",
+      }).extra.recoveredWithin5s
+    ).toBe("unknown");
   });
 });
 
