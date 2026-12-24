@@ -6,12 +6,15 @@ import { applyTvLiveFreezeAction } from "@/lib/live-hls-playback";
 import {
   bufferAheadAtPlayhead,
   initialTvLiveFreezeWatchState,
+  liveFreezeRecoveryCountsTowardRemux,
   sampleTvLiveFreezeWatch,
   shouldSwitchLiveToRemux,
-  stuckRecoveryCountsTowardRemux,
   type LiveFreezePolicy,
 } from "@/lib/live-tv-freeze-recovery";
-import { noteLiveSessionStall } from "@/lib/playback-telemetry";
+import {
+  flushLivePlayheadFreezeStallFollowup,
+  noteLivePlayheadFreezeStall,
+} from "@/lib/playback-telemetry";
 import { isTvOrSilkUserAgent } from "@/lib/tv-user-agent";
 
 const LIVE_FREEZE_TICK_MS = 1_000;
@@ -60,35 +63,73 @@ export function useTvLiveFreezeWatchdog(p: UseTvLiveFreezeWatchdogParams) {
   } = p;
 
   useEffect(() => {
+    return () => {
+      flushLivePlayheadFreezeStallFollowup();
+    };
+  }, [channelId, open, isLive, startupWatch]);
+
+  useEffect(() => {
     if (!open || (!isLive && !startupWatch)) return;
 
     const policy: LiveFreezePolicy = isTvOrSilkUserAgent() ? "tv" : "gentle";
     let state = initialTvLiveFreezeWatchState();
     let stuckRecoveries = 0;
+    const channelStartedAtMs = performance.now();
+    let lastPlayAtMs: number | null = null;
+    let lastPlayingAtMs: number | null = null;
+    let lastDisplayModeChangeAtMs: number | null = null;
+
+    const markDisplayModeChange = () => {
+      lastDisplayModeChangeAtMs = performance.now();
+    };
+
+    const video = videoRef.current;
+    const onPlay = () => {
+      lastPlayAtMs = performance.now();
+    };
+    const onPlaying = () => {
+      lastPlayingAtMs = performance.now();
+    };
+    video?.addEventListener("play", onPlay);
+    video?.addEventListener("playing", onPlaying);
+    document.addEventListener("fullscreenchange", markDisplayModeChange);
+    video?.addEventListener("enterpictureinpicture", markDisplayModeChange);
+    video?.addEventListener("leavepictureinpicture", markDisplayModeChange);
+
     const id = window.setInterval(() => {
-      const video = videoRef.current;
-      if (!video) return;
+      const el = videoRef.current;
+      if (!el) return;
+      const nowMs = performance.now();
       const bufferAheadSec = bufferAheadAtPlayhead(
-        video.buffered,
-        video.currentTime
+        el.buffered,
+        el.currentTime
       );
-      const { state: next, action } = sampleTvLiveFreezeWatch(
-        state,
-        {
-          nowMs: performance.now(),
-          currentTime: video.currentTime,
-          paused: video.paused,
-          hasError: Boolean(video.error),
-          readyState: video.readyState,
-          bufferAheadSec,
-          fullscreen: Boolean(document.fullscreenElement),
-        },
-        policy
-      );
+      const { state: next, action, stuckMs, decoderStall } =
+        sampleTvLiveFreezeWatch(
+          state,
+          {
+            nowMs,
+            currentTime: el.currentTime,
+            paused: el.paused,
+            hasError: Boolean(el.error),
+            readyState: el.readyState,
+            bufferAheadSec,
+            fullscreen: Boolean(document.fullscreenElement),
+          },
+          policy
+        );
       state = next;
       if (action === "none") return;
       let switching = false;
-      if (isLive && stuckRecoveryCountsTowardRemux(action)) {
+      if (
+        isLive &&
+        liveFreezeRecoveryCountsTowardRemux({
+          policy,
+          action,
+          stuckMs,
+          decoderStall,
+        })
+      ) {
         stuckRecoveries += 1;
         switching = shouldSwitchLiveToRemux({
           stuckRecoveries,
@@ -96,12 +137,35 @@ export function useTvLiveFreezeWatchdog(p: UseTvLiveFreezeWatchdogParams) {
           gaveUp: remuxGaveUpRef.current,
         });
       }
-      noteLiveSessionStall({
-        hlsErrorDetail: "playhead_freeze",
-        bufferAheadSec,
-        recoveryAction: switching ? "remux" : action,
-        playheadStuck: true,
-      });
+      const baselineCurrentTime = el.currentTime;
+      noteLivePlayheadFreezeStall(
+        {
+          hlsErrorDetail: "playhead_freeze",
+          bufferAheadSec,
+          recoveryAction: switching ? "remux" : action,
+          playheadStuck: true,
+          videoPaused: el.paused,
+          msSinceLastPlay:
+            lastPlayAtMs === null ? null : Math.round(nowMs - lastPlayAtMs),
+          msSinceLastPlaying:
+            lastPlayingAtMs === null
+              ? null
+              : Math.round(nowMs - lastPlayingAtMs),
+          documentHidden: document.hidden,
+          readyState: el.readyState,
+          stuckMs: Math.round(stuckMs),
+          secSinceChannelStart:
+            Math.round((nowMs - channelStartedAtMs) / 100) / 10,
+          secSinceLastDisplayModeChange:
+            lastDisplayModeChangeAtMs === null
+              ? null
+              : Math.round((nowMs - lastDisplayModeChangeAtMs) / 100) / 10,
+        },
+        {
+          baselineCurrentTime,
+          readCurrentTime: () => videoRef.current?.currentTime ?? null,
+        }
+      );
       if (switching) {
         onRemuxBudget();
         return;
@@ -115,10 +179,17 @@ export function useTvLiveFreezeWatchdog(p: UseTvLiveFreezeWatchdogParams) {
         };
         return;
       }
-      applyTvLiveFreezeAction(action, hlsRef.current, video);
+      applyTvLiveFreezeAction(action, hlsRef.current, el);
     }, LIVE_FREEZE_TICK_MS);
 
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      video?.removeEventListener("play", onPlay);
+      video?.removeEventListener("playing", onPlaying);
+      document.removeEventListener("fullscreenchange", markDisplayModeChange);
+      video?.removeEventListener("enterpictureinpicture", markDisplayModeChange);
+      video?.removeEventListener("leavepictureinpicture", markDisplayModeChange);
+    };
   }, [
     open,
     isLive,
