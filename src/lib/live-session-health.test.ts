@@ -40,6 +40,26 @@ describe("live session health", () => {
     expect(event.extra.bufferAheadSec).toBe(2.2);
   });
 
+  it("defers playhead freeze until recoveredWithin5s is set", () => {
+    const tracker = new LiveSessionHealthTracker("desktop");
+    expect(
+      tracker.stagePlayheadFreezeStall({
+        hlsErrorDetail: "playhead_freeze",
+        bufferAheadSec: 2,
+        recoveryAction: "reload",
+        playheadStuck: true,
+        stuckMs: 3100,
+      })
+    ).toBe(true);
+    expect(tracker.noteStall({ hlsErrorDetail: "startup_stall" })).toBeNull();
+    const emitted = tracker.flushDeferredStall("recovered");
+    expect(emitted?.extra.recoveredWithin5s).toBe("recovered");
+    expect(emitted?.extra.stuckMs).toBe(3100);
+    expect(tracker.stagePlayheadFreezeStall({ recoveryAction: "reload" })).toBe(
+      false
+    );
+  });
+
   it("emits one stall and does not also sample that session as healthy", () => {
     const tracker = new LiveSessionHealthTracker("tv");
     const first = tracker.noteStall({

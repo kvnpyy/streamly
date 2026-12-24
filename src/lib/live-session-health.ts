@@ -146,7 +146,6 @@ export function buildLiveSessionEvent(
   };
 }
 
-
 /**
  * One explicit event per live viewing. The first stall wins. A session that
  * never stalls is reported only when `finish` is sampled.
@@ -155,6 +154,7 @@ export class LiveSessionHealthTracker {
   private stalled = false;
   private emitted = false;
   private last: LiveSessionNote = {};
+  private deferredStallNote: LiveSessionNote | null = null;
 
   constructor(private readonly deviceClass: LiveDeviceClass) {}
 
@@ -162,8 +162,29 @@ export class LiveSessionHealthTracker {
     this.last = { ...this.last, ...note };
     this.stalled = true;
     if (this.emitted) return null;
+    if (this.deferredStallNote) return null;
     this.emitted = true;
     return buildLiveSessionEvent("stall", this.deviceClass, this.last);
+  }
+
+  stagePlayheadFreezeStall(note: LiveSessionNote): boolean {
+    if (this.emitted || this.deferredStallNote || this.stalled) return false;
+    this.stalled = true;
+    this.deferredStallNote = { ...note };
+    this.last = { ...this.last, ...note };
+    return true;
+  }
+
+  hasDeferredStall(): boolean {
+    return this.deferredStallNote !== null && !this.emitted;
+  }
+
+  flushDeferredStall(outcome: LiveStallRecoveryOutcome): LiveSessionEvent | null {
+    if (this.emitted || !this.deferredStallNote) return null;
+    this.emitted = true;
+    const eventNote = { ...this.deferredStallNote, recoveredWithin5s: outcome };
+    this.deferredStallNote = null;
+    return buildLiveSessionEvent("stall", this.deviceClass, eventNote);
   }
 
   finish(roll: number): LiveSessionEvent | null {
