@@ -29,6 +29,14 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.16.2] — 2026-12-23
+
+Live TV on computers and phones no longer reloads the stream when nothing is actually frozen.
+
+### Fixed
+- After you paused and resumed a live channel, or just as one was starting, Streamly could mistake that moment for a frozen picture and reload the stream. It now waits until the picture has been stuck for 3 seconds.
+- Real freezes still recover on their own. Smart TVs work as before.
+
 ## [0.16.0] — 2026-12-19
 
 The homepage now shows real Streamly screenshots, and there are new pages for Xtream Codes and M3U playlists.

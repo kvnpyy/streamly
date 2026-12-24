@@ -11,6 +11,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "0.16.2",
+    date: "2026-12-23",
+    summary:
+      "Live TV on computers and phones no longer reloads the stream when nothing is actually frozen.",
+    highlights: [
+      "After you paused and resumed a live channel, or just as one was starting, Streamly could mistake that moment for a frozen picture and reload the stream. It now waits until the picture has been stuck for 3 seconds.",
+      "Real freezes still recover on their own. Smart TVs work as before.",
+    ],
+  },
+  {
     version: "0.16.0",
     date: "2026-12-19",
     summary:
