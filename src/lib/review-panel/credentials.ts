@@ -56,6 +56,7 @@ export function isReviewPanelServer(server: string): boolean {
 /** `samsung_review` or `samsung_review_1` … `samsung_review_12` (extendable). */
 export function isReviewPanelUsername(username: string): boolean {
   const u = username.trim();
+  if (u === "samsung_review_expired") return true;
   const m = REVIEW_USERNAME_RE.exec(u);
   if (!m) return false;
   if (m[1] === undefined) return true;

@@ -111,6 +111,7 @@ export type UsePlayerPlaybackPipelineParams = {
   current: PlayerSource | null;
   isLive: boolean;
   creds: { server: string; username: string; password: string } | null;
+  subscriptionPlaybackBlocked: boolean;
   vodPlaybackUrl: string | null;
   /** Live copy-remux proxy URL after two stuck recoveries. Null uses the provider proxy. */
   liveRemuxUrl: string | null;
@@ -216,6 +217,7 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     current,
     isLive,
     creds,
+    subscriptionPlaybackBlocked,
     vodPlaybackUrl,
     liveRemuxUrl,
     onLiveRemuxFailed,
@@ -285,6 +287,18 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     if (!open || !current) return;
     const video = videoRef.current;
     if (!video) return;
+
+    if (subscriptionPlaybackBlocked) {
+      pauseVideoElement(video);
+      const hls = hlsRef.current;
+      if (hls) {
+        releaseHlsOnTeardown(hls, video);
+        hlsRef.current = null;
+      }
+      return () => {
+        pauseVideoElement(video);
+      };
+    }
 
     const sourceIdentity = `${current.kind}:${current.id}:${current.url}`;
     const episodeChanged = playbackSourceRef.current !== sourceIdentity;
@@ -1689,6 +1703,7 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     current,
     isLive,
     creds,
+    subscriptionPlaybackBlocked,
     vodPlaybackUrl,
     liveRemuxUrl,
     onLiveRemuxFailed,

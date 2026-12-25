@@ -11,6 +11,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "0.16.3",
+    date: "2026-12-25",
+    summary:
+      "Expired IPTV subscriptions show a clear message instead of a black screen during playback.",
+    highlights: [
+      "When your provider reports an expired line, live TV, movies, and series show when it expired (if known), how to renew with your provider, Check again to refresh account status, and Switch provider for another saved playlist.",
+      "Static M3U-only playlists and failed account checks behave as before — healthy channels are not delayed.",
+    ],
+  },
+  {
     version: "0.16.2",
     date: "2026-12-23",
     summary:
