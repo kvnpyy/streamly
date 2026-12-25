@@ -63,12 +63,3 @@ export function resolveIptvSubscriptionExpiredCta(
     showSponsored: !isStreamlySiteUrl(parsed),
   };
 }
-
-/** @deprecated Use IPTV_SUBSCRIPTION_EXPIRED_CTA */
-export const IPTV_SUBSCRIPTION_PARTNER_OFFER = IPTV_SUBSCRIPTION_EXPIRED_CTA;
-
-export function resolveIptvSubscriptionPartnerOffer(
-  config: IptvSubscriptionExpiredCtaConfig = IPTV_SUBSCRIPTION_EXPIRED_CTA
-): ResolvedIptvSubscriptionExpiredCta | null {
-  return resolveIptvSubscriptionExpiredCta(config);
-}

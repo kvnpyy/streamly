@@ -50,6 +50,7 @@ import {
 } from "@/lib/vod-chapter-markers";
 import { humanizePlaybackErrorResponse } from "@/lib/playback-error-message";
 import { startupFailureStillApplies } from "@/lib/playback-recovered";
+import { focusIptvExpiredSubscriptionCta } from "@/lib/iptv-expired-overlay-focus";
 import {
   beginManualSubscriptionRecheck,
   getIptvSubscriptionGateSnapshot,
@@ -546,6 +547,8 @@ export function PlayerOverlay() {
     getIptvSubscriptionGateSnapshot
   );
   const subscriptionPlaybackBlocked = subscriptionGate.blocked;
+  const subscriptionPlaybackBlockedRef = useRef(subscriptionPlaybackBlocked);
+  subscriptionPlaybackBlockedRef.current = subscriptionPlaybackBlocked;
 
   const handleSubscriptionRecheck = useCallback(() => {
     if (!creds) return;
@@ -554,7 +557,11 @@ export function PlayerOverlay() {
         setError(null);
         setStalled(false);
         setPlaybackRetryKey((k) => k + 1);
+        return;
       }
+      queueMicrotask(() => {
+        focusIptvExpiredSubscriptionCta();
+      });
     });
   }, [creds]);
 
@@ -2703,6 +2710,14 @@ export function PlayerOverlay() {
             if (v.volume > 0) v.muted = false;
           }
           wakeControls();
+          return;
+        }
+      }
+
+      if (subscriptionPlaybackBlockedRef.current) {
+        const zap = liveChannelFlipKeyDelta(e.key, e.keyCode);
+        if (zap !== null) {
+          e.preventDefault();
           return;
         }
       }

@@ -5,12 +5,15 @@ import {
 } from "@/lib/iptv-subscription-partner-offer";
 
 describe("resolveIptvSubscriptionExpiredCta", () => {
-  it("resolves shipped homepage CTA with badge visible", () => {
+  it("resolves shipped CTA config with badge visible", () => {
     const cta = resolveIptvSubscriptionExpiredCta();
     expect(cta).not.toBeNull();
-    expect(cta?.url).toBe("https://iptvwebplayer.org/");
+    expect(cta?.url).toBe(new URL(IPTV_SUBSCRIPTION_EXPIRED_CTA.url).href);
     expect(cta?.buttonBadge).toBe("24h free trial");
-    expect(cta?.showSponsored).toBe(false);
+    const host = new URL(IPTV_SUBSCRIPTION_EXPIRED_CTA.url).hostname.toLowerCase();
+    const onSite =
+      host === "iptvwebplayer.org" || host === "www.iptvwebplayer.org";
+    expect(cta?.showSponsored).toBe(!onSite);
   });
 
   it("hides badge when buttonBadge is empty", () => {
