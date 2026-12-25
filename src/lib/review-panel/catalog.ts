@@ -206,14 +206,20 @@ export function buildReviewAuthResponse(
     /* defaults */
   }
 
+  const expiredFixture = username.trim() === "samsung_review_expired";
+
   return {
     user_info: {
       username,
       password,
       auth: 1,
-      status: "Active",
-      message: "Streamly review account — sample content only.",
-      exp_date: String(NOW + 365 * 24 * 3600),
+      status: expiredFixture ? "Expired" : "Active",
+      message: expiredFixture
+        ? "Review fixture — subscription expired."
+        : "Streamly review account — sample content only.",
+      exp_date: expiredFixture
+        ? String(NOW - 86400 * 30)
+        : String(NOW + 365 * 24 * 3600),
       is_trial: "0",
       active_cons: "0",
       max_connections: "10",

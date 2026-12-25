@@ -71,6 +71,7 @@ import {
   pauseVideoElement,
   scheduleDeferredPlayerTeardown,
 } from "@/lib/player-teardown";
+import { scheduleIptvSubscriptionPlaybackRecheck } from "@/lib/iptv-subscription-gate";
 import { usePlayer } from "@/store/player";
 import { detachVideoElement, safeVideoPlay, voidSafeVideoPlay } from "@/lib/video-play";
 import { applyElementMuted } from "@/lib/player-element-mute";
@@ -111,6 +112,7 @@ export type UsePlayerPlaybackPipelineParams = {
   current: PlayerSource | null;
   isLive: boolean;
   creds: { server: string; username: string; password: string } | null;
+  subscriptionPlaybackBlocked: boolean;
   vodPlaybackUrl: string | null;
   /** Live copy-remux proxy URL after two stuck recoveries. Null uses the provider proxy. */
   liveRemuxUrl: string | null;
@@ -216,6 +218,7 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     current,
     isLive,
     creds,
+    subscriptionPlaybackBlocked,
     vodPlaybackUrl,
     liveRemuxUrl,
     onLiveRemuxFailed,
@@ -283,8 +286,26 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
 
   useEffect(() => {
     if (!open || !current) return;
+    if (creds) {
+      scheduleIptvSubscriptionPlaybackRecheck(
+        creds,
+        `${current.kind}:${current.id}`
+      );
+    }
     const video = videoRef.current;
     if (!video) return;
+
+    if (subscriptionPlaybackBlocked) {
+      pauseVideoElement(video);
+      const hls = hlsRef.current;
+      if (hls) {
+        releaseHlsOnTeardown(hls, video);
+        hlsRef.current = null;
+      }
+      return () => {
+        pauseVideoElement(video);
+      };
+    }
 
     const sourceIdentity = `${current.kind}:${current.id}:${current.url}`;
     const episodeChanged = playbackSourceRef.current !== sourceIdentity;
@@ -1689,6 +1710,7 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     current,
     isLive,
     creds,
+    subscriptionPlaybackBlocked,
     vodPlaybackUrl,
     liveRemuxUrl,
     onLiveRemuxFailed,

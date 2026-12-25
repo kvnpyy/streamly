@@ -50,6 +50,12 @@ import {
 } from "@/lib/vod-chapter-markers";
 import { humanizePlaybackErrorResponse } from "@/lib/playback-error-message";
 import { startupFailureStillApplies } from "@/lib/playback-recovered";
+import {
+  beginManualSubscriptionRecheck,
+  getIptvSubscriptionGateSnapshot,
+  subscribeIptvSubscriptionGate,
+} from "@/lib/iptv-subscription-gate";
+import { IptvSubscriptionExpiredOverlay } from "@/components/player/IptvSubscriptionExpiredOverlay";
 import { waitForVodTranscodePlaylistReady } from "@/lib/vod-transcode-http";
 import { TvPlayerRemoteHints } from "@/components/TvPlayerRemoteHints";
 import { VodPrepareOverlay } from "@/components/VodPrepareOverlay";
@@ -534,6 +540,23 @@ export function PlayerOverlay() {
 
   const isLive = current?.kind === "live";
   const creds = useAuth((s) => s.creds);
+  const subscriptionGate = useSyncExternalStore(
+    subscribeIptvSubscriptionGate,
+    getIptvSubscriptionGateSnapshot,
+    getIptvSubscriptionGateSnapshot
+  );
+  const subscriptionPlaybackBlocked = subscriptionGate.blocked;
+
+  const handleSubscriptionRecheck = useCallback(() => {
+    if (!creds) return;
+    void beginManualSubscriptionRecheck(creds).then((active) => {
+      if (active) {
+        setError(null);
+        setStalled(false);
+        setPlaybackRetryKey((k) => k + 1);
+      }
+    });
+  }, [creds]);
 
   const episodeVodUrl = useMemo(() => {
     if (!open || !current || current.kind === "live") return null;
@@ -1302,6 +1325,7 @@ export function PlayerOverlay() {
     current,
     isLive,
     creds,
+    subscriptionPlaybackBlocked,
     vodPlaybackUrl,
     liveRemuxUrl,
     onLiveRemuxFailed: failLiveRemux,
@@ -3412,7 +3436,16 @@ export function PlayerOverlay() {
               </button>
             )}
 
-            {stalled && !error && !showVodPrepare && (
+            {subscriptionPlaybackBlocked && (
+              <IptvSubscriptionExpiredOverlay
+                headline={subscriptionGate.headline}
+                manualChecking={subscriptionGate.manualChecking}
+                checkAgainAvailable={subscriptionGate.checkAgainAvailable}
+                onCheckAgain={handleSubscriptionRecheck}
+              />
+            )}
+
+            {stalled && !error && !showVodPrepare && !subscriptionPlaybackBlocked && (
               <PlayerStallOverlay
                 isLive={isLive}
                 vodTranscodeBoost={vodTranscodeBoost}
@@ -3450,7 +3483,7 @@ export function PlayerOverlay() {
             )}
 
             {/* Error state */}
-            {error && (
+            {error && !subscriptionPlaybackBlocked && (
               <div className="absolute inset-0 z-[7] grid place-items-center bg-black/70">
                 <div className="max-w-md text-center px-6">
                   <div className="text-red-400 text-sm mb-2">

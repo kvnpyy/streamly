@@ -29,6 +29,14 @@ Also published at **[iptvwebplayer.org/changelog](https://iptvwebplayer.org/chan
 
 ---
 
+## [0.16.3] — 2026-12-25
+
+When your IPTV provider reports an expired subscription, playback shows a clear message instead of a black screen.
+
+### Fixed
+- Live TV, movies, and series now explain that your subscription expired (with the expiry date when the provider sends one), **Check again** (once per session) to re-verify with your provider, and a link to try another provider at iptvwebplayer.org.
+- M3U playlist URLs that point at a static file only are unchanged. A failed account check does not block or delay healthy playback.
+
 ## [0.16.2] — 2026-12-23
 
 Live TV on computers and phones no longer reloads the stream when nothing is actually frozen.

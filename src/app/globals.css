@@ -1592,6 +1592,24 @@ html[data-player-open] [data-mobile-bottom-nav] {
   animation: landing-live-pulse 2s ease-in-out infinite;
 }
 
+@keyframes expired-cta-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-expired-cta-pulse {
+    animation: expired-cta-pulse 2.4s ease-in-out infinite;
+  }
+}
+
 .landing-card-lift {
   transition:
     transform 0.2s ease,

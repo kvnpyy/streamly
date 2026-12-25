@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { usePrefs } from "@/store/preferences";
+import { ensureIptvSubscriptionGateBootstrap } from "@/lib/iptv-subscription-gate-bootstrap";
+import { resetIptvSubscriptionGate } from "@/lib/iptv-subscription-gate";
 import {
   safeLocalStorage,
   safeSessionStorage,
@@ -91,6 +93,7 @@ export const useAuth = create<AuthState>()(
         }),
       setAccount: (account) => set({ account }),
       signOut: () => {
+        resetIptvSubscriptionGate();
         clearAuthSessionBridge();
         try {
           usePrefs.getState().setActiveSavedProviderAccountId(null);
@@ -158,6 +161,7 @@ export function restoreAuthSessionBridge(): void {
 
 if (typeof window !== "undefined") {
   restoreAuthSessionBridge();
+  ensureIptvSubscriptionGateBootstrap();
 }
 
 /**
