@@ -71,6 +71,7 @@ import {
   pauseVideoElement,
   scheduleDeferredPlayerTeardown,
 } from "@/lib/player-teardown";
+import { scheduleIptvSubscriptionPlaybackRecheck } from "@/lib/iptv-subscription-gate";
 import { usePlayer } from "@/store/player";
 import { detachVideoElement, safeVideoPlay, voidSafeVideoPlay } from "@/lib/video-play";
 import { applyElementMuted } from "@/lib/player-element-mute";
@@ -285,6 +286,12 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
 
   useEffect(() => {
     if (!open || !current) return;
+    if (creds) {
+      scheduleIptvSubscriptionPlaybackRecheck(
+        creds,
+        `${current.kind}:${current.id}`
+      );
+    }
     const video = videoRef.current;
     if (!video) return;
 

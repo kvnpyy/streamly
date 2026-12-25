@@ -1,52 +1,42 @@
 import { describe, expect, it } from "vitest";
 import {
-  IPTV_SUBSCRIPTION_PARTNER_OFFER,
-  resolveIptvSubscriptionPartnerOffer,
+  IPTV_SUBSCRIPTION_EXPIRED_CTA,
+  resolveIptvSubscriptionExpiredCta,
 } from "@/lib/iptv-subscription-partner-offer";
 
-describe("resolveIptvSubscriptionPartnerOffer", () => {
-  it("returns null when shipped empty (UI shows no partner slot)", () => {
-    expect(resolveIptvSubscriptionPartnerOffer()).toBeNull();
-    expect(resolveIptvSubscriptionPartnerOffer(IPTV_SUBSCRIPTION_PARTNER_OFFER)).toBeNull();
-    expect(
-      resolveIptvSubscriptionPartnerOffer({
-        text: "",
-        buttonLabel: "",
-        url: "",
-      })
-    ).toBeNull();
+describe("resolveIptvSubscriptionExpiredCta", () => {
+  it("resolves shipped homepage CTA with badge visible", () => {
+    const cta = resolveIptvSubscriptionExpiredCta();
+    expect(cta).not.toBeNull();
+    expect(cta?.url).toBe("https://iptvwebplayer.org/");
+    expect(cta?.buttonBadge).toBe("24h free trial");
+    expect(cta?.showSponsored).toBe(false);
   });
 
-  it("returns offer when https URL and copy are set", () => {
-    const offer = resolveIptvSubscriptionPartnerOffer({
-      text: "Example partner copy for tests only.",
-      buttonLabel: "Open example",
-      url: "https://example.com/partner-signup",
+  it("hides badge when buttonBadge is empty", () => {
+    const cta = resolveIptvSubscriptionExpiredCta({
+      ...IPTV_SUBSCRIPTION_EXPIRED_CTA,
+      buttonBadge: "",
     });
-    expect(offer).toEqual({
-      text: "Example partner copy for tests only.",
+    expect(cta?.buttonBadge).toBeNull();
+  });
+
+  it("returns null for non-https URLs", () => {
+    expect(
+      resolveIptvSubscriptionExpiredCta({
+        ...IPTV_SUBSCRIPTION_EXPIRED_CTA,
+        url: "http://example.com/",
+      })
+    ).toBeNull();
+  });
+
+  it("shows Sponsored for external https links", () => {
+    const cta = resolveIptvSubscriptionExpiredCta({
+      ctaHeadline: "Example headline for tests",
       buttonLabel: "Open example",
-      url: "https://example.com/partner-signup",
+      url: "https://example.com/signup",
+      buttonBadge: "",
     });
-  });
-
-  it("returns null for non-https URLs (UI shows no partner slot)", () => {
-    expect(
-      resolveIptvSubscriptionPartnerOffer({
-        text: "Example partner copy for tests only.",
-        buttonLabel: "Open example",
-        url: "http://example.com/insecure",
-      })
-    ).toBeNull();
-  });
-
-  it("returns null when URL is set but text or label missing", () => {
-    expect(
-      resolveIptvSubscriptionPartnerOffer({
-        text: "",
-        buttonLabel: "Open example",
-        url: "https://example.com/",
-      })
-    ).toBeNull();
+    expect(cta?.showSponsored).toBe(true);
   });
 });

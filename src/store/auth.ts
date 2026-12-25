@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { usePrefs } from "@/store/preferences";
+import { ensureIptvSubscriptionGateBootstrap } from "@/lib/iptv-subscription-gate-bootstrap";
 import { resetIptvSubscriptionGate } from "@/lib/iptv-subscription-gate";
 import {
   safeLocalStorage,
@@ -160,6 +161,7 @@ export function restoreAuthSessionBridge(): void {
 
 if (typeof window !== "undefined") {
   restoreAuthSessionBridge();
+  ensureIptvSubscriptionGateBootstrap();
 }
 
 /**

@@ -51,11 +51,9 @@ import {
 import { humanizePlaybackErrorResponse } from "@/lib/playback-error-message";
 import { startupFailureStillApplies } from "@/lib/playback-recovered";
 import {
+  beginManualSubscriptionRecheck,
   getIptvSubscriptionGateSnapshot,
-  recheckIptvSubscriptionNow,
-  scheduleIptvSubscriptionPlaybackRecheck,
   subscribeIptvSubscriptionGate,
-  syncIptvSubscriptionGateFromAccount,
 } from "@/lib/iptv-subscription-gate";
 import { IptvSubscriptionExpiredOverlay } from "@/components/player/IptvSubscriptionExpiredOverlay";
 import { waitForVodTranscodePlaylistReady } from "@/lib/vod-transcode-http";
@@ -542,29 +540,22 @@ export function PlayerOverlay() {
 
   const isLive = current?.kind === "live";
   const creds = useAuth((s) => s.creds);
-  const account = useAuth((s) => s.account);
-  syncIptvSubscriptionGateFromAccount(account);
   const subscriptionGate = useSyncExternalStore(
     subscribeIptvSubscriptionGate,
     getIptvSubscriptionGateSnapshot,
     getIptvSubscriptionGateSnapshot
   );
   const subscriptionPlaybackBlocked = subscriptionGate.blocked;
-  if (open && creds && current) {
-    scheduleIptvSubscriptionPlaybackRecheck(
-      creds,
-      `${current.kind}:${current.id}`
-    );
-  }
 
-  const handleSubscriptionRecheck = useCallback(async () => {
+  const handleSubscriptionRecheck = useCallback(() => {
     if (!creds) return;
-    const active = await recheckIptvSubscriptionNow(creds);
-    if (active) {
-      setError(null);
-      setStalled(false);
-      setPlaybackRetryKey((k) => k + 1);
-    }
+    void beginManualSubscriptionRecheck(creds).then((active) => {
+      if (active) {
+        setError(null);
+        setStalled(false);
+        setPlaybackRetryKey((k) => k + 1);
+      }
+    });
   }, [creds]);
 
   const episodeVodUrl = useMemo(() => {
@@ -3448,9 +3439,9 @@ export function PlayerOverlay() {
             {subscriptionPlaybackBlocked && (
               <IptvSubscriptionExpiredOverlay
                 headline={subscriptionGate.headline}
-                checking={subscriptionGate.checking}
-                onCheckAgain={() => void handleSubscriptionRecheck()}
-                onClosePlayer={requestClose}
+                manualChecking={subscriptionGate.manualChecking}
+                checkAgainAvailable={subscriptionGate.checkAgainAvailable}
+                onCheckAgain={handleSubscriptionRecheck}
               />
             )}
 

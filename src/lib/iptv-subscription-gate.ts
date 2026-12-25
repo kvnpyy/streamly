@@ -13,17 +13,19 @@ export type IptvSubscriptionGateSnapshot = {
   blocked: boolean;
   headline: string;
   expDate: string | null;
-  checking: boolean;
+  manualChecking: boolean;
+  checkAgainAvailable: boolean;
 };
 
 const EMPTY_GATE: IptvSubscriptionGateSnapshot = {
   blocked: false,
   headline: "",
   expDate: null,
-  checking: false,
+  manualChecking: false,
+  checkAgainAvailable: true,
 };
 
-const RECHECK_MIN_INTERVAL_MS = 120_000;
+export const IPTV_SUBSCRIPTION_RECHECK_INTERVAL_MS = 120_000;
 const AUTH_TIMEOUT_MS = 12_000;
 
 type Listener = () => void;
@@ -31,10 +33,10 @@ type Listener = () => void;
 let snapshot: IptvSubscriptionGateSnapshot = { ...EMPTY_GATE };
 const listeners = new Set<Listener>();
 
-let lastCredsKey: string | null = null;
-let lastSuccessfulCheckAt = 0;
+let trackedCredsKey: string | null = null;
+let lastCheckAttemptAt = 0;
 let inFlight: Promise<void> | null = null;
-let playbackRecheckKey: string | null = null;
+let lastScheduledPlaybackKey: string | null = null;
 
 function credsKey(creds: XtreamCredentials): string {
   return `${creds.server}\0${creds.username}`;
@@ -44,14 +46,7 @@ function emit(): void {
   for (const l of listeners) l();
 }
 
-function applyUserInfo(
-  userInfo: AuthResponse["user_info"] | null | undefined
-): void {
-  if (!userInfo) {
-    snapshot = { ...EMPTY_GATE, checking: snapshot.checking };
-    emit();
-    return;
-  }
+function applyUserInfo(userInfo: AuthResponse["user_info"]): void {
   const blocked = isProviderSubscriptionExpired(userInfo);
   snapshot = {
     blocked,
@@ -60,7 +55,16 @@ function applyUserInfo(
       userInfo.exp_date != null && String(userInfo.exp_date).trim()
         ? String(userInfo.exp_date)
         : null,
-    checking: false,
+    manualChecking: false,
+    checkAgainAvailable: blocked ? snapshot.checkAgainAvailable : true,
+  };
+  emit();
+}
+
+function clearBlockedGate(): void {
+  snapshot = {
+    ...EMPTY_GATE,
+    checkAgainAvailable: true,
   };
   emit();
 }
@@ -76,59 +80,110 @@ export function getIptvSubscriptionGateSnapshot(): IptvSubscriptionGateSnapshot 
 
 export function resetIptvSubscriptionGate(): void {
   snapshot = { ...EMPTY_GATE };
-  lastCredsKey = null;
-  lastSuccessfulCheckAt = 0;
+  trackedCredsKey = null;
+  lastCheckAttemptAt = 0;
   inFlight = null;
-  playbackRecheckKey = null;
+  lastScheduledPlaybackKey = null;
   emit();
 }
 
-export function syncIptvSubscriptionGateFromAccount(
-  account: AuthResponse | null | undefined
+/**
+ * Reconcile gate from auth store (subscribe in gate bootstrap — never during render).
+ */
+export function notifyIptvAuthStateChanged(
+  creds: XtreamCredentials | null,
+  account: AuthResponse | null
 ): void {
-  if (!account?.user_info) return;
+  const nextKey = creds ? credsKey(creds) : null;
+  if (nextKey !== trackedCredsKey) {
+    trackedCredsKey = nextKey;
+    lastCheckAttemptAt = 0;
+    lastScheduledPlaybackKey = null;
+    snapshot = {
+      ...snapshot,
+      checkAgainAvailable: true,
+      manualChecking: false,
+    };
+  }
+
+  if (!creds) {
+    resetIptvSubscriptionGate();
+    return;
+  }
+
+  if (!account?.user_info) {
+    if (snapshot.blocked || snapshot.headline) {
+      clearBlockedGate();
+    }
+    return;
+  }
+
   const nextBlocked = isProviderSubscriptionExpired(account.user_info);
+  const nextHeadline = nextBlocked
+    ? subscriptionExpiredHeadline(account.user_info.exp_date)
+    : "";
   if (
     snapshot.blocked === nextBlocked &&
-    snapshot.headline ===
-      (nextBlocked
-        ? subscriptionExpiredHeadline(account.user_info.exp_date)
-        : "") &&
-    !snapshot.checking
+    snapshot.headline === nextHeadline &&
+    !snapshot.manualChecking
   ) {
     return;
   }
   applyUserInfo(account.user_info);
 }
 
+/** @deprecated Use notifyIptvAuthStateChanged from auth subscription. */
+export function syncIptvSubscriptionGateFromAccount(
+  account: AuthResponse | null | undefined
+): void {
+  const creds = useAuth.getState().creds;
+  notifyIptvAuthStateChanged(creds, account ?? null);
+}
+
 async function runAccountCheck(
   creds: XtreamCredentials,
-  opts: { force: boolean }
+  opts: { force: boolean; manual: boolean }
 ): Promise<void> {
   if (!supportsXtreamAccountApi(creds.server)) return;
 
   const key = credsKey(creds);
   const now = Date.now();
-  if (!opts.force && key === lastCredsKey && now - lastSuccessfulCheckAt < RECHECK_MIN_INTERVAL_MS) {
+  if (
+    !opts.force &&
+    key === trackedCredsKey &&
+    now - lastCheckAttemptAt < IPTV_SUBSCRIPTION_RECHECK_INTERVAL_MS
+  ) {
     return;
   }
 
-  snapshot = { ...snapshot, checking: true };
-  emit();
+  if (opts.manual) {
+    snapshot = {
+      ...snapshot,
+      checkAgainAvailable: false,
+      manualChecking: true,
+    };
+    emit();
+  }
 
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), AUTH_TIMEOUT_MS);
   try {
     const account = await xtream.authenticate(creds, { signal: ac.signal });
-    lastCredsKey = key;
-    lastSuccessfulCheckAt = Date.now();
     useAuth.getState().setAccount(account);
     applyUserInfo(account.user_info);
   } catch {
-    snapshot = { ...snapshot, checking: false };
-    emit();
+    if (opts.manual) {
+      snapshot = { ...snapshot, manualChecking: false };
+      emit();
+    }
   } finally {
     clearTimeout(timer);
+    trackedCredsKey = key;
+    lastCheckAttemptAt = Date.now();
+    if (opts.manual) {
+      snapshot = { ...snapshot, manualChecking: false };
+      emit();
+    }
   }
 }
 
@@ -137,19 +192,38 @@ export function scheduleIptvSubscriptionPlaybackRecheck(
   sourceKey: string
 ): void {
   if (!supportsXtreamAccountApi(creds.server)) return;
-  if (playbackRecheckKey === sourceKey && inFlight) return;
-  playbackRecheckKey = sourceKey;
+  if (inFlight && lastScheduledPlaybackKey === sourceKey) return;
+  lastScheduledPlaybackKey = sourceKey;
 
   if (inFlight) return;
-  inFlight = runAccountCheck(creds, { force: false }).finally(() => {
-    inFlight = null;
-  });
+  inFlight = runAccountCheck(creds, { force: false, manual: false }).finally(
+    () => {
+      inFlight = null;
+    }
+  );
 }
 
-export async function recheckIptvSubscriptionNow(
+export async function beginManualSubscriptionRecheck(
   creds: XtreamCredentials
 ): Promise<boolean> {
   if (!supportsXtreamAccountApi(creds.server)) return false;
-  await runAccountCheck(creds, { force: true });
+  if (!snapshot.checkAgainAvailable || snapshot.manualChecking) {
+    return !snapshot.blocked;
+  }
+  await runAccountCheck(creds, { force: true, manual: true });
   return !getIptvSubscriptionGateSnapshot().blocked;
+}
+
+/** @deprecated Use beginManualSubscriptionRecheck */
+export async function recheckIptvSubscriptionNow(
+  creds: XtreamCredentials
+): Promise<boolean> {
+  return beginManualSubscriptionRecheck(creds);
+}
+
+export function __testResetSubscriptionCheckSchedule(): void {
+  lastCheckAttemptAt = 0;
+  trackedCredsKey = null;
+  inFlight = null;
+  lastScheduledPlaybackKey = null;
 }

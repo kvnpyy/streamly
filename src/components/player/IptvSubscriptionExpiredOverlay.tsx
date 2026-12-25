@@ -1,36 +1,33 @@
 "use client";
 
 import { SUBSCRIPTION_EXPIRED_RENEW_LINE } from "@/lib/iptv-subscription-expired";
-import {
-  resolveIptvSubscriptionPartnerOffer,
-} from "@/lib/iptv-subscription-partner-offer";
-import { IptvSubscriptionPartnerOfferSlot } from "@/components/player/IptvSubscriptionPartnerOfferSlot";
+import { resolveIptvSubscriptionExpiredCta } from "@/lib/iptv-subscription-partner-offer";
 import { useTvBrowser } from "@/components/TvBrowserProvider";
 import { cn } from "@/lib/utils";
-import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 type Props = {
   headline: string;
-  checking: boolean;
+  manualChecking: boolean;
+  checkAgainAvailable: boolean;
   onCheckAgain: () => void;
-  onClosePlayer: () => void;
   className?: string;
 };
 
 export function IptvSubscriptionExpiredOverlay({
   headline,
-  checking,
+  manualChecking,
+  checkAgainAvailable,
   onCheckAgain,
-  onClosePlayer,
   className,
 }: Props) {
   const tv = useTvBrowser();
-  const partnerOffer = resolveIptvSubscriptionPartnerOffer();
-  const btnClass = cn(
-    "px-4 py-2.5 rounded-lg text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80",
-    tv && "min-w-[10rem] text-base py-3"
-  );
+  const cta = resolveIptvSubscriptionExpiredCta();
+  const showCheckAgain = checkAgainAvailable && !manualChecking;
+  const showManualChecking = manualChecking;
+
+  const focusClass =
+    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80";
 
   return (
     <div
@@ -55,36 +52,83 @@ export function IptvSubscriptionExpiredOverlay({
         >
           {SUBSCRIPTION_EXPIRED_RENEW_LINE}
         </p>
-        <div className="mt-6 flex flex-col sm:flex-row flex-wrap gap-2 justify-center">
-          <button
-            type="button"
-            data-tv-card-root={tv ? true : undefined}
-            disabled={checking}
-            onClick={onCheckAgain}
-            className={cn(btnClass, "btn-brand disabled:opacity-60")}
-          >
-            {checking ? (
-              <span className="inline-flex items-center gap-2 justify-center">
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-                Checking…
-              </span>
-            ) : (
-              "Check again"
-            )}
-          </button>
-          <Link
-            href="/app/settings#playlists"
-            data-tv-card-root={tv ? true : undefined}
-            onClick={onClosePlayer}
-            className={cn(
-              btnClass,
-              "bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center"
-            )}
-          >
-            Switch provider
-          </Link>
+
+        <div className="mt-6 flex flex-col items-center gap-3">
+          {showCheckAgain ? (
+            <button
+              type="button"
+              data-tv-card-root={tv ? true : undefined}
+              onClick={onCheckAgain}
+              className={cn(
+                "px-4 py-2.5 rounded-lg text-sm font-medium btn-brand transition-colors",
+                focusClass,
+                tv && "min-w-[10rem] text-base py-3"
+              )}
+            >
+              Check again
+            </button>
+          ) : null}
+
+          {showManualChecking ? (
+            <div
+              className="inline-flex items-center gap-2 text-white/80 text-sm py-2"
+              aria-live="polite"
+            >
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+              Checking…
+            </div>
+          ) : null}
+
+          {cta ? (
+            <div className="w-full max-w-sm mt-2 pt-4 border-t border-white/10">
+              <p className="text-amber-100/95 text-base sm:text-lg font-semibold leading-snug">
+                {cta.ctaHeadline}
+              </p>
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <a
+                  href={cta.url}
+                  target="_blank"
+                  rel={
+                    cta.showSponsored
+                      ? "sponsored noopener noreferrer"
+                      : "noopener noreferrer"
+                  }
+                  data-tv-card-root={
+                    tv && !showCheckAgain && !showManualChecking
+                      ? true
+                      : tv
+                        ? true
+                        : undefined
+                  }
+                  className={cn(
+                    "relative inline-flex flex-col items-center justify-center px-5 py-3 rounded-xl text-sm sm:text-base font-semibold text-white btn-brand shadow-[0_0_24px_rgba(124,92,255,0.45)] motion-safe:animate-expired-cta-pulse",
+                    focusClass,
+                    tv && "min-w-[14rem] py-3.5"
+                  )}
+                  aria-label={
+                    tv
+                      ? `${cta.buttonLabel} (opens in browser)`
+                      : undefined
+                  }
+                >
+                  {cta.buttonBadge ? (
+                    <span className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-bold uppercase tracking-wide shadow-md">
+                      {cta.buttonBadge}
+                    </span>
+                  ) : null}
+                  <span className="px-1 leading-snug text-center">
+                    {cta.buttonLabel}
+                  </span>
+                </a>
+                {cta.showSponsored ? (
+                  <span className="text-white/45 text-[11px] uppercase tracking-wider">
+                    Sponsored
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </div>
-        <IptvSubscriptionPartnerOfferSlot offer={partnerOffer} />
       </div>
     </div>
   );

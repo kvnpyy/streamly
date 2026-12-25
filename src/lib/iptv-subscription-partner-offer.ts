@@ -1,29 +1,43 @@
 /**
- * Optional sponsored partner offer below the expired-subscription actions.
- * Ships empty — set `text`, `buttonLabel`, and `url` together to enable.
+ * Expired-subscription call to action (single config).
+ * Edit headline, buttonLabel, url, and optional buttonBadge below.
  */
-export type IptvSubscriptionPartnerOfferConfig = {
-  text: string;
+
+export type IptvSubscriptionExpiredCtaConfig = {
+  /** Punchy line above the main button, e.g. “Don't miss the action”. */
+  ctaHeadline: string;
+  buttonLabel: string;
+  /** Must be https. Homepage default — no third-party affiliate URLs. */
+  url: string;
+  /** Shown on the button; hidden when empty. */
+  buttonBadge: string;
+};
+
+export const IPTV_SUBSCRIPTION_EXPIRED_CTA: IptvSubscriptionExpiredCtaConfig = {
+  ctaHeadline: "Don't miss the action",
+  buttonLabel: "Get back to watching: try a new provider",
+  url: "https://iptvwebplayer.org",
+  buttonBadge: "24h free trial",
+};
+
+export type ResolvedIptvSubscriptionExpiredCta = {
+  ctaHeadline: string;
   buttonLabel: string;
   url: string;
+  buttonBadge: string | null;
+  showSponsored: boolean;
 };
 
-/** Shipped empty — edit these three fields together to enable the slot. */
-export const IPTV_SUBSCRIPTION_PARTNER_OFFER: IptvSubscriptionPartnerOfferConfig = {
-  text: "",
-  buttonLabel: "",
-  url: "",
-};
+const SITE_HOST = "iptvwebplayer.org";
 
-export type ResolvedIptvSubscriptionPartnerOffer = {
-  text: string;
-  buttonLabel: string;
-  url: string;
-};
+function isStreamlySiteUrl(parsed: URL): boolean {
+  const host = parsed.hostname.toLowerCase();
+  return host === SITE_HOST || host === `www.${SITE_HOST}`;
+}
 
-export function resolveIptvSubscriptionPartnerOffer(
-  config: IptvSubscriptionPartnerOfferConfig = IPTV_SUBSCRIPTION_PARTNER_OFFER
-): ResolvedIptvSubscriptionPartnerOffer | null {
+export function resolveIptvSubscriptionExpiredCta(
+  config: IptvSubscriptionExpiredCtaConfig = IPTV_SUBSCRIPTION_EXPIRED_CTA
+): ResolvedIptvSubscriptionExpiredCta | null {
   const url = config.url.trim();
   if (!url) return null;
 
@@ -35,9 +49,26 @@ export function resolveIptvSubscriptionPartnerOffer(
   }
   if (parsed.protocol !== "https:") return null;
 
-  const text = config.text.trim();
+  const ctaHeadline = config.ctaHeadline.trim();
   const buttonLabel = config.buttonLabel.trim();
-  if (!text || !buttonLabel) return null;
+  if (!ctaHeadline || !buttonLabel) return null;
 
-  return { text, buttonLabel, url: parsed.href };
+  const badge = config.buttonBadge.trim();
+
+  return {
+    ctaHeadline,
+    buttonLabel,
+    url: parsed.href,
+    buttonBadge: badge ? badge : null,
+    showSponsored: !isStreamlySiteUrl(parsed),
+  };
+}
+
+/** @deprecated Use IPTV_SUBSCRIPTION_EXPIRED_CTA */
+export const IPTV_SUBSCRIPTION_PARTNER_OFFER = IPTV_SUBSCRIPTION_EXPIRED_CTA;
+
+export function resolveIptvSubscriptionPartnerOffer(
+  config: IptvSubscriptionExpiredCtaConfig = IPTV_SUBSCRIPTION_EXPIRED_CTA
+): ResolvedIptvSubscriptionExpiredCta | null {
+  return resolveIptvSubscriptionExpiredCta(config);
 }
