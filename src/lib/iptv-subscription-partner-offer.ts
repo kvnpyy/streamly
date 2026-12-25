@@ -16,7 +16,7 @@ export type IptvSubscriptionExpiredCtaConfig = {
 export const IPTV_SUBSCRIPTION_EXPIRED_CTA: IptvSubscriptionExpiredCtaConfig = {
   ctaHeadline: "Don't miss the action",
   buttonLabel: "Get back to watching: try a new provider",
-  url: "https://iptvwebplayer.org",
+  url: "https://mybunny.tv/client/register.php?ref=ekq37yun",
   buttonBadge: "24h free trial",
 };
 
