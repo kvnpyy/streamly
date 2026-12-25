@@ -547,8 +547,6 @@ export function PlayerOverlay() {
     getIptvSubscriptionGateSnapshot
   );
   const subscriptionPlaybackBlocked = subscriptionGate.blocked;
-  const subscriptionPlaybackBlockedRef = useRef(subscriptionPlaybackBlocked);
-  subscriptionPlaybackBlockedRef.current = subscriptionPlaybackBlocked;
 
   const handleSubscriptionRecheck = useCallback(() => {
     if (!creds) return;
@@ -2714,7 +2712,7 @@ export function PlayerOverlay() {
         }
       }
 
-      if (subscriptionPlaybackBlockedRef.current) {
+      if (getIptvSubscriptionGateSnapshot().blocked) {
         const zap = liveChannelFlipKeyDelta(e.key, e.keyCode);
         if (zap !== null) {
           e.preventDefault();
