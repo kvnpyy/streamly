@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AuthResponse } from "@/lib/xtream-types";
-import {
-  IPTV_SUBSCRIPTION_RECHECK_INTERVAL_MS,
-} from "@/lib/iptv-subscription-gate";
+import type { AuthResponse, XtreamCredentials } from "@/lib/xtream-types";
+import { IPTV_SUBSCRIPTION_RECHECK_INTERVAL_MS } from "@/lib/iptv-subscription-gate";
 
 const { authenticate } = vi.hoisted(() => ({
   authenticate: vi.fn(),
+}));
+
+const authState = vi.hoisted(() => ({
+  creds: null as XtreamCredentials | null,
+  account: null as AuthResponse | null,
+  setAccount: vi.fn((account: AuthResponse) => {
+    authState.account = account;
+  }),
 }));
 
 vi.mock("@/lib/xtream", () => ({
@@ -14,11 +20,7 @@ vi.mock("@/lib/xtream", () => ({
 
 vi.mock("@/store/auth", () => ({
   useAuth: {
-    getState: () => ({
-      setAccount: vi.fn(),
-      creds: null,
-      account: null,
-    }),
+    getState: () => authState,
   },
 }));
 
@@ -69,6 +71,9 @@ describe("iptv subscription gate", () => {
     resetIptvSubscriptionGate();
     __testResetSubscriptionCheckSchedule();
     authenticate.mockReset();
+    authState.creds = null;
+    authState.account = null;
+    authState.setAccount.mockClear();
   });
 
   afterEach(() => {
@@ -94,7 +99,42 @@ describe("iptv subscription gate", () => {
     expect(getIptvSubscriptionGateSnapshot().blocked).toBe(false);
   });
 
+  it("ignores stale in-flight authenticate after account switch", async () => {
+    let resolveSlow!: (value: AuthResponse) => void;
+    authenticate.mockImplementation(
+      () => new Promise((resolve) => { resolveSlow = resolve; })
+    );
+
+    const expiredCreds = {
+      server: "https://exp.example",
+      username: "expired",
+      password: "p",
+    };
+    const healthyCreds = {
+      server: "https://ok.example",
+      username: "healthy",
+      password: "p",
+    };
+
+    authState.creds = expiredCreds;
+    notifyIptvAuthStateChanged(expiredCreds, expiredAccount);
+    scheduleIptvSubscriptionPlaybackRecheck(expiredCreds, "live:1");
+    await Promise.resolve();
+
+    authState.creds = healthyCreds;
+    notifyIptvAuthStateChanged(healthyCreds, activeAccount);
+    expect(getIptvSubscriptionGateSnapshot().blocked).toBe(false);
+
+    resolveSlow(expiredAccount);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(getIptvSubscriptionGateSnapshot().blocked).toBe(false);
+    expect(authState.setAccount).not.toHaveBeenCalled();
+  });
+
   it("leaves gate unchanged when authenticate fails", async () => {
+    authState.creds = creds;
     notifyIptvAuthStateChanged(creds, expiredAccount);
     authenticate.mockRejectedValueOnce(new Error("timeout"));
     await beginManualSubscriptionRecheck(creds);
@@ -104,6 +144,7 @@ describe("iptv subscription gate", () => {
   });
 
   it("recovers after renewal when provider returns Active", async () => {
+    authState.creds = creds;
     notifyIptvAuthStateChanged(creds, expiredAccount);
     authenticate.mockResolvedValueOnce(activeAccount);
     const ok = await beginManualSubscriptionRecheck(creds);
@@ -112,6 +153,7 @@ describe("iptv subscription gate", () => {
   });
 
   it("allows manual Check again only once until account changes", async () => {
+    authState.creds = creds;
     notifyIptvAuthStateChanged(creds, expiredAccount);
     authenticate.mockRejectedValue(new Error("still down"));
     await beginManualSubscriptionRecheck(creds);
@@ -123,6 +165,7 @@ describe("iptv subscription gate", () => {
 
   it("limits automatic checks to one per interval across many channel opens", async () => {
     vi.useFakeTimers();
+    authState.creds = creds;
     notifyIptvAuthStateChanged(creds, expiredAccount);
     authenticate.mockRejectedValue(new Error("fail"));
 

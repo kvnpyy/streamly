@@ -1,6 +1,7 @@
 "use client";
 
 import { SUBSCRIPTION_EXPIRED_RENEW_LINE } from "@/lib/iptv-subscription-expired";
+import { IPTV_EXPIRED_CTA_FOCUS_ATTR } from "@/lib/iptv-expired-overlay-focus";
 import { resolveIptvSubscriptionExpiredCta } from "@/lib/iptv-subscription-partner-offer";
 import { useTvBrowser } from "@/components/TvBrowserProvider";
 import { cn } from "@/lib/utils";
@@ -93,13 +94,8 @@ export function IptvSubscriptionExpiredOverlay({
                       ? "sponsored noopener noreferrer"
                       : "noopener noreferrer"
                   }
-                  data-tv-card-root={
-                    tv && !showCheckAgain && !showManualChecking
-                      ? true
-                      : tv
-                        ? true
-                        : undefined
-                  }
+                  {...{ [IPTV_EXPIRED_CTA_FOCUS_ATTR]: "" }}
+                  data-tv-card-root={tv ? true : undefined}
                   className={cn(
                     "relative inline-flex flex-col items-center justify-center px-5 py-3 rounded-xl text-sm sm:text-base font-semibold text-white btn-brand shadow-[0_0_24px_rgba(124,92,255,0.45)] motion-safe:animate-expired-cta-pulse",
                     focusClass,

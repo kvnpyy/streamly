@@ -33,7 +33,12 @@ type Listener = () => void;
 let snapshot: IptvSubscriptionGateSnapshot = { ...EMPTY_GATE };
 const listeners = new Set<Listener>();
 
-let trackedCredsKey: string | null = null;
+/** Active viewer account (from auth subscription). */
+let currentAuthCredsKey: string | null = null;
+/** Bumped when creds change — in-flight checks with an older generation are ignored. */
+let authGeneration = 0;
+
+let throttleAccountKey: string | null = null;
 let lastCheckAttemptAt = 0;
 let inFlight: Promise<void> | null = null;
 let lastScheduledPlaybackKey: string | null = null;
@@ -44,6 +49,15 @@ function credsKey(creds: XtreamCredentials): string {
 
 function emit(): void {
   for (const l of listeners) l();
+}
+
+export function isAuthAccountCheckCurrent(
+  requestKey: string,
+  generationAtStart: number
+): boolean {
+  return (
+    generationAtStart === authGeneration && currentAuthCredsKey === requestKey
+  );
 }
 
 function applyUserInfo(userInfo: AuthResponse["user_info"]): void {
@@ -80,7 +94,9 @@ export function getIptvSubscriptionGateSnapshot(): IptvSubscriptionGateSnapshot 
 
 export function resetIptvSubscriptionGate(): void {
   snapshot = { ...EMPTY_GATE };
-  trackedCredsKey = null;
+  currentAuthCredsKey = null;
+  authGeneration = 0;
+  throttleAccountKey = null;
   lastCheckAttemptAt = 0;
   inFlight = null;
   lastScheduledPlaybackKey = null;
@@ -95,8 +111,10 @@ export function notifyIptvAuthStateChanged(
   account: AuthResponse | null
 ): void {
   const nextKey = creds ? credsKey(creds) : null;
-  if (nextKey !== trackedCredsKey) {
-    trackedCredsKey = nextKey;
+  if (nextKey !== currentAuthCredsKey) {
+    currentAuthCredsKey = nextKey;
+    authGeneration += 1;
+    throttleAccountKey = null;
     lastCheckAttemptAt = 0;
     lastScheduledPlaybackKey = null;
     snapshot = {
@@ -132,25 +150,19 @@ export function notifyIptvAuthStateChanged(
   applyUserInfo(account.user_info);
 }
 
-/** @deprecated Use notifyIptvAuthStateChanged from auth subscription. */
-export function syncIptvSubscriptionGateFromAccount(
-  account: AuthResponse | null | undefined
-): void {
-  const creds = useAuth.getState().creds;
-  notifyIptvAuthStateChanged(creds, account ?? null);
-}
-
 async function runAccountCheck(
   creds: XtreamCredentials,
   opts: { force: boolean; manual: boolean }
 ): Promise<void> {
   if (!supportsXtreamAccountApi(creds.server)) return;
 
-  const key = credsKey(creds);
+  const requestKey = credsKey(creds);
+  const generationAtStart = authGeneration;
   const now = Date.now();
   if (
     !opts.force &&
-    key === trackedCredsKey &&
+    requestKey === throttleAccountKey &&
+    requestKey === currentAuthCredsKey &&
     now - lastCheckAttemptAt < IPTV_SUBSCRIPTION_RECHECK_INTERVAL_MS
   ) {
     return;
@@ -169,18 +181,30 @@ async function runAccountCheck(
   const timer = setTimeout(() => ac.abort(), AUTH_TIMEOUT_MS);
   try {
     const account = await xtream.authenticate(creds, { signal: ac.signal });
+    if (!isAuthAccountCheckCurrent(requestKey, generationAtStart)) return;
+    const live = useAuth.getState().creds;
+    if (!live || credsKey(live) !== requestKey) return;
+
     useAuth.getState().setAccount(account);
     applyUserInfo(account.user_info);
   } catch {
-    if (opts.manual) {
+    if (
+      opts.manual &&
+      isAuthAccountCheckCurrent(requestKey, generationAtStart)
+    ) {
       snapshot = { ...snapshot, manualChecking: false };
       emit();
     }
   } finally {
     clearTimeout(timer);
-    trackedCredsKey = key;
-    lastCheckAttemptAt = Date.now();
-    if (opts.manual) {
+    if (isAuthAccountCheckCurrent(requestKey, generationAtStart)) {
+      throttleAccountKey = requestKey;
+      lastCheckAttemptAt = Date.now();
+    }
+    if (
+      opts.manual &&
+      isAuthAccountCheckCurrent(requestKey, generationAtStart)
+    ) {
       snapshot = { ...snapshot, manualChecking: false };
       emit();
     }
@@ -192,6 +216,7 @@ export function scheduleIptvSubscriptionPlaybackRecheck(
   sourceKey: string
 ): void {
   if (!supportsXtreamAccountApi(creds.server)) return;
+  if (credsKey(creds) !== currentAuthCredsKey) return;
   if (inFlight && lastScheduledPlaybackKey === sourceKey) return;
   lastScheduledPlaybackKey = sourceKey;
 
@@ -214,16 +239,9 @@ export async function beginManualSubscriptionRecheck(
   return !getIptvSubscriptionGateSnapshot().blocked;
 }
 
-/** @deprecated Use beginManualSubscriptionRecheck */
-export async function recheckIptvSubscriptionNow(
-  creds: XtreamCredentials
-): Promise<boolean> {
-  return beginManualSubscriptionRecheck(creds);
-}
-
 export function __testResetSubscriptionCheckSchedule(): void {
   lastCheckAttemptAt = 0;
-  trackedCredsKey = null;
+  throttleAccountKey = null;
   inFlight = null;
   lastScheduledPlaybackKey = null;
 }
