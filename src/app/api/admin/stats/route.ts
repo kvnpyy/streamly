@@ -1,4 +1,5 @@
 import { gatherAdminDashboardStats } from "@/lib/admin-stats";
+import { adminJson } from "@/lib/admin-http";
 import { requireStreamlyAdmin } from "@/lib/streamly-admin";
 import { NextResponse } from "next/server";
 
@@ -9,5 +10,5 @@ export async function GET() {
   const gate = await requireStreamlyAdmin();
   if (gate instanceof NextResponse) return gate;
   const stats = await gatherAdminDashboardStats();
-  return NextResponse.json({ ok: true, ...stats, time: new Date().toISOString() });
+  return adminJson({ ok: true, ...stats, time: new Date().toISOString() });
 }

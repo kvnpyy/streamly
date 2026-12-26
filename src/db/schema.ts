@@ -21,6 +21,8 @@ export const users = sqliteTable("users", {
   activeIptvProviderAccountId: text("active_iptv_provider_account_id"),
   /** Updated when the Streamly JWT session is refreshed (throttled). */
   lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+  /** Sessions issued before this instant are rejected (password reset). */
+  passwordChangedAt: integer("password_changed_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 

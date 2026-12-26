@@ -7,6 +7,7 @@ import {
   resolveIptvSubscriptionExpiredCta,
   type ResolvedIptvSubscriptionExpiredCta,
 } from "@/lib/iptv-subscription-partner-offer";
+import { parseHttpsUrlOnly } from "@/lib/safe-https-url";
 import { eq } from "drizzle-orm";
 
 export const SITE_SETTING_ANNOUNCEMENT = "announcement";
@@ -119,19 +120,7 @@ export async function loadResolvedExpiredCtaFromDb(): Promise<ResolvedIptvSubscr
 export type ResolvedIptvSubscriptionExpiredCtaWithSubtext =
   ResolvedIptvSubscriptionExpiredCta & { ctaSubtext: string | null };
 
-export function parseHttpsUrlOnly(raw: string): string | null {
-  const url = raw.trim();
-  if (!url) return null;
-  if (/^\s*javascript:/i.test(url) || /^\s*data:/i.test(url)) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:") return null;
-  return parsed.href;
-}
+export { parseHttpsUrlOnly } from "@/lib/safe-https-url";
 
 export function validateExpiredCtaPayload(
   body: unknown

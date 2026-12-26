@@ -7,6 +7,7 @@ import { clientIp } from "@/lib/client-ip";
 import { pairingRedeemAllowed, redeemPairCode } from "@/lib/auth-pairing";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
+import { isStreamlyAdminEmail } from "@/lib/streamly-admin-allowlist";
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -49,12 +50,17 @@ export async function POST(req: NextRequest) {
           id: users.id,
           email: users.email,
           name: users.name,
+          emailVerifiedAt: users.emailVerifiedAt,
         })
         .from(users)
         .where(eq(users.id, pair.streamUserId))
         .limit(1)
         .get();
-      if (row) {
+      const mayLinkStream =
+        row &&
+        row.emailVerifiedAt != null &&
+        !isStreamlyAdminEmail(row.email);
+      if (mayLinkStream) {
         const res = NextResponse.json({ ok: true, streamLinked: true });
         attachSessionCookie(res, req, pair.creds);
         await attachStreamSessionCookie(res, req, {

@@ -1,5 +1,6 @@
 import { __resetDbCacheForTests, getDb } from "@/db";
 import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -37,7 +38,12 @@ beforeEach(async () => {
   sessionEmail = "owner@streamly.test";
   await getDb()
     .insert(users)
-    .values({ id: "u1", email: "owner@streamly.test", createdAt: new Date() });
+    .values({
+      id: "u1",
+      email: "owner@streamly.test",
+      emailVerifiedAt: new Date(),
+      createdAt: new Date(),
+    });
 });
 
 afterEach(() => {
@@ -71,6 +77,19 @@ describe("admin API authorization", () => {
   it("forbids non-admin on stats", async () => {
     sessionEmail = "stranger@example.com";
     expect((await getStats()).status).toBe(403);
+  });
+
+  it("forbids unverified allowlisted owner", async () => {
+    await getDb()
+      .update(users)
+      .set({ emailVerifiedAt: null })
+      .where(eq(users.id, "u1"));
+    expect((await getStats()).status).toBe(403);
+  });
+
+  it("sets no-store cache headers on admin stats", async () => {
+    const res = await getStats();
+    expect(res.headers.get("cache-control")).toMatch(/no-store/i);
   });
 
   it("allows owner stats", async () => {

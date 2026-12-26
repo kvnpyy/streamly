@@ -166,6 +166,7 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
   addIfMissing("users", "welcome_email_sent_at",          "INTEGER");
   addIfMissing("users", "active_iptv_provider_account_id", "TEXT");
   addIfMissing("users", "last_seen_at", "INTEGER");
+  addIfMissing("users", "password_changed_at", "INTEGER");
 
   driver.exec(`
     CREATE TABLE IF NOT EXISTS site_settings (

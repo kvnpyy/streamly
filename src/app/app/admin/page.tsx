@@ -1,6 +1,6 @@
 import { AdminPanelClient } from "@/components/admin/AdminPanelClient";
 import { auth } from "@/auth";
-import { isStreamlyAdminSession } from "@/lib/streamly-admin";
+import { resolveStreamlyAdminFromDb } from "@/lib/streamly-admin";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 
 export default async function AdminPage() {
   const session = await auth();
-  if (!isStreamlyAdminSession(session)) {
+  const admin = await resolveStreamlyAdminFromDb(session);
+  if (!admin) {
     notFound();
   }
   return <AdminPanelClient />;
