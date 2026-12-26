@@ -62,9 +62,10 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
+  const now = new Date();
   await getDb()
     .update(users)
-    .set({ passwordHash })
+    .set({ passwordHash, passwordChangedAt: now })
     .where(eq(users.id, consumed.userId));
   await deleteAuthTokensForUser(consumed.userId);
 

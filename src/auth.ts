@@ -1,6 +1,8 @@
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { EmailNotVerified } from "@/lib/auth-credentials-error";
+import { sessionInvalidatedByPasswordChange } from "@/lib/auth-session-invalidation";
+import { touchUserLastSeen } from "@/lib/user-last-seen";
 import type { DefaultSession } from "next-auth";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
@@ -93,12 +95,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const sub = token.sub;
       if (typeof sub !== "string") return token;
       const rows = await getDb()
-        .select({ id: users.id, name: users.name, email: users.email })
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          emailVerifiedAt: users.emailVerifiedAt,
+          passwordChangedAt: users.passwordChangedAt,
+        })
         .from(users)
         .where(eq(users.id, sub))
         .limit(1);
       const row = rows[0];
-      if (!row) {
+      if (!row || row.emailVerifiedAt == null) {
+        delete token.sub;
+        delete token.name;
+        delete token.email;
+        return token;
+      }
+      if (
+        sessionInvalidatedByPasswordChange({
+          tokenIatSec: token.iat,
+          passwordChangedAtMs: row.passwordChangedAt?.getTime(),
+        })
+      ) {
         delete token.sub;
         delete token.name;
         delete token.email;
@@ -106,6 +125,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       token.name = row.name ?? undefined;
       token.email = row.email;
+      void touchUserLastSeen(sub).catch(() => {});
       return token;
     },
     session({ session, token }) {

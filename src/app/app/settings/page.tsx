@@ -13,6 +13,7 @@ import { useTvBrowser, useNativeTvUa } from "@/components/TvBrowserProvider";
 import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { isAmazonSilkUserAgent } from "@/lib/tv-user-agent";
 import { UserContentDisclaimer } from "@/components/UserContentDisclaimer";
+import { AdminEntryLink } from "@/components/AdminEntryLink";
 import { formatDate } from "@/lib/utils";
 import { feedbackFormUrlWithContext } from "@/lib/feedback-url";
 import { SITE_NAME } from "@/lib/site-brand";
@@ -215,6 +216,16 @@ export default function SettingsPage() {
         </div>
       </section>
       )}
+
+      {streamSignedIn ? (
+        <section className="card p-5">
+          <h3 className="text-base font-semibold mb-2">Owner</h3>
+          <p className="text-sm text-(--text-dim) mb-3">
+            Operational tools for the site operator.
+          </p>
+          <AdminEntryLink className="font-medium text-(--brand)" />
+        </section>
+      ) : null}
 
       <section className="card p-5">
         <h3 className="text-base font-semibold mb-2">Legal</h3>

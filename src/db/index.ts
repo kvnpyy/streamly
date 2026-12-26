@@ -165,6 +165,16 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
   addIfMissing("users", "marketing_unsubscribed_at",      "INTEGER");
   addIfMissing("users", "welcome_email_sent_at",          "INTEGER");
   addIfMissing("users", "active_iptv_provider_account_id", "TEXT");
+  addIfMissing("users", "last_seen_at", "INTEGER");
+  addIfMissing("users", "password_changed_at", "INTEGER");
+
+  driver.exec(`
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key TEXT PRIMARY KEY NOT NULL,
+      value_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `);
 }
 
 /** @internal Vitest only — clears the singleton between test files. */

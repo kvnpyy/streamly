@@ -1,5 +1,7 @@
+import { parseHttpsUrlOnly } from "@/lib/safe-https-url";
+
 /**
- * Expired-subscription provider CTA (single config until Admin Panel ships).
+ * Expired-subscription provider CTA defaults (empty until configured in Admin).
  * Empty url hides the external button; overlay still shows renew copy + Check again.
  */
 
@@ -22,6 +24,8 @@ export const IPTV_SUBSCRIPTION_EXPIRED_CTA: IptvSubscriptionExpiredCtaConfig = {
 
 export type ResolvedIptvSubscriptionExpiredCta = {
   ctaHeadline: string;
+  /** Optional subtext under the headline (admin-configured). */
+  ctaSubtext?: string | null;
   buttonLabel: string;
   url: string;
   buttonBadge: string | null;
@@ -38,16 +42,15 @@ function isStreamlySiteUrl(parsed: URL): boolean {
 export function resolveIptvSubscriptionExpiredCta(
   config: IptvSubscriptionExpiredCtaConfig = IPTV_SUBSCRIPTION_EXPIRED_CTA
 ): ResolvedIptvSubscriptionExpiredCta | null {
-  const url = config.url.trim();
-  if (!url) return null;
+  const normalized = parseHttpsUrlOnly(config.url);
+  if (!normalized) return null;
 
   let parsed: URL;
   try {
-    parsed = new URL(url);
+    parsed = new URL(normalized);
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:") return null;
 
   const ctaHeadline = config.ctaHeadline.trim();
   const buttonLabel = config.buttonLabel.trim();
