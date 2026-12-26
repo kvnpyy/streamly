@@ -19,6 +19,8 @@ export const users = sqliteTable("users", {
   welcomeEmailSentAt: integer("welcome_email_sent_at", { mode: "timestamp_ms" }),
   /** Last activated `iptv_provider_accounts.id` — synced across devices for Streamly users. */
   activeIptvProviderAccountId: text("active_iptv_provider_account_id"),
+  /** Updated when the Streamly JWT session is refreshed (throttled). */
+  lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
@@ -137,3 +139,12 @@ export const tvPairRedeemBuckets = sqliteTable("tv_pair_redeem_buckets", {
 
 export type TvPairCode = typeof tvPairCodes.$inferSelect;
 export type TvPairRedeemBucket = typeof tvPairRedeemBuckets.$inferSelect;
+
+/** Key-value site configuration (announcements, admin-edited CTAs, etc.). */
+export const siteSettings = sqliteTable("site_settings", {
+  key: text("key").primaryKey(),
+  valueJson: text("value_json").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export type SiteSetting = typeof siteSettings.$inferSelect;

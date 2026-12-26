@@ -3,6 +3,7 @@
 import { AppVersionBadge } from "@/components/AppVersionBadge";
 import { BrowseMountGate } from "@/components/BrowseMountGate";
 import { CommunityDiscordStrip } from "@/components/CommunityDiscordStrip";
+import { SiteAnnouncementBanner } from "@/components/SiteAnnouncementBanner";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { Sidebar } from "@/components/Sidebar";
 import { StreamlyOnboardingConnect } from "@/components/StreamlyOnboardingConnect";
@@ -173,6 +174,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ) : (
             <TvTopNav />
           )}
+          <SiteAnnouncementBanner />
           <CatalogBrowseSearchProvider>{mainInner}</CatalogBrowseSearchProvider>
           <PlayerOverlay />
           {isLivePage ? <LiveCategoryOverlayHost /> : null}
@@ -196,6 +198,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
     >
       <TopBar />
+      <SiteAnnouncementBanner />
       <div
         className={cn(
           "flex-1 px-3 sm:px-6 lg:px-8",

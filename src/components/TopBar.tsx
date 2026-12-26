@@ -55,6 +55,7 @@ function routeTitle(pathname: string): string | undefined {
   if (pathname.startsWith("/app/favorites")) return "My List";
   if (pathname.startsWith("/app/search")) return "Search";
   if (pathname.startsWith("/app/settings")) return "Settings";
+  if (pathname.startsWith("/app/admin")) return "Admin";
   if (pathname.startsWith("/app/continue")) return "Continue";
   return undefined;
 }

@@ -633,3 +633,45 @@ export function __getLiveRemuxJobForTests(
 }
 
 export type { Job as LiveRemuxJobForTests };
+
+export type LiveRemuxAdminJobSnapshot = {
+  hash: string;
+  mode: LiveRemuxMode;
+  ffmpegRunning: boolean;
+  ffmpegPid: number | null;
+  idleMs: number;
+  upstreamHint: string;
+  restartBlocked: Job["restartBlocked"];
+};
+
+export type LiveRemuxAdminSnapshot = {
+  enabled: boolean;
+  maxJobs: number;
+  activeJobs: number;
+  jobs: LiveRemuxAdminJobSnapshot[];
+};
+
+function redactLiveUpstream(upstream: string): string {
+  return redactUrlForRemuxLog(upstream);
+}
+
+export function getLiveRemuxAdminSnapshot(): LiveRemuxAdminSnapshot {
+  const now = Date.now();
+  let active = 0;
+  const rows: LiveRemuxAdminJobSnapshot[] = [];
+  const max = maxJobs();
+  for (const job of jobs.values()) {
+    const running = Boolean(job.proc && job.proc.exitCode == null);
+    if (running) active += 1;
+    rows.push({
+      hash: job.hash,
+      mode: job.mode,
+      ffmpegRunning: running,
+      ffmpegPid: job.proc?.pid ?? null,
+      idleMs: now - job.lastAccessMs,
+      upstreamHint: redactLiveUpstream(job.upstream),
+      restartBlocked: job.restartBlocked,
+    });
+  }
+  return { enabled: isLiveCopyRemuxEnabled(), maxJobs: max, activeJobs: active, jobs: rows };
+}

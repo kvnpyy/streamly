@@ -19,6 +19,7 @@ import { useState } from "react";
 import { TvServerHintsProvider } from "@/lib/tv-server-hints";
 import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { TvHubPrefetch } from "@/components/tv/TvHubPrefetch";
+import { SitePublicConfigProvider } from "@/lib/site-public-config-context";
 
 function TvLeanBootstraps() {
   const tvSimple = useTvSimpleMode();
@@ -84,10 +85,12 @@ export function Providers({
               <TvBrowserProvider>
                 <LivingRoomBootstrap />
                 <QueryClientProvider client={client}>
+                  <SitePublicConfigProvider>
                   <ChunkLoadRecovery />
                   <UxFrustrationMonitor />
                   <TvLeanBootstraps />
                   {children}
+                  </SitePublicConfigProvider>
                   <TvLeanChrome />
                   <ToastHost />
                 </QueryClientProvider>

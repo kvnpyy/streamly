@@ -4086,3 +4086,85 @@ export async function __sweepIdleTranscodeJobsForTests(): Promise<void> {
 export async function __reapOrphanFfmpegForTests(): Promise<void> {
   await reapOrphanFfmpegProcesses();
 }
+
+export type VodTranscodeAdminJobSnapshot = {
+  key: string;
+  state: JobState;
+  ageMs: number;
+  ffmpegRunning: boolean;
+  ffmpegPid: number | null;
+  viewerActive: boolean;
+  backgroundWarm: boolean;
+  startOffsetSec: number;
+  upstreamHint: string;
+  lastViewerAt: number;
+};
+
+export type VodTranscodeAdminSnapshot = {
+  enabled: boolean;
+  maxJobs: number;
+  activeFfmpeg: number;
+  spawnGateSlotsInUse: number;
+  queuedOrStarting: number;
+  jobs: VodTranscodeAdminJobSnapshot[];
+};
+
+function redactUpstreamForAdmin(upstream: string): string {
+  try {
+    const u = new URL(upstream);
+    if (u.username || u.password) {
+      u.username = u.username ? "***" : "";
+      u.password = u.password ? "***" : "";
+    }
+    return u.href;
+  } catch {
+    return upstream.length > 80 ? `${upstream.slice(0, 40)}…` : upstream;
+  }
+}
+
+export function getVodTranscodeAdminSnapshot(): VodTranscodeAdminSnapshot {
+  const now = Date.now();
+  const rows: VodTranscodeAdminJobSnapshot[] = [];
+  let queuedOrStarting = 0;
+  for (const job of jobs.values()) {
+    const createdAge = now - (job.lastSegmentGrowthAt || now);
+    if (job.state === "queued" || job.state === "starting") queuedOrStarting += 1;
+    rows.push({
+      key: job.key,
+      state: job.state,
+      ageMs: createdAge,
+      ffmpegRunning: Boolean(job.proc && job.proc.exitCode == null),
+      ffmpegPid: job.proc?.pid ?? null,
+      viewerActive: jobViewerActive(job),
+      backgroundWarm: Boolean(job.backgroundWarm),
+      startOffsetSec: job.startOffsetSec,
+      upstreamHint: redactUpstreamForAdmin(job.upstream),
+      lastViewerAt: job.lastViewerAt,
+    });
+  }
+  rows.sort((a, b) => (a.ffmpegRunning === b.ffmpegRunning ? 0 : a.ffmpegRunning ? -1 : 1));
+  return {
+    enabled: isVodTranscodeEnabledServer(),
+    maxJobs: maxConcurrentJobs(),
+    activeFfmpeg: activeTranscodeCount(),
+    spawnGateSlotsInUse: transcodeSpawnGate.slotsInUse(),
+    queuedOrStarting,
+    jobs: rows,
+  };
+}
+
+export async function runVodTranscodeMaintenanceSweep(): Promise<{
+  idleStopped: number;
+  orphansReaped: boolean;
+}> {
+  const before = activeTranscodeCount();
+  await sweepIdleTranscodeJobs();
+  const after = activeTranscodeCount();
+  return { idleStopped: Math.max(0, before - after), orphansReaped: true };
+}
+
+export function adminStopVodTranscodeJob(key: string): boolean {
+  const job = jobs.get(key);
+  if (!job?.proc || job.proc.exitCode != null) return false;
+  return stopTranscodeProcOnly(job, "admin-stop");
+}

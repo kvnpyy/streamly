@@ -2,7 +2,7 @@
 
 import { SUBSCRIPTION_EXPIRED_RENEW_LINE } from "@/lib/iptv-subscription-expired";
 import { IPTV_EXPIRED_CTA_FOCUS_ATTR } from "@/lib/iptv-expired-overlay-focus";
-import { resolveIptvSubscriptionExpiredCta } from "@/lib/iptv-subscription-partner-offer";
+import { useSitePublicConfig } from "@/lib/site-public-config-context";
 import { useTvBrowser } from "@/components/TvBrowserProvider";
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
@@ -23,7 +23,7 @@ export function IptvSubscriptionExpiredOverlay({
   className,
 }: Props) {
   const tv = useTvBrowser();
-  const cta = resolveIptvSubscriptionExpiredCta();
+  const { expiredCta: cta } = useSitePublicConfig();
   const showCheckAgain = checkAgainAvailable && !manualChecking;
   const showManualChecking = manualChecking;
 
@@ -85,6 +85,11 @@ export function IptvSubscriptionExpiredOverlay({
               <p className="text-amber-100/95 text-base sm:text-lg font-semibold leading-snug">
                 {cta.ctaHeadline}
               </p>
+              {cta.ctaSubtext ? (
+                <p className="text-white/70 text-sm mt-2 leading-relaxed">
+                  {cta.ctaSubtext}
+                </p>
+              ) : null}
               <div className="mt-4 flex flex-col items-center gap-2">
                 <a
                   href={cta.url}

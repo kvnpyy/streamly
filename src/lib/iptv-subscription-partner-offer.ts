@@ -22,6 +22,8 @@ export const IPTV_SUBSCRIPTION_EXPIRED_CTA: IptvSubscriptionExpiredCtaConfig = {
 
 export type ResolvedIptvSubscriptionExpiredCta = {
   ctaHeadline: string;
+  /** Optional subtext under the headline (admin-configured). */
+  ctaSubtext?: string | null;
   buttonLabel: string;
   url: string;
   buttonBadge: string | null;

@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { EmailNotVerified } from "@/lib/auth-credentials-error";
+import { touchUserLastSeen } from "@/lib/user-last-seen";
 import type { DefaultSession } from "next-auth";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
@@ -106,6 +107,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       token.name = row.name ?? undefined;
       token.email = row.email;
+      void touchUserLastSeen(sub).catch(() => {});
       return token;
     },
     session({ session, token }) {
