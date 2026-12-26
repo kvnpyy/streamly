@@ -1,6 +1,6 @@
 /**
- * Expired-subscription call to action (single config).
- * Edit headline, buttonLabel, url, and optional buttonBadge below.
+ * Expired-subscription provider CTA (single config until Admin Panel ships).
+ * Empty url hides the external button; overlay still shows renew copy + Check again.
  */
 
 export type IptvSubscriptionExpiredCtaConfig = {
@@ -14,10 +14,10 @@ export type IptvSubscriptionExpiredCtaConfig = {
 };
 
 export const IPTV_SUBSCRIPTION_EXPIRED_CTA: IptvSubscriptionExpiredCtaConfig = {
-  ctaHeadline: "Don't miss the action",
-  buttonLabel: "Get back to watching: try a new provider",
-  url: "https://mybunny.tv/client/register.php?ref=ekq37yun",
-  buttonBadge: "24h free trial",
+  ctaHeadline: "",
+  buttonLabel: "",
+  url: "",
+  buttonBadge: "",
 };
 
 export type ResolvedIptvSubscriptionExpiredCta = {

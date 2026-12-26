@@ -158,14 +158,14 @@ export function fmp4HlsMuxArgs(): string[] {
   ];
 }
 
-/** Incomplete jobs keep ffmpeg running after pause / player close. */
+/** Stop ffmpeg when nothing has requested segments/manifests for the idle window. */
 export function shouldIdleStopFfmpeg(opts: {
   viewerActive: boolean;
   ffmpegRunning: boolean;
-  playlistComplete: boolean;
+  playlistComplete?: boolean;
 }): boolean {
   if (opts.viewerActive || !opts.ffmpegRunning) return false;
-  return opts.playlistComplete;
+  return true;
 }
 
 export function planFromProbeCodecs(

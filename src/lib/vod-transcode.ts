@@ -129,6 +129,15 @@ import {
   isNoSpaceError,
   transcodeMaxCacheBytes,
 } from "@/lib/vod-transcode-disk-cache";
+import {
+  collectOwnedFfmpegPids,
+  findUnownedFfmpegPids,
+  shouldAbortTranscodeSpawn,
+  shouldRespawnTranscodeAfterExit,
+  shouldSuppressTranscodeExitContinue,
+  transcodeStopReasonFromWhy,
+  TranscodeSpawnGate,
+} from "@/lib/vod-transcode-lifecycle";
 
 const IPTV_UA_VOD = "VLC/3.0.20 LibVLC/3.0.20";
 const MANIFEST_NAME = "index.m3u8";
@@ -430,6 +439,10 @@ async function stopJobProc(
   why: string,
   opts?: { waitMs?: number }
 ): Promise<boolean> {
+  const stopReason = transcodeStopReasonFromWhy(why);
+  if (shouldSuppressTranscodeExitContinue(stopReason)) {
+    job.suppressExitContinue = true;
+  }
   if (job.proc && job.proc.exitCode == null) {
     console.info(
       `[vod-transcode] stop ffmpeg key=${job.key.slice(0, 12)} why=${why}`
@@ -1339,6 +1352,12 @@ type TranscodeJob = {
   silentTailDrops?: number;
   /** Fire TV / Silk. MPEG-TS instead of fMP4, which those decoders freeze on. */
   pack?: "ts";
+  /** Wiped / evicted — in-flight spawn paths must not start ffmpeg. */
+  aborted?: boolean;
+  /** ffmpeg exit handler must not call ensureEncodingContinues when set. */
+  suppressExitContinue?: boolean;
+  /** Bumped on wipe; spawn checks the epoch it captured at entry. */
+  spawnEpoch?: number;
 };
 
 const jobs = processSingleton("vod-transcode:jobs", () => new Map<string, TranscodeJob>());
@@ -1514,7 +1533,66 @@ function stopTranscodeProcOnly(job: TranscodeJob, why: string): boolean {
   return true;
 }
 
+async function reapOrphanFfmpegProcesses(): Promise<void> {
+  const owned = collectOwnedFfmpegPids([...jobs.values()]);
+  const pidFiles: number[] = [];
+  const root = cacheRoot();
+  let names: string[];
+  try {
+    names = await fsp.readdir(root);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const dir = path.join(root, name);
+    try {
+      const st = await fsp.stat(dir);
+      if (!st.isDirectory()) continue;
+      const raw = await fsp.readFile(
+        path.join(dir, FFMPEG_PID_FILE),
+        "utf8"
+      );
+      const pid = parseInt(raw.trim(), 10);
+      if (Number.isFinite(pid) && pid > 0) pidFiles.push(pid);
+    } catch {
+      /* no pid file */
+    }
+  }
+  for (const pid of findUnownedFfmpegPids(owned, pidFiles)) {
+    try {
+      process.kill(pid, "SIGTERM");
+    } catch {
+      /* already gone */
+    }
+  }
+  for (const name of names) {
+    const dir = path.join(root, name);
+    if (jobs.has(name)) continue;
+    try {
+      const st = await fsp.stat(dir);
+      if (!st.isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    const listed = await new Promise<boolean>((resolve) => {
+      const proc = spawn("ps", ["-ax", "-o", "pid=", "-o", "command="], {
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      let out = "";
+      proc.stdout?.on("data", (c: Buffer) => {
+        out += c.toString();
+      });
+      proc.on("error", () => resolve(false));
+      proc.on("close", () => {
+        resolve(out.split("\n").some((line) => line.includes(dir) && /\bffmpeg\b/.test(line)));
+      });
+    });
+    if (listed) await killStrayFfmpegForDir(dir);
+  }
+}
+
 async function sweepIdleTranscodeJobs(): Promise<void> {
+  await reapOrphanFfmpegProcesses();
   for (const job of jobs.values()) {
     if (!job.proc || job.proc.exitCode != null) continue;
     let playlistComplete = false;
@@ -1637,6 +1715,24 @@ const ensureJobInflight = processSingleton(
 const beginTranscodeInflight = processSingleton("vod-transcode:begin", () => new Set<string>());
 /** Serialize spawn per job — concurrent callers used to orphan multiple ffmpeg on one dir. */
 const spawnFfmpegInflight = processSingleton("vod-transcode:spawn", () => new Set<string>());
+const transcodeSpawnGate = processSingleton(
+  "vod-transcode:spawn-gate",
+  () =>
+    new TranscodeSpawnGate(
+      () => maxConcurrentJobs(),
+      () => activeTranscodeCount()
+    )
+);
+
+function transcodeJobRegistered(job: TranscodeJob): boolean {
+  return jobs.get(job.key) === job && !job.aborted;
+}
+
+function bumpTranscodeSpawnEpoch(job: TranscodeJob): number {
+  const next = (job.spawnEpoch ?? 0) + 1;
+  job.spawnEpoch = next;
+  return next;
+}
 
 function activeTranscodeCount(): number {
   let n = 0;
@@ -2133,6 +2229,7 @@ async function resumeTranscodeJob(job: TranscodeJob): Promise<void> {
 
 /** Keep ffmpeg running until the full episode is encoded (pause / close included). */
 async function ensureEncodingContinues(job: TranscodeJob): Promise<void> {
+  if (job.aborted || !transcodeJobRegistered(job)) return;
   if (job.sourceGaveOut) return;
   await dropSilentTranscodeTail(job);
   if (job.proc && job.proc.exitCode == null) return;
@@ -2545,16 +2642,26 @@ async function spawnFfmpeg(
   audioStreamIndex?: number | null,
   frameRate?: number | null
 ): Promise<void> {
+  if (job.aborted || !transcodeJobRegistered(job)) return;
   if (job.proc && job.proc.exitCode == null) return;
   if (spawnFfmpegInflight.has(job.key)) return;
+  const spawnEpoch = job.spawnEpoch ?? 0;
   await maybeEvictForSlot(job);
+  if (!transcodeJobRegistered(job)) return;
   if (activeTranscodeCount() >= maxConcurrentJobs()) {
     job.state = "queued";
     return;
   }
   spawnFfmpegInflight.add(job.key);
   try {
-    await spawnFfmpegLocked(job, plan, resume, audioStreamIndex, frameRate);
+    await spawnFfmpegLocked(
+      job,
+      plan,
+      resume,
+      audioStreamIndex,
+      frameRate,
+      spawnEpoch
+    );
   } finally {
     spawnFfmpegInflight.delete(job.key);
   }
@@ -2568,33 +2675,51 @@ async function spawnFfmpegLocked(
     startSegmentNumber: number;
   },
   audioStreamIndex?: number | null,
-  frameRate?: number | null
+  frameRate?: number | null,
+  spawnEpoch = job.spawnEpoch ?? 0
 ): Promise<void> {
+  const abortIfStale = () =>
+    shouldAbortTranscodeSpawn({
+      jobAborted: !!job.aborted,
+      jobStillRegistered: transcodeJobRegistered(job),
+      spawnEpoch: job.spawnEpoch ?? 0,
+      expectedEpoch: spawnEpoch,
+    });
+  if (abortIfStale()) return;
   if (job.proc && job.proc.exitCode == null) return;
-  // Kill orphan writers left after a prior SIGTERM-without-wait.
-  await stopJobProc(job, "respawn");
-  await killStrayFfmpegForDir(job.dir);
-  await maybeEvictForSlot(job);
-  if (activeTranscodeCount() >= maxConcurrentJobs()) {
-    job.state = "queued";
+  const reserved = await transcodeSpawnGate.acquire();
+  if (!reserved || abortIfStale()) {
+    transcodeSpawnGate.releaseReservation();
+    if (!abortIfStale()) job.state = "queued";
     return;
   }
-  await mkdirTranscodeDir(job.dir);
-  // A new ffmpeg starts its clock at zero and writes from the end of the
-  // finished prefix. Re-check from there instead of trusting an earlier pass.
-  resetTimelineAlign(
-    job.dir,
-    contiguousSegmentCount(await listSegmentFiles(job.dir))
-  );
-  // Re-check after await — another caller may have started ffmpeg.
-  if (job.proc && job.proc.exitCode == null) return;
-  await maybeEvictForSlot(job);
-  if (activeTranscodeCount() >= maxConcurrentJobs()) {
-    job.state = "queued";
-    return;
-  }
+  try {
+    // Kill orphan writers left after a prior SIGTERM-without-wait.
+    await stopJobProc(job, "respawn");
+    if (abortIfStale()) return;
+    await killStrayFfmpegForDir(job.dir);
+    await maybeEvictForSlot(job);
+    if (abortIfStale()) return;
+    if (activeTranscodeCount() >= maxConcurrentJobs()) {
+      job.state = "queued";
+      return;
+    }
+    await mkdirTranscodeDir(job.dir);
+    // A new ffmpeg starts its clock at zero and writes from the end of the
+    // finished prefix. Re-check from there instead of trusting an earlier pass.
+    resetTimelineAlign(
+      job.dir,
+      contiguousSegmentCount(await listSegmentFiles(job.dir))
+    );
+    // Re-check after await — another caller may have started ffmpeg.
+    if (abortIfStale() || (job.proc && job.proc.exitCode == null)) return;
+    await maybeEvictForSlot(job);
+    if (abortIfStale() || activeTranscodeCount() >= maxConcurrentJobs()) {
+      job.state = "queued";
+      return;
+    }
 
-  const seekSec = resume
+    const seekSec = resume
     ? Math.max(0, resume.seekInSourceSec)
     : Math.max(0, Math.floor(job.startOffsetSec));
 
@@ -2617,10 +2742,10 @@ async function spawnFfmpegLocked(
     }
   }
 
-  // Final barrier after source awaits.
-  if (job.proc && job.proc.exitCode == null) return;
+    // Final barrier after source awaits.
+    if (abortIfStale() || (job.proc && job.proc.exitCode == null)) return;
 
-  const upstreamUrl = job.upstream;
+    const upstreamUrl = job.upstream;
   const refererHost = upstreamReferer(upstreamUrl);
   const segSec = hlsSegmentSeconds();
   const keys = keyframePlanForFrameRate(frameRate ?? null, segSec);
@@ -2729,20 +2854,22 @@ async function spawnFfmpegLocked(
   );
   args.push(outManifest);
 
-  await rememberFmp4Init(job.dir);
-  // Encodes fill every core. At equal priority the web server waited for CPU
-  // and segments took seconds to serve after a scrub. `nice` execs ffmpeg in
-  // place, so the pid (and every stop path keyed on it) stays the same.
-  const proc = niceAvailable()
+    if (abortIfStale()) return;
+    await rememberFmp4Init(job.dir);
+    // Encodes fill every core. At equal priority the web server waited for CPU
+    // and segments took seconds to serve after a scrub. `nice` execs ffmpeg in
+    // place, so the pid (and every stop path keyed on it) stays the same.
+    const proc = niceAvailable()
     ? spawn("nice", ["-n", String(FFMPEG_NICE), ffmpegPath(), ...args], {
         stdio: [followSourcePath ? "pipe" : "ignore", "ignore", "pipe"],
       })
     : spawn(ffmpegPath(), args, {
         stdio: [followSourcePath ? "pipe" : "ignore", "ignore", "pipe"],
       });
-  job.proc = proc;
-  job.state = "running";
-  if (followSourcePath && proc.stdin) {
+    job.proc = proc;
+    job.state = "running";
+    transcodeSpawnGate.releaseReservation();
+    if (followSourcePath && proc.stdin) {
     const stdin = proc.stdin;
     const follow = new AbortController();
     stdin.on("error", () => {
@@ -2785,30 +2912,32 @@ async function spawnFfmpegLocked(
       }
     });
   }
-  if (proc.pid) {
-    try {
-      await fsp.writeFile(
-        path.join(job.dir, FFMPEG_PID_FILE),
-        String(proc.pid),
-        "utf8"
-      );
-    } catch {
-      /* best-effort lock file */
+    if (proc.pid) {
+      try {
+        await fsp.writeFile(
+          path.join(job.dir, FFMPEG_PID_FILE),
+          String(proc.pid),
+          "utf8"
+        );
+      } catch {
+        /* best-effort lock file */
+      }
     }
-  }
 
-  let stderr = "";
-  proc.stderr?.on("data", (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString()).slice(-2000);
-  });
+    let stderr = "";
+    proc.stderr?.on("data", (chunk: Buffer) => {
+      stderr = (stderr + chunk.toString()).slice(-2000);
+    });
 
-  proc.on("error", (err) => {
-    finishJob(job, false, err.message || "Failed to start ffmpeg.");
-  });
+    proc.on("error", (err) => {
+      finishJob(job, false, err.message || "Failed to start ffmpeg.");
+    });
 
-  proc.on("close", (code) => {
-    void (async () => {
+    proc.on("close", (code) => {
+      void (async () => {
+      if (job.proc !== proc) return;
       job.proc = null;
+      transcodeSpawnGate.notifySlotFreed();
       try {
         await fsp.rm(path.join(job.dir, FFMPEG_PID_FILE), { force: true });
       } catch {
@@ -2868,11 +2997,26 @@ async function spawnFfmpegLocked(
           }).catch(() => {});
         }
       }
-      await ensureTranscodeJobContiguous(job);
-      void ensureEncodingContinues(job);
+      if (
+        shouldRespawnTranscodeAfterExit({
+          suppressExitContinue: !!job.suppressExitContinue,
+          viewerActive: jobViewerActive(job),
+          playlistComplete: false,
+          jobAborted: !!job.aborted || !transcodeJobRegistered(job),
+        })
+      ) {
+        job.suppressExitContinue = false;
+        await ensureTranscodeJobContiguous(job);
+        void ensureEncodingContinues(job);
+      } else {
+        job.suppressExitContinue = false;
+      }
       drainTranscodeQueue();
-    })();
-  });
+      })();
+    });
+  } finally {
+    if (job.proc == null) transcodeSpawnGate.releaseReservation();
+  }
 }
 
 /**
@@ -2916,6 +3060,11 @@ async function wipeTranscodeJobDir(
   const job = jobs.get(key);
   if (job) {
     console.info(`[vod-transcode] wipe key=${key.slice(0, 12)} why=${why}`);
+    job.aborted = true;
+    bumpTranscodeSpawnEpoch(job);
+    job.suppressExitContinue = true;
+    spawnFfmpegInflight.delete(key);
+    beginTranscodeInflight.delete(key);
     await stopJobProc(job, why);
   }
   jobs.delete(key);
@@ -3315,6 +3464,7 @@ async function ensureJob(
 }
 
 async function beginTranscodeJob(job: TranscodeJob): Promise<void> {
+  if (job.aborted || !transcodeJobRegistered(job)) return;
   if (job.proc && job.proc.exitCode == null) return;
   if (beginTranscodeInflight.has(job.key)) return;
 
@@ -3883,4 +4033,56 @@ export async function handleVodTranscodeRequest(opts: {
       "cache-control": transcodeMediaCacheControl(media),
     },
   };
+}
+
+export function __resetVodTranscodeJobsForTests(): void {
+  jobs.clear();
+  beginTranscodeInflight.clear();
+  spawnFfmpegInflight.clear();
+  resumeInflight.clear();
+  transcodeSpawnGate.resetForTests();
+}
+
+export function __registerTranscodeJobForTests(
+  partial: Partial<TranscodeJob> & Pick<TranscodeJob, "key" | "upstream" | "dir">
+): TranscodeJob {
+  const job: TranscodeJob = {
+    proc: null,
+    state: "starting",
+    durationSec: null,
+    startOffsetSec: 0,
+    waiters: [],
+    lastSegmentCount: 0,
+    lastSegmentGrowthAt: Date.now(),
+    lastViewerAt: Date.now(),
+    ...partial,
+  };
+  jobs.set(job.key, job);
+  return job;
+}
+
+export function __getVodTranscodeJobForTests(
+  key: string
+): TranscodeJob | undefined {
+  return jobs.get(key);
+}
+
+export function __activeTranscodeCountForTests(): number {
+  return activeTranscodeCount();
+}
+
+export async function __wipeTranscodeJobForTests(
+  dir: string,
+  key: string,
+  why: string
+): Promise<void> {
+  await wipeTranscodeJobDir(dir, key, why);
+}
+
+export async function __sweepIdleTranscodeJobsForTests(): Promise<void> {
+  await sweepIdleTranscodeJobs();
+}
+
+export async function __reapOrphanFfmpegForTests(): Promise<void> {
+  await reapOrphanFfmpegProcesses();
 }

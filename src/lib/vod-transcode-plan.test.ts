@@ -108,14 +108,14 @@ describe("fmp4HlsMuxArgs", () => {
 });
 
 describe("shouldIdleStopFfmpeg", () => {
-  it("keeps incomplete encodes running after the viewer pauses", () => {
+  it("stops an incomplete encode after the idle window", () => {
     expect(
       shouldIdleStopFfmpeg({
         viewerActive: false,
         ffmpegRunning: true,
         playlistComplete: false,
       })
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("stops a finished encode with no viewer", () => {
@@ -126,5 +126,15 @@ describe("shouldIdleStopFfmpeg", () => {
         playlistComplete: true,
       })
     ).toBe(true);
+  });
+
+  it("keeps ffmpeg while the viewer is still requesting media", () => {
+    expect(
+      shouldIdleStopFfmpeg({
+        viewerActive: true,
+        ffmpegRunning: true,
+        playlistComplete: false,
+      })
+    ).toBe(false);
   });
 });
