@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
+import { spawn as nodeSpawn } from "node:child_process";
 import { vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -11,6 +12,7 @@ import {
   __activeTranscodeCountForTests,
   __getVodTranscodeJobForTests,
   __registerTranscodeJobForTests,
+  __maxIdleSweepDepthForTests,
   __reapOrphanFfmpegForTests,
   __resetVodTranscodeJobsForTests,
   __sweepIdleTranscodeJobsForTests,
@@ -36,6 +38,28 @@ function mockProc(): MockProc {
   return proc;
 }
 
+function mockPsProc(stdoutText = "", delayMs = 0): MockProc {
+  const probe = new EventEmitter() as MockProc;
+  const stdout = new EventEmitter();
+  Object.assign(probe, { stdout });
+  probe.pid = 1;
+  probe.exitCode = null;
+  probe.kill = () => {
+    probe.exitCode = 0;
+    probe.emit("close", 0);
+  };
+  const finish = () => {
+    if (stdoutText) stdout.emit("data", Buffer.from(stdoutText));
+    probe.emit("close", 0);
+  };
+  if (delayMs > 0) {
+    setTimeout(finish, delayMs);
+  } else {
+    queueMicrotask(finish);
+  }
+  return probe;
+}
+
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return {
@@ -50,12 +74,7 @@ vi.mock("node:child_process", async (importOriginal) => {
         return probe;
       }
       if (cmd === "ps") {
-        const probe = new EventEmitter() as MockProc;
-        probe.pid = 1;
-        probe.exitCode = null;
-        probe.kill = () => {};
-        queueMicrotask(() => probe.emit("close", 0));
-        return probe;
+        return mockPsProc();
       }
       return mockProc();
     }),
@@ -147,5 +166,63 @@ describe("vod transcode concurrency regressions", () => {
     await __reapOrphanFfmpegForTests();
     expect(killSpy).toHaveBeenCalledWith(99001, "SIGTERM");
     killSpy.mockRestore();
+  });
+
+  it("runs ps at most once when many unowned cache dirs exist", async () => {
+    const orphanDir = path.join(root, "orphan-ffmpeg-target");
+    await mkdir(orphanDir, { recursive: true });
+    for (let i = 0; i < 24; i += 1) {
+      await mkdir(path.join(root, `idle-cache-dir-${String(i).padStart(2, "0")}`), {
+        recursive: true,
+      });
+    }
+    const psLines = `88001 ffmpeg -i ${orphanDir}/source.mkv -f hls out.m3u8\n`;
+    const spawnMock = vi.mocked(nodeSpawn);
+    let psSpawns = 0;
+    spawnMock.mockImplementation((cmd: string, args: readonly string[]) => {
+      if (args[0] === "-version") {
+        const probe = new EventEmitter() as MockProc;
+        probe.pid = 1;
+        probe.exitCode = null;
+        probe.kill = () => {};
+        queueMicrotask(() => probe.emit("close", 0));
+        return probe as unknown as ChildProcess;
+      }
+      if (cmd === "ps") {
+        psSpawns += 1;
+        return mockPsProc(psLines) as unknown as ChildProcess;
+      }
+      return mockProc() as unknown as ChildProcess;
+    });
+    const killSpy = vi.spyOn(process, "kill").mockImplementation(() => true);
+    await __reapOrphanFfmpegForTests();
+    expect(psSpawns).toBe(1);
+    expect(killSpy).toHaveBeenCalledWith(88001, "SIGKILL");
+    killSpy.mockRestore();
+  });
+
+  it("does not run overlapping idle sweeps concurrently", async () => {
+    const orphanDir = path.join(root, "overlap-sweep-dir");
+    await mkdir(orphanDir, { recursive: true });
+    const spawnMock = vi.mocked(nodeSpawn);
+    spawnMock.mockImplementation((cmd: string, args: readonly string[]) => {
+      if (args[0] === "-version") {
+        const probe = new EventEmitter() as MockProc;
+        probe.pid = 1;
+        probe.exitCode = null;
+        probe.kill = () => {};
+        queueMicrotask(() => probe.emit("close", 0));
+        return probe as unknown as ChildProcess;
+      }
+      if (cmd === "ps") {
+        return mockPsProc("", 80) as unknown as ChildProcess;
+      }
+      return mockProc() as unknown as ChildProcess;
+    });
+    const first = __sweepIdleTranscodeJobsForTests();
+    await new Promise((r) => setTimeout(r, 5));
+    const second = __sweepIdleTranscodeJobsForTests();
+    await Promise.all([first, second]);
+    expect(__maxIdleSweepDepthForTests()).toBe(1);
   });
 });

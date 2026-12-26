@@ -367,20 +367,47 @@ async function probeSourceVideoPtsAt(
     });
   });
 }
-async function killStrayFfmpegForDir(dir: string): Promise<void> {
-  const listed = await new Promise<string>((resolve) => {
-    const proc = spawn("ps", ["-ax", "-o", "pid=", "-o", "command="], {
+const PS_LIST_ARGS = ["-ax", "-o", "pid=", "-o", "command="] as const;
+const PS_LIST_TIMEOUT_MS = 8_000;
+
+async function readProcessTable(): Promise<string> {
+  return new Promise((resolve) => {
+    const proc = spawn("ps", [...PS_LIST_ARGS], {
       stdio: ["ignore", "pipe", "ignore"],
     });
     let out = "";
+    const timer = setTimeout(() => {
+      try {
+        proc.kill("SIGKILL");
+      } catch {
+        /* already gone */
+      }
+      resolve(out);
+    }, PS_LIST_TIMEOUT_MS);
     proc.stdout?.on("data", (c: Buffer) => {
       out += c.toString();
     });
-    proc.on("error", () => resolve(""));
-    proc.on("close", () => resolve(out));
+    proc.on("error", () => {
+      clearTimeout(timer);
+      resolve("");
+    });
+    proc.on("close", () => {
+      clearTimeout(timer);
+      resolve(out);
+    });
   });
-  for (const line of listed.split("\n")) {
-    if (!line.includes(dir) || !/\bffmpeg\b/.test(line)) continue;
+}
+
+function killStrayFfmpegFromProcessTable(
+  processTable: string,
+  dirs: Iterable<string>
+): void {
+  const dirList = [...dirs];
+  if (dirList.length === 0) return;
+  for (const line of processTable.split("\n")) {
+    if (!/\bffmpeg\b/.test(line)) continue;
+    const matched = dirList.some((dir) => line.includes(dir));
+    if (!matched) continue;
     const pid = parseInt(line.trim().split(/\s+/)[0] ?? "", 10);
     if (!Number.isFinite(pid) || pid <= 0 || pid === process.pid) continue;
     try {
@@ -389,6 +416,11 @@ async function killStrayFfmpegForDir(dir: string): Promise<void> {
       /* already gone */
     }
   }
+}
+
+async function killStrayFfmpegForDir(dir: string): Promise<void> {
+  const processTable = await readProcessTable();
+  killStrayFfmpegFromProcessTable(processTable, [dir]);
 }
 
 async function fragmentedOutputState(dir: string): Promise<{
@@ -1363,6 +1395,9 @@ type TranscodeJob = {
 const jobs = processSingleton("vod-transcode:jobs", () => new Map<string, TranscodeJob>());
 let idleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let diskSweepTimer: ReturnType<typeof setInterval> | null = null;
+let idleSweepInFlight = false;
+let idleSweepDepthForTests = 0;
+let maxIdleSweepDepthForTests = 0;
 const DISK_SWEEP_MS = 60_000;
 
 function jobViewerActive(job: TranscodeJob): boolean {
@@ -1565,53 +1600,56 @@ async function reapOrphanFfmpegProcesses(): Promise<void> {
       /* already gone */
     }
   }
+  const unownedDirs: string[] = [];
   for (const name of names) {
-    const dir = path.join(root, name);
     if (jobs.has(name)) continue;
+    const dir = path.join(root, name);
     try {
       const st = await fsp.stat(dir);
       if (!st.isDirectory()) continue;
     } catch {
       continue;
     }
-    const listed = await new Promise<boolean>((resolve) => {
-      const proc = spawn("ps", ["-ax", "-o", "pid=", "-o", "command="], {
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      let out = "";
-      proc.stdout?.on("data", (c: Buffer) => {
-        out += c.toString();
-      });
-      proc.on("error", () => resolve(false));
-      proc.on("close", () => {
-        resolve(out.split("\n").some((line) => line.includes(dir) && /\bffmpeg\b/.test(line)));
-      });
-    });
-    if (listed) await killStrayFfmpegForDir(dir);
+    unownedDirs.push(dir);
   }
+  if (unownedDirs.length === 0) return;
+  const processTable = await readProcessTable();
+  killStrayFfmpegFromProcessTable(processTable, unownedDirs);
 }
 
 async function sweepIdleTranscodeJobs(): Promise<void> {
-  await reapOrphanFfmpegProcesses();
-  for (const job of jobs.values()) {
-    if (!job.proc || job.proc.exitCode != null) continue;
-    let playlistComplete = false;
-    try {
-      const raw = await fsp.readFile(path.join(job.dir, MANIFEST_NAME), "utf8");
-      playlistComplete = await isPlaylistFullyEncoded(job, raw);
-    } catch {
-      playlistComplete = false;
+  if (idleSweepInFlight) return;
+  idleSweepInFlight = true;
+  idleSweepDepthForTests += 1;
+  maxIdleSweepDepthForTests = Math.max(
+    maxIdleSweepDepthForTests,
+    idleSweepDepthForTests
+  );
+  try {
+    await reapOrphanFfmpegProcesses();
+    for (const job of jobs.values()) {
+      if (!job.proc || job.proc.exitCode != null) continue;
+      let playlistComplete = false;
+      try {
+        const raw = await fsp.readFile(path.join(job.dir, MANIFEST_NAME), "utf8");
+        playlistComplete = await isPlaylistFullyEncoded(job, raw);
+      } catch {
+        playlistComplete = false;
+      }
+      if (
+        !shouldIdleStopFfmpeg({
+          viewerActive: jobViewerActive(job),
+          ffmpegRunning: true,
+          playlistComplete,
+        })
+      ) {
+        continue;
+      }
+      stopTranscodeProcOnly(job, "idle");
     }
-    if (
-      !shouldIdleStopFfmpeg({
-        viewerActive: jobViewerActive(job),
-        ffmpegRunning: true,
-        playlistComplete,
-      })
-    ) {
-      continue;
-    }
-    stopTranscodeProcOnly(job, "idle");
+  } finally {
+    idleSweepDepthForTests -= 1;
+    idleSweepInFlight = false;
   }
 }
 
@@ -4041,6 +4079,13 @@ export function __resetVodTranscodeJobsForTests(): void {
   spawnFfmpegInflight.clear();
   resumeInflight.clear();
   transcodeSpawnGate.resetForTests();
+  idleSweepInFlight = false;
+  idleSweepDepthForTests = 0;
+  maxIdleSweepDepthForTests = 0;
+}
+
+export function __maxIdleSweepDepthForTests(): number {
+  return maxIdleSweepDepthForTests;
 }
 
 export function __registerTranscodeJobForTests(
