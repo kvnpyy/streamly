@@ -41,18 +41,16 @@ export const SITE_SEO_KEYWORDS = [
 export const LANDING_H1 =
   "Streamly — Free IPTV Web Player for Browser & TV";
 
-export const LANDING_HERO_KICKER = "Browser-based IPTV — not another app store hunt";
-
 export const LANDING_HERO_TAGLINE =
-  "Free online IPTV player for Xtream Codes and M3U — no download required.";
+  "Free online IPTV player for Xtream Codes and M3U playlists.";
 
 export const LANDING_HERO_LEAD =
-  "One tab in Chrome, Safari, Firefox, or Edge — Mac, Windows, Linux, phone, or TV browser. Xtream login or M3U URL, then live TV, guide, movies, and series. Your subscription, no APK.";
+  "One tab in Chrome, Safari, Firefox, or Edge — Mac, Windows, Linux, phone, or TV browser. Sign in with Xtream or paste an M3U URL, then watch live TV, the guide, movies, and series from your subscription.";
 
 export const LANDING_HERO_ASIDE =
   "We don't sell channels. You need your own subscription. Please follow your provider's terms and the law where you live.";
 
-export const LANDING_FEATURES_HEADING = "What you actually get";
+export const LANDING_FEATURES_HEADING = "What you get";
 
 export type LandingFeatureIcon =
   | "tv"
@@ -77,12 +75,12 @@ export const LANDING_FEATURES: readonly LandingFeature[] = [
   },
   {
     title: "Movies & series",
-    body: "Posters, categories, and filters — not a flat text channel list.",
+    body: "Poster shelves, categories, and filters for on-demand titles.",
     icon: "film",
   },
   {
     title: "Xtream Codes & M3U",
-    body: "Panel login or playlist URL. No reseller account with us.",
+    body: "Panel login or playlist URL. We never act as your reseller.",
     icon: "link",
   },
   {
@@ -92,7 +90,7 @@ export const LANDING_FEATURES: readonly LandingFeature[] = [
   },
   {
     title: "TV browser mode",
-    body: "Large tiles, glowing focus ring, remote-friendly Comfort layout.",
+    body: "Large tiles, clear focus ring, and remote-friendly Comfort layout.",
     icon: "monitor",
   },
   {
@@ -102,7 +100,7 @@ export const LANDING_FEATURES: readonly LandingFeature[] = [
   },
 ];
 
-export const LANDING_STEPS_HEADING = "Three steps, no app store";
+export const LANDING_STEPS_HEADING = "Get started in three steps";
 
 export const LANDING_STEPS = [
   {
@@ -118,47 +116,47 @@ export const LANDING_STEPS = [
   {
     step: "3",
     title: "Press play",
-    body: "HLS in the browser — no APK, no sideloading.",
+    body: "HLS plays in the browser — no separate install.",
   },
 ] as const;
 
-export const LANDING_COMPARE_HEADING = "Not another reseller portal";
+export const LANDING_COMPARE_HEADING = "Built for viewers with their own provider";
 
 export const LANDING_COMPARE_LEAD =
-  "Not a reseller storefront — a browser player for people who already have a subscription.";
+  "Streamly is a browser player for the IPTV subscription you already have.";
 
 export const LANDING_COMPARE_CARDS = [
   {
-    title: "You, not a reseller",
-    body: "Your provider's login. We don't sell panels or lines.",
+    title: "Your provider login",
+    body: "Connect with credentials from your IPTV service. We don't sell panels or playlists.",
     icon: "user" as const,
   },
   {
-    title: "Real Xtream browsing",
+    title: "Full Xtream browsing",
     body: "Categories, EPG, movies, and series when your panel provides them.",
     icon: "grid" as const,
   },
 ] as const;
 
-export const LANDING_GUIDES_HEADING = "If you want to go deeper";
+export const LANDING_GUIDES_HEADING = "Guides on the blog";
 
-export const LANDING_FAQ_HEADING = "FAQ";
+export const LANDING_FAQ_HEADING = "Frequently asked questions";
 
-export const LANDING_CTA_HEADING = "Try the player";
+export const LANDING_CTA_HEADING = "Open the player";
 
 export const LANDING_CTA_LEAD =
-  "Free at iptvwebplayer.org. Bring your Xtream login or M3U playlist. I kept the UI quiet so you can watch.";
+  "Free at iptvwebplayer.org. Bring your Xtream login or M3U playlist and start watching.";
 
 export const LANDING_FAQ = [
   {
     question: "What's an IPTV web player?",
     answer:
-      "A website — not an app store download — that plays your provider's IPTV streams in the browser. You use your Xtream login or an M3U/M3U8 playlist for live TV, movies, and series. Streamly is a free IPTV browser player built for both formats.",
+      "A website that plays your provider's IPTV streams in the browser. You use your Xtream login or an M3U/M3U8 playlist for live TV, movies, and series. Streamly is a free IPTV browser player built for both formats.",
   },
   {
     question: "Is Streamly free? Do I need to install an app?",
     answer:
-      "The player is 100% free at iptvwebplayer.org. There is no app download required — open the site, connect your provider, and watch. You still need your own paid IPTV subscription for content; we do not sell channels.",
+      "The player is 100% free at iptvwebplayer.org. Open the site in your browser, connect your provider, and watch. You still need your own paid IPTV subscription for content; we do not sell channels.",
   },
   {
     question: "Does it work on MacBook, Windows, and Linux?",
@@ -191,7 +189,7 @@ export const LANDING_FAQ = [
   {
     question: "Can I self-host Streamly?",
     answer:
-      "Yes. Run Docker on your own VPS if you want a self-hosted IPTV web player. There is a Compose walkthrough on the blog — or use iptvwebplayer.org if you do not want to operate servers.",
+      "Yes. Run Docker on your own VPS if you want a self-hosted IPTV web player. There is a Compose walkthrough on the blog — or use iptvwebplayer.org if you prefer a hosted setup.",
   },
   {
     question: "Where can I get help or suggest features?",
