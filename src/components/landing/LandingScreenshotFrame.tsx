@@ -24,10 +24,9 @@ export function LandingScreenshotFrame({
       <div
         className={cn(
           "relative overflow-hidden",
-          frame !== "plain" &&
-            "shadow-[0_24px_80px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-white/5",
+          frame !== "plain" && "shadow-[0_16px_48px_rgba(0,0,0,0.45)] ring-1 ring-white/8",
           frame === "browser" &&
-            "rounded-2xl border border-white/12 bg-[#0b0d14]/95",
+            "rounded-xl border border-white/10 bg-[#0b0d14]",
           frame === "tv" &&
             "rounded-3xl border border-white/14 bg-[#050608] p-2 sm:p-3"
         )}

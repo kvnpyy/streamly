@@ -1561,35 +1561,17 @@ html[data-player-open] [data-mobile-bottom-nav] {
   }
 }
 
-/* ——— Marketing landing (/ ) ——— */
-@keyframes landing-hero-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
+/* ——— Marketing landing (/) ——— */
+.landing-btn-primary {
+  background: var(--brand);
+  color: white;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
-
-@keyframes landing-live-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.55;
-    transform: scale(0.92);
-  }
+.landing-btn-primary:hover {
+  filter: brightness(1.06);
 }
-
-.landing-hero-preview {
-  animation: landing-hero-float 7s ease-in-out infinite;
-}
-
-.landing-live-dot {
-  animation: landing-live-pulse 2s ease-in-out infinite;
+.landing-btn-primary:active {
+  transform: translateY(1px);
 }
 
 @keyframes expired-cta-pulse {
@@ -1610,30 +1592,8 @@ html[data-player-open] [data-mobile-bottom-nav] {
   }
 }
 
-.landing-card-lift {
-  transition:
-    transform 0.2s ease,
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.landing-card-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
-}
-
 .landing-focus-ring:focus-visible {
   outline: 2px solid var(--brand-2);
   outline-offset: 3px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .landing-hero-preview,
-  .landing-live-dot {
-    animation: none !important;
-  }
-  .landing-card-lift:hover {
-    transform: none;
-  }
-}
