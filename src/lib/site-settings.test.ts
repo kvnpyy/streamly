@@ -51,7 +51,7 @@ describe("site-settings", () => {
   it("rejects non-https CTA URLs", () => {
     expect(parseHttpsUrlOnly("http://evil.com")).toBeNull();
     expect(parseHttpsUrlOnly("javascript:alert(1)")).toBeNull();
-    const bad = validateExpiredCtaPayload({
+    const upgraded = validateExpiredCtaPayload({
       enabled: true,
       ctaHeadline: "Hi",
       buttonLabel: "Go",
@@ -59,7 +59,31 @@ describe("site-settings", () => {
       buttonBadge: "",
       ctaSubtext: "",
     });
+    expect(upgraded.ok).toBe(true);
+    const bad = validateExpiredCtaPayload({
+      enabled: true,
+      ctaHeadline: "Hi",
+      buttonLabel: "Go",
+      url: "not a valid url",
+      buttonBadge: "",
+      ctaSubtext: "",
+    });
     expect(bad.ok).toBe(false);
+  });
+
+  it("accepts bare-host admin URLs after coercion", () => {
+    const good = validateExpiredCtaPayload({
+      enabled: true,
+      ctaHeadline: "Headline",
+      ctaSubtext: "",
+      buttonLabel: "Click",
+      url: "iptvwebplayer.org/providers",
+      buttonBadge: "",
+    });
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.value.url).toMatch(/^https:\/\//);
+    }
   });
 
   it("stores CTA and resolves when enabled", async () => {

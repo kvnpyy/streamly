@@ -3,6 +3,7 @@
 import { ExpiredCtaPreview } from "@/components/admin/ExpiredCtaPreview";
 import { SectionHeader } from "@/components/SectionHeader";
 import { refreshSitePublicConfig } from "@/lib/site-public-config-context";
+import { buildAdminExpiredCtaPutBody } from "@/lib/admin-expired-cta-put-body";
 import type { SiteExpiredCtaDbConfig } from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
 import {
@@ -116,6 +117,8 @@ export function AdminPanelClient() {
     Parameters<typeof ExpiredCtaPreview>[0]["preview"]
   >(null);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [ctaSaveError, setCtaSaveError] = useState<string | null>(null);
+  const [ctaSaveOk, setCtaSaveOk] = useState<string | null>(null);
 
   const loadStats = useCallback(async () => {
     setStatsError(null);
@@ -171,7 +174,8 @@ export function AdminPanelClient() {
   }
 
   async function saveCta() {
-    setSaveMsg(null);
+    setCtaSaveError(null);
+    setCtaSaveOk(null);
     setBusy(true);
     try {
       const res = await adminFetch<{
@@ -180,14 +184,14 @@ export function AdminPanelClient() {
       }>("/api/admin/expired-cta", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(cta),
+        body: buildAdminExpiredCtaPutBody(cta),
       });
       setCta(res.config);
       setCtaPreview(res.preview);
       refreshSitePublicConfig();
-      setSaveMsg("Expired-subscription CTA saved.");
+      setCtaSaveOk("Expired-subscription CTA saved.");
     } catch (e) {
-      setSaveMsg(e instanceof Error ? e.message : "Save failed");
+      setCtaSaveError(e instanceof Error ? e.message : "Save failed");
     } finally {
       setBusy(false);
     }
@@ -477,13 +481,27 @@ export function AdminPanelClient() {
             <Field
               label="Target URL (https only)"
               value={cta.url}
-              onChange={(v) => setCta((c) => ({ ...c, url: v }))}
+              onChange={(v) => {
+                setCtaSaveError(null);
+                setCta((c) => ({ ...c, url: v }));
+              }}
+              placeholder="https://example.com/offer"
             />
             <Field
               label="Badge (optional)"
               value={cta.buttonBadge}
               onChange={(v) => setCta((c) => ({ ...c, buttonBadge: v }))}
             />
+            {ctaSaveError ? (
+              <p className="text-sm text-(--danger) font-medium" role="alert">
+                {ctaSaveError}
+              </p>
+            ) : null}
+            {ctaSaveOk ? (
+              <p className="text-sm text-(--brand)" role="status">
+                {ctaSaveOk}
+              </p>
+            ) : null}
             <button
               type="button"
               disabled={busy}
@@ -551,10 +569,12 @@ function Field({
   label,
   value,
   onChange,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  placeholder?: string;
 }) {
   return (
     <label className="block text-sm">
@@ -562,6 +582,7 @@ function Field({
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
         className="mt-1 w-full h-10 rounded-lg bg-(--bg-3) border border-(--line) px-3"
       />
     </label>

@@ -7,7 +7,7 @@ import {
   resolveIptvSubscriptionExpiredCta,
   type ResolvedIptvSubscriptionExpiredCta,
 } from "@/lib/iptv-subscription-partner-offer";
-import { parseHttpsUrlOnly } from "@/lib/safe-https-url";
+import { coerceHttpsUrlInput, parseHttpsUrlOnly } from "@/lib/safe-https-url";
 import { eq } from "drizzle-orm";
 
 export const SITE_SETTING_ANNOUNCEMENT = "announcement";
@@ -133,7 +133,7 @@ export function validateExpiredCtaPayload(
   const ctaHeadline = String(o.ctaHeadline ?? "").trim();
   const ctaSubtext = String(o.ctaSubtext ?? "").trim();
   const buttonLabel = String(o.buttonLabel ?? "").trim();
-  const urlRaw = String(o.url ?? "").trim();
+  const urlRaw = coerceHttpsUrlInput(String(o.url ?? ""));
   const buttonBadge = String(o.buttonBadge ?? "").trim();
 
   if (!enabled) {
