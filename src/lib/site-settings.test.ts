@@ -4,6 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  EXPIRED_CTA_DEFAULT_BUTTON_LABEL,
+  EXPIRED_CTA_DEFAULT_HEADLINE,
+} from "@/lib/expired-cta-admin-defaults";
+import {
   getSiteAnnouncement,
   getSiteExpiredCtaDbConfig,
   loadResolvedExpiredCtaFromDb,
@@ -69,6 +73,34 @@ describe("site-settings", () => {
       ctaSubtext: "",
     });
     expect(bad.ok).toBe(false);
+  });
+
+  it("fills headline and button defaults when enabled with only https URL", () => {
+    const good = validateExpiredCtaPayload({
+      enabled: true,
+      ctaHeadline: "",
+      buttonLabel: "",
+      url: "https://example.com/offer",
+      buttonBadge: "",
+      ctaSubtext: "",
+    });
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.value.ctaHeadline).toBe(EXPIRED_CTA_DEFAULT_HEADLINE);
+      expect(good.value.buttonLabel).toBe(EXPIRED_CTA_DEFAULT_BUTTON_LABEL);
+    }
+  });
+
+  it("accepts smart-quoted https URLs", () => {
+    const good = validateExpiredCtaPayload({
+      enabled: true,
+      ctaHeadline: "Hi",
+      buttonLabel: "Go",
+      url: "\u201chttps://example.com/x\u201d",
+      buttonBadge: "",
+      ctaSubtext: "",
+    });
+    expect(good.ok).toBe(true);
   });
 
   it("accepts bare-host admin URLs after coercion", () => {

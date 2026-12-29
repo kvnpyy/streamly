@@ -27,6 +27,10 @@ import {
   buildAdminExpiredCtaPutBody,
   type AdminExpiredCtaPutPayload,
 } from "@/lib/admin-expired-cta-put-body";
+import {
+  EXPIRED_CTA_DEFAULT_BUTTON_LABEL,
+  EXPIRED_CTA_DEFAULT_HEADLINE,
+} from "@/lib/expired-cta-admin-defaults";
 
 const ENV = "STREAMLY_ADMIN_EMAILS";
 let dbPath = "";
@@ -171,5 +175,28 @@ describe("admin settings endpoints", () => {
     const pub = await getPublic();
     const data = await pub.json();
     expect(data.expiredCta?.buttonLabel).toBe(payload.buttonLabel);
+  });
+
+  it("persists owner-style save: https URL only + smart quotes (empty headline/label)", async () => {
+    const payload: AdminExpiredCtaPutPayload = {
+      enabled: true,
+      ctaHeadline: "",
+      ctaSubtext: "",
+      buttonLabel: "",
+      url: "\u201chttps://iptvwebplayer.org/providers\u201d",
+      buttonBadge: "",
+    };
+    const putRes = await putCta(
+      new NextRequest("http://localhost/api/admin/expired-cta", {
+        method: "PUT",
+        body: buildAdminExpiredCtaPutBody(payload),
+        headers: { "content-type": "application/json" },
+      })
+    );
+    expect(putRes.status).toBe(200);
+    const body = await putRes.json();
+    expect(body.config.ctaHeadline).toBe(EXPIRED_CTA_DEFAULT_HEADLINE);
+    expect(body.config.buttonLabel).toBe(EXPIRED_CTA_DEFAULT_BUTTON_LABEL);
+    expect(body.config.url).toMatch(/^https:\/\/iptvwebplayer\.org/);
   });
 });

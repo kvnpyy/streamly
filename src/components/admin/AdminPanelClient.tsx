@@ -4,6 +4,10 @@ import { ExpiredCtaPreview } from "@/components/admin/ExpiredCtaPreview";
 import { SectionHeader } from "@/components/SectionHeader";
 import { refreshSitePublicConfig } from "@/lib/site-public-config-context";
 import { buildAdminExpiredCtaPutBody } from "@/lib/admin-expired-cta-put-body";
+import {
+  EXPIRED_CTA_DEFAULT_BUTTON_LABEL,
+  EXPIRED_CTA_DEFAULT_HEADLINE,
+} from "@/lib/expired-cta-admin-defaults";
 import type { SiteExpiredCtaDbConfig } from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
 import {
@@ -473,11 +477,28 @@ export function AdminPanelClient() {
             <Toggle
               label="Show expired-subscription partner button"
               value={cta.enabled}
-              onChange={(v) => setCta((c) => ({ ...c, enabled: v }))}
+              onChange={(v) =>
+                setCta((c) => ({
+                  ...c,
+                  enabled: v,
+                  ctaHeadline:
+                    v && !c.ctaHeadline.trim() ? EXPIRED_CTA_DEFAULT_HEADLINE : c.ctaHeadline,
+                  buttonLabel:
+                    v && !c.buttonLabel.trim() ? EXPIRED_CTA_DEFAULT_BUTTON_LABEL : c.buttonLabel,
+                }))
+              }
             />
-            <Field label="Headline" value={cta.ctaHeadline} onChange={(v) => setCta((c) => ({ ...c, ctaHeadline: v }))} />
+            <Field
+              label={cta.enabled ? "Headline (required)" : "Headline"}
+              value={cta.ctaHeadline}
+              onChange={(v) => setCta((c) => ({ ...c, ctaHeadline: v }))}
+            />
             <Field label="Subtext (optional)" value={cta.ctaSubtext} onChange={(v) => setCta((c) => ({ ...c, ctaSubtext: v }))} />
-            <Field label="Button label" value={cta.buttonLabel} onChange={(v) => setCta((c) => ({ ...c, buttonLabel: v }))} />
+            <Field
+              label={cta.enabled ? "Button label (required)" : "Button label"}
+              value={cta.buttonLabel}
+              onChange={(v) => setCta((c) => ({ ...c, buttonLabel: v }))}
+            />
             <Field
               label="Target URL (https only)"
               value={cta.url}

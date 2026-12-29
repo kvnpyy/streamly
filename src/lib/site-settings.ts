@@ -7,7 +7,15 @@ import {
   resolveIptvSubscriptionExpiredCta,
   type ResolvedIptvSubscriptionExpiredCta,
 } from "@/lib/iptv-subscription-partner-offer";
-import { coerceHttpsUrlInput, parseHttpsUrlOnly } from "@/lib/safe-https-url";
+import {
+  EXPIRED_CTA_DEFAULT_BUTTON_LABEL,
+  EXPIRED_CTA_DEFAULT_HEADLINE,
+} from "@/lib/expired-cta-admin-defaults";
+import {
+  parseAdminHttpsUrl,
+  parseHttpsUrlOnly,
+  sanitizeAdminHttpsUrlInput,
+} from "@/lib/safe-https-url";
 import { eq } from "drizzle-orm";
 
 export const SITE_SETTING_ANNOUNCEMENT = "announcement";
@@ -130,10 +138,10 @@ export function validateExpiredCtaPayload(
   }
   const o = body as Record<string, unknown>;
   const enabled = Boolean(o.enabled);
-  const ctaHeadline = String(o.ctaHeadline ?? "").trim();
+  let ctaHeadline = String(o.ctaHeadline ?? "").trim();
   const ctaSubtext = String(o.ctaSubtext ?? "").trim();
-  const buttonLabel = String(o.buttonLabel ?? "").trim();
-  const urlRaw = coerceHttpsUrlInput(String(o.url ?? ""));
+  let buttonLabel = String(o.buttonLabel ?? "").trim();
+  const urlStoredRaw = sanitizeAdminHttpsUrlInput(String(o.url ?? ""));
   const buttonBadge = String(o.buttonBadge ?? "").trim();
 
   if (!enabled) {
@@ -144,21 +152,26 @@ export function validateExpiredCtaPayload(
         ctaHeadline,
         ctaSubtext,
         buttonLabel,
-        url: urlRaw,
+        url: urlStoredRaw,
         buttonBadge,
       },
     };
   }
 
-  const url = parseHttpsUrlOnly(urlRaw);
+  const url = parseAdminHttpsUrl(String(o.url ?? ""));
   if (!url) {
     return { ok: false, error: "CTA URL must be a valid https link" };
   }
-  if (!ctaHeadline || !buttonLabel) {
-    return { ok: false, error: "Headline and button label are required when enabled" };
-  }
+  if (!ctaHeadline) ctaHeadline = EXPIRED_CTA_DEFAULT_HEADLINE;
+  if (!buttonLabel) buttonLabel = EXPIRED_CTA_DEFAULT_BUTTON_LABEL;
 
-  if (!resolveIptvSubscriptionExpiredCta({ ctaHeadline, buttonLabel, url, buttonBadge })) {
+  const resolved = resolveIptvSubscriptionExpiredCta({
+    ctaHeadline,
+    buttonLabel,
+    url,
+    buttonBadge,
+  });
+  if (!resolved) {
     return { ok: false, error: "CTA fields failed validation" };
   }
 
