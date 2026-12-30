@@ -40,7 +40,13 @@ const LiveCategoryOverlayHost = dynamic(
   { ssr: false, loading: () => null }
 );
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  footer,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const tv = useTvBrowser();
@@ -113,6 +119,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
             <div className="relative z-10 flex-1 flex flex-col items-center justify-start sm:justify-center overflow-y-auto py-6 sm:py-10 px-3 sm:px-6">
               <StreamlyOnboardingConnect />
+              {footer ? (
+                <div className="w-full max-w-lg mt-8 text-center">{footer}</div>
+              ) : null}
             </div>
           </main>
           <PlayerOverlay />
@@ -162,6 +171,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         >
           <BrowseMountGate frozen={playerOpen}>{children}</BrowseMountGate>
+          {footer}
         </div>
       </main>
     );
@@ -207,6 +217,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <CommunityDiscordStrip className="mb-4" />
         <BrowseMountGate frozen={playerOpen}>{children}</BrowseMountGate>
+        {footer}
       </div>
     </main>
   );

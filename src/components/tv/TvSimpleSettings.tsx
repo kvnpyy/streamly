@@ -2,6 +2,7 @@
 
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
 import { TvSpatialGrid } from "@/components/TvSpatialGrid";
+import { trackPlaylistAdded } from "@/lib/analytics";
 import {
   activateSavedProviderAccount,
   fetchSavedProviderAccounts,
@@ -208,6 +209,7 @@ export function TvSimpleSettings() {
         throw new Error(data.error || `Failed to add playlist (${r.status}).`);
       }
       if (data.id) await activatePlaylist(data.id);
+      trackPlaylistAdded("xtream");
       setAddServer("");
       setAddUsername("");
       setAddPassword("");

@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
 import { AppShell } from "@/components/AppShell";
+import { PoweredByStreamlyLink } from "@/components/PoweredByStreamlyLink";
+import type { Metadata } from "next";
 import { SITE_NAME } from "@/lib/site-brand";
 
 export const metadata: Metadata = {
@@ -9,5 +10,15 @@ export const metadata: Metadata = {
 };
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <AppShell
+      footer={
+        <footer className="mt-auto pt-6 pb-2 text-center sm:text-left">
+          <PoweredByStreamlyLink />
+        </footer>
+      }
+    >
+      {children}
+    </AppShell>
+  );
 }

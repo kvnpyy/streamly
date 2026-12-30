@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/BrandMark";
+import { PoweredByStreamlyLink } from "@/components/PoweredByStreamlyLink";
 import { CommunityGitHubFeedbackLink } from "@/components/CommunityGitHubFeedbackLink";
 import { CommunityGitHubLink } from "@/components/CommunityGitHubLink";
 import { SITE_NAME } from "@/lib/site-brand";
@@ -50,13 +51,16 @@ export function BlogShell({
         </div>
       </header>
       <main className="max-w-3xl mx-auto px-4 py-10 sm:py-14">{children}</main>
-      <footer className="max-w-3xl mx-auto px-4 pb-12 text-xs text-(--text-muted) border-t border-white/8 pt-8 mt-4">
+      <footer className="max-w-3xl mx-auto px-4 pb-12 text-xs text-(--text-muted) border-t border-white/8 pt-8 mt-4 space-y-3">
         <Link
           href={backHref}
           className="hover:text-(--text) underline underline-offset-2"
         >
           ← {backLabel ?? `Back to ${SITE_NAME}`}
         </Link>
+        <p>
+          <PoweredByStreamlyLink />
+        </p>
       </footer>
     </div>
   );

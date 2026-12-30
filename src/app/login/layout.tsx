@@ -1,3 +1,4 @@
+import { PoweredByStreamlyLink } from "@/components/PoweredByStreamlyLink";
 import type { Metadata } from "next";
 import { absoluteSiteUrl, SITE_NAME } from "@/lib/site-brand";
 
@@ -29,5 +30,12 @@ export const metadata: Metadata = {
 };
 
 export default function LoginLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <div className="min-h-screen flex flex-col">
+      <div className="flex-1 min-h-0">{children}</div>
+      <footer className="py-4 text-center">
+        <PoweredByStreamlyLink />
+      </footer>
+    </div>
+  );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { trackExpiredCtaClicked } from "@/lib/analytics";
 import { SUBSCRIPTION_EXPIRED_RENEW_LINE } from "@/lib/iptv-subscription-expired";
 import { IPTV_EXPIRED_CTA_FOCUS_ATTR } from "@/lib/iptv-expired-overlay-focus";
 import { useSitePublicConfig } from "@/lib/site-public-config-context";
@@ -93,6 +94,7 @@ export function IptvSubscriptionExpiredOverlay({
               <div className="mt-4 flex flex-col items-center gap-2">
                 <a
                   href={cta.url}
+                  onClick={() => trackExpiredCtaClicked()}
                   target="_blank"
                   rel={
                     cta.showSponsored

@@ -156,7 +156,9 @@ function LoginPageInner() {
       setAccount(account);
       writeAuthSessionBridge(creds, account);
 
-      await persistIptvAfterBrowserLogin(creds);
+      await persistIptvAfterBrowserLogin(creds, {
+        playlistType: activeTab === "m3u" ? "m3u" : "xtream",
+      });
 
       window.location.assign(`${window.location.origin}/app`);
     } catch (err) {

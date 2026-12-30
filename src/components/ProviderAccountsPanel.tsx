@@ -1,5 +1,6 @@
 "use client";
 
+import { trackPlaylistAdded } from "@/lib/analytics";
 import {
   activateSavedProviderAccount,
   fetchSavedProviderAccount,
@@ -318,6 +319,7 @@ export function ProviderAccountsPanel() {
       }
 
       const newId = data.id;
+      trackPlaylistAdded("xtream");
       setAddSuccess("Playlist added successfully!");
       resetAddForm();
 

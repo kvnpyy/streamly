@@ -2,6 +2,7 @@
 
 import { BrandMark } from "@/components/BrandMark";
 import { useTvBrowser } from "@/components/TvBrowserProvider";
+import { PoweredByStreamlyLink } from "@/components/PoweredByStreamlyLink";
 import { UserContentDisclaimer } from "@/components/UserContentDisclaimer";
 import {
   TV_INSTALL_HEADLINE,
@@ -241,6 +242,9 @@ export function TvInstallLanding() {
           <Link href="/login" className="underline underline-offset-2 hover:text-(--text) landing-focus-ring">
             Sign in
           </Link>
+        </p>
+        <p className="mt-3 text-center">
+          <PoweredByStreamlyLink />
         </p>
       </main>
     </div>

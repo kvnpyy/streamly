@@ -25,7 +25,7 @@ Copy `.env.example` to `.env` on the host and set at minimum:
 Optional: `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`, `NEXT_PUBLIC_LEGAL_PROVINCE` (Canadian province for governing-law copy on `/legal/*`).  
 `NEXT_PUBLIC_SITE_URL` — canonical / OG / sitemap (defaults to `https://iptvwebplayer.org` in app config if unset).  
 `NEXT_PUBLIC_SHOW_COOKIE_CONSENT=1` — EU-style banner; when set, **Google Analytics only loads after “Accept all”**.  
-`NEXT_PUBLIC_GA_MEASUREMENT_ID` — GA4 id; set empty to disable analytics locally.  
+`NEXT_PUBLIC_GA_ID` — GA4 id for production (`G-29BPRZW3R6` on iptvwebplayer.org); leave unset on forks. Analytics only fire when the site hostname matches `NEXT_PUBLIC_GA_ALLOWED_HOSTS` (default official domains). Legacy: `NEXT_PUBLIC_GA_MEASUREMENT_ID`.  
 `AUTH_RATE_LIMIT_DISABLED=1` — disables per-IP limits on register / verify / resend / forgot / reset (local debugging only).  
 `AUTH_RATE_WINDOW_MS` / `AUTH_RATE_MAX_PER_WINDOW` — tune the default auth rate limiter (see `src/lib/auth-rate-limit.ts`).
 
