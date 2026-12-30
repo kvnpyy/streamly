@@ -8,8 +8,13 @@ export function normalizeDiscoveryTitle(raw: string): string {
   return s;
 }
 
-export function extractYear(value?: string | null): string | undefined {
-  if (!value?.trim()) return undefined;
-  const m = value.match(/\b(19|20)\d{2}\b/);
+export function extractYear(
+  value?: string | number | null
+): string | undefined {
+  // Xtream / TMDB fields are sometimes numbers; never call .trim on non-strings.
+  if (value == null) return undefined;
+  const s = typeof value === "string" ? value.trim() : String(value).trim();
+  if (!s) return undefined;
+  const m = s.match(/\b(19|20)\d{2}\b/);
   return m?.[0];
 }

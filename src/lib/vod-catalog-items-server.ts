@@ -70,17 +70,18 @@ function idsForCategory(
 }
 
 function parseReleaseYear(item: {
-  year?: string;
+  year?: string | number;
   releaseDate?: string;
   release_date?: string;
   name?: string;
 }): number {
   const rd = item.releaseDate || item.release_date;
   if (rd) {
-    const y = parseInt(rd.slice(0, 4), 10);
+    const y = parseInt(safeStr(rd).slice(0, 4), 10);
     if (y > 1900) return y;
   }
-  const y = item.year?.trim();
+  // Providers sometimes send year as a number (Sentry JAVASCRIPT-NEXTJS-5M).
+  const y = safeStr(item.year).trim();
   if (y && /^\d{4}$/.test(y)) return parseInt(y, 10);
   const m = item.name?.match(/\b(19|20)\d{2}\b/);
   if (m) return parseInt(m[0]!, 10);

@@ -209,6 +209,44 @@ describe("listVodItemsFromBundle", () => {
     expect(page.items.map((m) => m.stream_id)).toEqual([11, 10]);
   });
 
+  it("sorts by release date when year is a number (Xtream quirk)", () => {
+    const streams: VodStream[] = [
+      {
+        num: 10,
+        stream_id: 10,
+        name: "Old Film",
+        // Providers sometimes send year as a number — must not call .trim on it.
+        year: 2010 as unknown as string,
+        stream_type: "movie",
+        category_id: "10",
+        stream_icon: "",
+        added: "",
+      },
+      {
+        num: 11,
+        stream_id: 11,
+        name: "New Film",
+        year: 2024 as unknown as string,
+        stream_type: "movie",
+        category_id: "10",
+        stream_icon: "",
+        added: "",
+      },
+    ];
+    const bundle: VodCatalogBundle = {
+      categories: [{ category_id: "10", category_name: "Action", parent_id: 0 }],
+      streams,
+      countByCategoryId: { "10": 2 },
+      idsByCategory: { "10": [10, 11] },
+    };
+    const page = listVodItemsFromBundle(bundle, vodStreamByIdMap(streams), {
+      categoryId: "all",
+      sort: "release_date",
+      limit: 10,
+    });
+    expect(page.items.map((m) => m.stream_id)).toEqual([11, 10]);
+  });
+
   it("materializes explicit ids", () => {
     const page = listVodItemsFromBundle(vodBundle, byId, {
       streamIds: [2, 1],

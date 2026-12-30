@@ -6,6 +6,7 @@ import {
   type MatchedCollectionPart,
   type MovieCollectionResponse,
 } from "@/lib/movie-collection";
+import { safeStr } from "@/lib/utils";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useQuery } from "@tanstack/react-query";
 
@@ -13,7 +14,8 @@ export type UseMovieCollectionParams = {
   enabled: boolean;
   creds: XtreamCredentials | null;
   title: string;
-  year?: string;
+  /** Providers sometimes send year as a number; coerce before trim. */
+  year?: string | number | null;
   tmdbId?: string | null;
   streamId?: number;
   safe: boolean;
@@ -52,6 +54,14 @@ async function fetchMovieCollection(
   };
 }
 
+/** Normalize provider year fields that may be number | string | null. */
+export function normalizeMovieYear(
+  year: string | number | null | undefined
+): string | undefined {
+  const trimmed = safeStr(year).trim();
+  return trimmed || undefined;
+}
+
 export function useMovieCollection(p: UseMovieCollectionParams): {
   collectionName: string | null;
   parts: MatchedCollectionPart[];
@@ -59,7 +69,7 @@ export function useMovieCollection(p: UseMovieCollectionParams): {
   hasOthers: boolean;
 } {
   const title = p.title.trim();
-  const year = p.year?.trim() || undefined;
+  const year = normalizeMovieYear(p.year);
   const tmdbId = p.tmdbId?.trim() || undefined;
   const query = useQuery({
     queryKey: [
