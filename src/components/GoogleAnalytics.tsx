@@ -1,6 +1,6 @@
 "use client";
 
-import { gaMeasurementId } from "@/lib/analytics";
+import { gaMeasurementId, isGaAllowedHostname } from "@/lib/analytics";
 import {
   COOKIE_CONSENT_CHANGED_EVENT,
   cookieConsentAllowsAnalytics,
@@ -10,13 +10,8 @@ import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-declare global {
-  interface Window {
-    gtag?: (...args: unknown[]) => void;
-  }
-}
-
 function sendGaPageView(measurementId: string, pagePath: string) {
+  if (!isGaAllowedHostname(window.location.hostname)) return;
   window.gtag?.("event", "page_view", {
     send_to: measurementId,
     page_path: pagePath,
@@ -25,12 +20,15 @@ function sendGaPageView(measurementId: string, pagePath: string) {
 
 export function GoogleAnalytics() {
   const id = gaMeasurementId();
+  const hostnameAllowed =
+    typeof window !== "undefined" &&
+    isGaAllowedHostname(window.location.hostname);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [allowScripts, setAllowScripts] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || !hostnameAllowed) return;
 
     const sync = () => {
       if (!isCookieConsentBannerEnabled()) {
@@ -43,16 +41,16 @@ export function GoogleAnalytics() {
     sync();
     window.addEventListener(COOKIE_CONSENT_CHANGED_EVENT, sync);
     return () => window.removeEventListener(COOKIE_CONSENT_CHANGED_EVENT, sync);
-  }, [id]);
+  }, [hostnameAllowed, id]);
 
   useEffect(() => {
-    if (!id || !allowScripts || !pathname) return;
+    if (!id || !hostnameAllowed || !allowScripts || !pathname) return;
     const query = searchParams?.toString();
     const pagePath = query ? `${pathname}?${query}` : pathname;
     sendGaPageView(id, pagePath);
-  }, [allowScripts, id, pathname, searchParams]);
+  }, [allowScripts, hostnameAllowed, id, pathname, searchParams]);
 
-  if (!id || !allowScripts) return null;
+  if (!id || !hostnameAllowed || !allowScripts) return null;
 
   return (
     <>

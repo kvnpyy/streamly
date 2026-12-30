@@ -199,7 +199,9 @@ export function StreamlyOnboardingConnect() {
       setCreds(creds);
       setAccount(account);
       writeAuthSessionBridge(creds, account);
-      await persistIptvAfterBrowserLogin(creds);
+      await persistIptvAfterBrowserLogin(creds, {
+        playlistType: activeTab === "m3u" ? "m3u" : "xtream",
+      });
       setLoading(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Login failed";

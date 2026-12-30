@@ -168,7 +168,9 @@ Copy `.env.example` and fill in at minimum:
 | `NEXT_PUBLIC_DISCOVERY_SHELVES` | optional | Set to `0` to disable discovery shelves (enabled by default) |
 | `DISCOVERY_CRON_SECRET` | optional | Protects `POST /api/discovery/sync-tmdb` and `sync-sports` when set |
 | `NEXT_PUBLIC_DISCOVERY_REGION` | optional | Region code for **Trending in …** home shelf (default `US`) |
-| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | optional | GA4 measurement ID — leave unset to disable analytics |
+| `NEXT_PUBLIC_GA_ID` | optional | GA4 measurement ID — only loads on allowed hostnames; leave unset on forks/self-host |
+| `NEXT_PUBLIC_GA_ALLOWED_HOSTS` | optional | Comma-separated hostnames allowed to send GA (default: `iptvwebplayer.org,www.iptvwebplayer.org`) |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | optional | Legacy alias for `NEXT_PUBLIC_GA_ID` |
 | `STREAM_VOD_TRANSCODE` + `NEXT_PUBLIC_VOD_TRANSCODE` | optional | Server-side MKV → HLS via **ffmpeg** (see below) |
 
 See `.env.example` for the full list with comments.

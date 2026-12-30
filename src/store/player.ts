@@ -1,5 +1,6 @@
 "use client";
 
+import { trackStreamStarted } from "@/lib/analytics";
 import { liveChannelFlipDebounceMs } from "@/lib/tv-playback-tune";
 import { create } from "zustand";
 
@@ -142,6 +143,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     if (playlist) {
       index = playlist.items.findIndex((p) => sourcesMatchInPlaylist(s, p));
     }
+    trackStreamStarted(s.kind === "movie" ? "vod" : s.kind);
     set({ current: s, open: true, playlist, index });
   },
   flip: (delta, opts) => {

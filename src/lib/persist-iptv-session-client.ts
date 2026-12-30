@@ -1,3 +1,4 @@
+import { trackPlaylistAdded } from "@/lib/analytics";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { providerLabelFromCreds } from "@/lib/provider-account-label";
 import { pollStreamSession } from "@/lib/poll-stream-session";
@@ -9,7 +10,8 @@ import { usePrefs } from "@/store/preferences";
  * from session bootstrap (stale device cookies must not overwrite server creds).
  */
 export async function persistIptvAfterBrowserLogin(
-  creds: XtreamCredentials
+  creds: XtreamCredentials,
+  opts?: { playlistType?: "xtream" | "m3u" }
 ): Promise<void> {
   const origin = window.location.origin;
   const streamUser = await pollStreamSession();
@@ -35,6 +37,7 @@ export async function persistIptvAfterBrowserLogin(
     }
     if (typeof paJson.id === "string") {
       usePrefs.getState().setActiveSavedProviderAccountId(paJson.id);
+      trackPlaylistAdded(opts?.playlistType ?? "xtream");
       // Broadcast to any mounted PlaylistSwitcher / ProviderAccountsPanel
       // so they refetch without needing access to the QueryClient here.
       if (typeof window !== "undefined") {

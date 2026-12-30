@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/BrandMark";
+import { PoweredByStreamlyLink } from "@/components/PoweredByStreamlyLink";
 import { CommunityDiscordLink } from "@/components/CommunityDiscordLink";
 import { CommunityGitHubFeedbackLink } from "@/components/CommunityGitHubFeedbackLink";
 import { CommunityGitHubLink } from "@/components/CommunityGitHubLink";
@@ -443,6 +444,9 @@ export function ProductLandingPage({
           </div>
           <p className="text-center sm:text-left text-xs text-(--text-muted)">
             {SITE_NAME} · iptvwebplayer.org
+          </p>
+          <p className="text-center sm:text-left">
+            <PoweredByStreamlyLink />
           </p>
         </div>
       </footer>
