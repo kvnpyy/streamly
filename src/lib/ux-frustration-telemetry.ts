@@ -133,8 +133,11 @@ export function reportUxSeekOutcome(input: {
 }
 
 function readReloadMemory(): ReloadMemory | null {
-  if (typeof sessionStorage === "undefined") return null;
   try {
+    // Do not touch bare `sessionStorage` / `typeof sessionStorage` here:
+    // Chrome throws SecurityError on the getter in sandboxed iframes /
+    // opaque origins, and typeof does not suppress that. safeSessionStorage
+    // already resolves storage inside its own try/catch.
     const raw = safeSessionStorage.getItem(RELOAD_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ReloadMemory;
