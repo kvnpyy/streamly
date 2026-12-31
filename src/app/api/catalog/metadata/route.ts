@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { resolveVodCatalogMetadata } from "@/lib/vod-metadata/resolve-server";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
 import { NextRequest, NextResponse } from "next/server";
@@ -15,6 +16,14 @@ function parseKind(raw: string | null): VodCatalogKind | null {
  * GET /api/catalog/metadata?kind=movie&title=&year=&imdbId=&tmdbId=&resumeSeason=&resumeEpisode=
  */
 export async function GET(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
   const sp = req.nextUrl.searchParams;
   const kind = parseKind(sp.get("kind"));
   const title = sp.get("title")?.trim() ?? "";

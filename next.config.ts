@@ -136,6 +136,18 @@ const nextConfig: NextConfig = {
     { source: "/app", headers: [...noStoreDocument] },
     { source: "/app/:path*", headers: [...noStoreDocument] },
     { source: "/play", headers: [...noStoreDocument] },
+    {
+      source: "/app/admin/:path*",
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    },
+    {
+      source: "/app/admin",
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    },
+    {
+      source: "/api/:path*",
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    },
   ],
 };
 
