@@ -4,6 +4,12 @@ import { trackStreamStarted } from "@/lib/analytics";
 import { liveChannelFlipDebounceMs } from "@/lib/tv-playback-tune";
 import { create } from "zustand";
 
+export type PlayerPlaybackFallback = {
+  url: string;
+  sourceLabel: string;
+  containerExt?: string;
+};
+
 export type PlayerSource = {
   kind: "live" | "movie" | "series";
   id: number;
@@ -18,6 +24,10 @@ export type PlayerSource = {
   durationSec?: number;
   /** TMDB movie id when the panel or collection lookup already knows it. */
   tmdbId?: string;
+  /** Admin multi-source resolver — label for the active stream URL. */
+  sourceLabel?: string;
+  /** Remaining URLs to try when playback fails (admin resolver + playlist fallback). */
+  playbackFallbacks?: PlayerPlaybackFallback[];
 };
 
 function sourcesMatchInPlaylist(needle: PlayerSource, item: PlayerSource): boolean {
@@ -45,6 +55,8 @@ type PlayerState = {
   /** Index of `current` inside the playlist, or -1 if not in one. */
   index: number;
   play: (s: PlayerSource, opts?: { playlist?: PlayerPlaylist }) => void;
+  /** Advance to the next fallback URL for the current title (admin resolver). */
+  tryNextPlaybackFallback: () => boolean;
   flip: (delta: number, opts?: PlayerFlipOptions) => void;
   close: () => void;
 };
@@ -145,6 +157,22 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     }
     trackStreamStarted(s.kind === "movie" ? "vod" : s.kind);
     set({ current: s, open: true, playlist, index });
+  },
+  tryNextPlaybackFallback: () => {
+    const { current } = get();
+    const queue = current?.playbackFallbacks;
+    if (!current || !queue?.length) return false;
+    const [next, ...rest] = queue;
+    set({
+      current: {
+        ...current,
+        url: next.url,
+        sourceLabel: next.sourceLabel,
+        containerExt: next.containerExt ?? current.containerExt,
+        playbackFallbacks: rest,
+      },
+    });
+    return true;
   },
   flip: (delta, opts) => {
     const { playlist, open } = get();

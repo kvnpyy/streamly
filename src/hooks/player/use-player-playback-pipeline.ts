@@ -741,6 +741,9 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
         ) {
           return;
         }
+        if (!isLive && usePlayer.getState().tryNextPlaybackFallback()) {
+          return;
+        }
         setStalled(false);
         setLoading(false);
         setError(message);

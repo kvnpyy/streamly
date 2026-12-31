@@ -23,6 +23,8 @@ import { PUT as putAnnouncement } from "./announcement/route";
 import { PUT as putCta } from "./expired-cta/route";
 import { GET as getPublic } from "../site/public-config/route";
 import { GET as getExpiredCta } from "./expired-cta/route";
+import { GET as getStreamSources, PUT as putStreamSources } from "./stream-sources/route";
+import { POST as postPlaybackResolve } from "./playback/resolve/route";
 import {
   buildAdminExpiredCtaPutBody,
   type AdminExpiredCtaPutPayload,
@@ -106,6 +108,55 @@ describe("admin API authorization", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.users).toBeDefined();
+  });
+
+  it("forbids non-admin on stream sources", async () => {
+    sessionEmail = "stranger@example.com";
+    expect((await getStreamSources()).status).toBe(403);
+  });
+
+  it("allows owner to save stream sources", async () => {
+    const putRes = await putStreamSources(
+      new NextRequest("http://localhost/api/admin/stream-sources", {
+        method: "PUT",
+        headers: {
+          origin: "http://localhost",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          sources: [
+            {
+              id: "s1",
+              name: "Lab",
+              enabled: true,
+              baseUrl: "https://example.com",
+              protocol: "stremio_addon",
+              sortOrder: 0,
+            },
+          ],
+        }),
+      })
+    );
+    expect(putRes.status).toBe(200);
+    const list = await getStreamSources();
+    expect(list.status).toBe(200);
+    const body = (await list.json()) as { sources: Array<{ name: string }> };
+    expect(body.sources[0]?.name).toBe("Lab");
+  });
+
+  it("returns empty resolve when no sources return streams", async () => {
+    const res = await postPlaybackResolve(
+      new NextRequest("http://localhost/api/admin/playback/resolve", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "movie",
+          imdbId: "tt0111161",
+        }),
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { streams: unknown[] };
+    expect(body.streams).toEqual([]);
   });
 });
 
