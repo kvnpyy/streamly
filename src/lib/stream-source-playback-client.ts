@@ -74,7 +74,12 @@ export async function resolveCatalogStreamPlayback(
     };
   }
   const data = (await res.json()) as {
-    streams?: Array<{ url: string; sourceName?: string; sourceLabel?: string }>;
+    streams?: Array<{
+      url: string;
+      sourceName?: string;
+      sourceLabel?: string;
+      embed?: boolean;
+    }>;
   };
   const streams = data.streams ?? [];
   if (!streams.length) {
@@ -99,8 +104,13 @@ export async function resolveCatalogStreamPlayback(
     }),
     url: first.url,
     sourceLabel: labelOf(first),
+    embedPlayback: first.embed === true,
     playbackFallbacks: [
-      ...rest.map((s) => ({ url: s.url, sourceLabel: labelOf(s) })),
+      ...rest.map((s) => ({
+        url: s.url,
+        sourceLabel: labelOf(s),
+        embedPlayback: s.embed === true,
+      })),
       ...(playlistFallback ? [playlistFallback] : []),
     ],
   };

@@ -63,6 +63,7 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
       poster: poster ?? undefined,
       url: result.source.url,
       sourceLabel: result.source.sourceLabel,
+      embedPlayback: result.source.embedPlayback,
       playbackFallbacks: result.source.playbackFallbacks,
     });
   }

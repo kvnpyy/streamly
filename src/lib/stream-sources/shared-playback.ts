@@ -6,14 +6,16 @@ import type { ResolvedPlaybackStream } from "@/lib/stream-sources/types";
 export type SharedResolvedStream = {
   url: string;
   sourceLabel: string;
+  embed?: boolean;
 };
 
 export function toSharedPlaybackStreams(
   rows: ResolvedPlaybackStream[]
 ): SharedResolvedStream[] {
   return rows.map((row) => ({
-    url: buildDirectSourceProxyUrl(row.url),
+    url: row.embed ? row.url : buildDirectSourceProxyUrl(row.url),
     sourceLabel: row.sourceName,
+    embed: row.embed === true,
   }));
 }
 

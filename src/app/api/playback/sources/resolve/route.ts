@@ -42,7 +42,12 @@ export async function POST(req: NextRequest) {
   const result = await resolveSharedPlayback(session, req, ref, o);
   const configs = await listAdminStreamSources();
   const forbidden = configs.flatMap((c) =>
-    [c.baseUrl, c.streamUrlTemplate].filter(Boolean) as string[]
+    [
+      c.baseUrl,
+      c.streamUrlTemplate,
+      c.embedMovieUrlTemplate,
+      c.embedTvUrlTemplate,
+    ].filter(Boolean) as string[]
   );
   if (!result.ok) {
     return privateJson(

@@ -286,6 +286,21 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
 
   useEffect(() => {
     if (!open || !current) return;
+    if (current.embedPlayback) {
+      const video = videoRef.current;
+      if (video) {
+        pauseVideoElement(video);
+        const hls = hlsRef.current;
+        if (hls) {
+          releaseHlsOnTeardown(hls, video);
+          hlsRef.current = null;
+        }
+      }
+      return () => {
+        const v = videoRef.current;
+        if (v) pauseVideoElement(v);
+      };
+    }
     if (creds) {
       scheduleIptvSubscriptionPlaybackRecheck(
         creds,

@@ -112,11 +112,13 @@ export function AdminStreamSourcesPanel() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-(--text-dim) max-w-2xl">
-        Private resolver URLs for your own licensed addons (Jellyfin, Plex, etc.).
-        Nothing is preconfigured — only you manage sources here. Grant specific
-        signed-in accounts below when you want them to resolve through a source.
-        Enable Sources mode per account to swap Movies and TV Shows to catalog
-        browsing while Live TV stays on IPTV.
+        Private resolver URLs for your own licensed addons, or embed-player pages
+        on your own network or domain. Nothing is preconfigured — only you manage
+        sources here. Grant specific signed-in accounts below when you want them to
+        resolve through a source. Enable Sources mode per account to swap Movies and
+        TV Shows to catalog browsing while Live TV stays on IPTV. Embed player
+        templates are expanded in the viewer&apos;s browser — the filled page URL is
+        visible there, unlike proxied stream-type sources.
       </p>
       <label className="flex items-center gap-2 text-sm max-w-2xl">
         <input
@@ -187,38 +189,70 @@ export function AdminStreamSourcesPanel() {
                 value={row.name}
                 onChange={(e) => updateRow(row.id, { name: e.target.value })}
               />
-              <input
-                className="w-full rounded-lg border border-(--line) bg-(--bg-2) px-3 py-2 text-sm font-mono"
-                placeholder="https://your-addon-host"
-                value={row.baseUrl}
-                onChange={(e) => updateRow(row.id, { baseUrl: e.target.value })}
-              />
               <select
                 className="w-full rounded-lg border border-(--line) bg-(--bg-2) px-3 py-2 text-sm"
                 value={row.protocol}
-                onChange={(e) =>
-                  updateRow(row.id, {
-                    protocol:
-                      e.target.value === "json_template"
-                        ? "json_template"
-                        : "stremio_addon",
-                  })
-                }
+                onChange={(e) => {
+                  const protocol =
+                    e.target.value === "json_template"
+                      ? "json_template"
+                      : e.target.value === "embed_player"
+                        ? "embed_player"
+                        : "stremio_addon";
+                  updateRow(row.id, { protocol });
+                }}
               >
                 <option value="stremio_addon">Stremio addon (/manifest.json)</option>
                 <option value="json_template">Custom JSON URL template</option>
+                <option value="embed_player">Embed player (iframe page URLs)</option>
               </select>
-              {row.protocol === "json_template" ? (
-                <input
-                  className="w-full rounded-lg border border-(--line) bg-(--bg-2) px-3 py-2 text-sm font-mono"
-                  placeholder="{base}/stream/{type}/{id}.json"
-                  value={row.streamUrlTemplate ?? ""}
-                  onChange={(e) =>
-                    updateRow(row.id, { streamUrlTemplate: e.target.value })
-                  }
-                />
-              ) : null}
-              {row.name && row.baseUrl ? (
+              {row.protocol === "embed_player" ? (
+                <>
+                  <input
+                    className="w-full rounded-lg border border-(--line) bg-(--bg-2) px-3 py-2 text-sm font-mono"
+                    placeholder="http://media.local/embed/movie/{tmdbId}"
+                    value={row.embedMovieUrlTemplate ?? ""}
+                    onChange={(e) =>
+                      updateRow(row.id, {
+                        embedMovieUrlTemplate: e.target.value,
+                      })
+                    }
+                  />
+                  <input
+                    className="w-full rounded-lg border border-(--line) bg-(--bg-2) px-3 py-2 text-sm font-mono"
+                    placeholder="http://media.local/embed/tv/{tmdbId}/{season}/{episode}"
+                    value={row.embedTvUrlTemplate ?? ""}
+                    onChange={(e) =>
+                      updateRow(row.id, { embedTvUrlTemplate: e.target.value })
+                    }
+                  />
+                </>
+              ) : (
+                <>
+                  <input
+                    className="w-full rounded-lg border border-(--line) bg-(--bg-2) px-3 py-2 text-sm font-mono"
+                    placeholder="https://addon-host"
+                    value={row.baseUrl}
+                    onChange={(e) =>
+                      updateRow(row.id, { baseUrl: e.target.value })
+                    }
+                  />
+                  {row.protocol === "json_template" ? (
+                    <input
+                      className="w-full rounded-lg border border-(--line) bg-(--bg-2) px-3 py-2 text-sm font-mono"
+                      placeholder="{base}/stream/{type}/{id}.json"
+                      value={row.streamUrlTemplate ?? ""}
+                      onChange={(e) =>
+                        updateRow(row.id, { streamUrlTemplate: e.target.value })
+                      }
+                    />
+                  ) : null}
+                </>
+              )}
+              {row.name &&
+              (row.protocol === "embed_player"
+                ? row.embedMovieUrlTemplate && row.embedTvUrlTemplate
+                : row.baseUrl) ? (
                 <AdminStreamSourceGrants sourceId={row.id} />
               ) : null}
             </li>

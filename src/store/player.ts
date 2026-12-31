@@ -8,6 +8,7 @@ export type PlayerPlaybackFallback = {
   url: string;
   sourceLabel: string;
   containerExt?: string;
+  embedPlayback?: boolean;
 };
 
 export type PlayerSource = {
@@ -28,6 +29,8 @@ export type PlayerSource = {
   sourceLabel?: string;
   /** Remaining URLs to try when playback fails (admin resolver + playlist fallback). */
   playbackFallbacks?: PlayerPlaybackFallback[];
+  /** Load `url` in a sandboxed iframe instead of the video element. */
+  embedPlayback?: boolean;
 };
 
 function sourcesMatchInPlaylist(needle: PlayerSource, item: PlayerSource): boolean {
@@ -169,6 +172,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
         url: next.url,
         sourceLabel: next.sourceLabel,
         containerExt: next.containerExt ?? current.containerExt,
+        embedPlayback: next.embedPlayback ?? false,
         playbackFallbacks: rest,
       },
     });
