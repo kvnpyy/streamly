@@ -1,6 +1,8 @@
 "use client";
 
 import { AdminStreamSourceGrants } from "@/components/admin/AdminStreamSourceGrants";
+import { AdminOwnSourcesModeToggle } from "@/components/admin/AdminOwnSourcesModeToggle";
+import { streamSourceSaveWarnings } from "@/lib/stream-sources/save-warnings";
 import type { AdminStreamSource } from "@/lib/stream-sources/types";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -120,6 +122,7 @@ export function AdminStreamSourcesPanel() {
         templates are expanded in the viewer&apos;s browser — the filled page URL is
         visible there, unlike proxied stream-type sources.
       </p>
+      <AdminOwnSourcesModeToggle />
       <label className="flex items-center gap-2 text-sm max-w-2xl">
         <input
           type="checkbox"
@@ -249,6 +252,15 @@ export function AdminStreamSourcesPanel() {
                   ) : null}
                 </>
               )}
+              {streamSourceSaveWarnings(row, {
+                siteIsHttps:
+                  typeof window === "undefined" ||
+                  window.location.protocol === "https:",
+              }).map((w) => (
+                <p key={w} className="text-xs text-amber-400" role="status">
+                  {w}
+                </p>
+              ))}
               {row.name &&
               (row.protocol === "embed_player"
                 ? row.embedMovieUrlTemplate && row.embedTvUrlTemplate

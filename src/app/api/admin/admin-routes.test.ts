@@ -144,7 +144,7 @@ describe("admin API authorization", () => {
     expect(body.sources[0]?.name).toBe("Lab");
   });
 
-  it("returns empty resolve when no sources return streams", async () => {
+  it("returns unavailable with a reason when no sources return streams", async () => {
     const res = await postPlaybackResolve(
       new NextRequest("http://localhost/api/admin/playback/resolve", {
         method: "POST",
@@ -154,9 +154,10 @@ describe("admin API authorization", () => {
         }),
       })
     );
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { streams: unknown[] };
-    expect(body.streams).toEqual([]);
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { streams?: unknown[]; message: string };
+    expect(body.streams).toBeUndefined();
+    expect(body.message).toMatch(/No source could play this/);
   });
 });
 

@@ -12,22 +12,25 @@ import {
   fillEmbedPlayerTemplate,
   pickEmbedTemplate,
 } from "@/lib/stream-sources/embed-template";
+import { logSourceResolve } from "@/lib/stream-sources/redact";
 import type {
   AdminStreamSource,
   CatalogPlaybackRef,
   ResolvedPlaybackStream,
 } from "@/lib/stream-sources/types";
 
+export type ResolveLogContext = { userId: string | null };
+
 async function resolveEmbedSource(
   source: AdminStreamSource,
   ref: CatalogPlaybackRef
-): Promise<ResolvedPlaybackStream | null> {
+): Promise<{ row: ResolvedPlaybackStream | null; reason?: string }> {
   const template = pickEmbedTemplate(
     source.embedMovieUrlTemplate,
     source.embedTvUrlTemplate,
     ref
   );
-  if (!template) return null;
+  if (!template) return { row: null, reason: "missing_embed_template" };
   const metaRaw = await fetchCinemetaMeta(ref.kind, ref.imdbId);
   const meta = cinemetaMetaToCatalog(ref.kind, metaRaw);
   const filled = fillEmbedPlayerTemplate(template, {
@@ -36,33 +39,77 @@ async function resolveEmbedSource(
     season: ref.season,
     episode: ref.episode,
   });
-  if (!filled) return null;
+  if (!filled) return { row: null, reason: "template_not_fillable" };
   return {
-    url: filled,
-    sourceId: source.id,
-    sourceName: source.name,
-    qualityScore: 250,
-    latencyMs: 0,
-    embed: true,
+    row: {
+      url: filled,
+      sourceId: source.id,
+      sourceName: source.name,
+      qualityScore: 250,
+      latencyMs: 0,
+      embed: true,
+    },
   };
 }
 
 export async function resolveSourcesSequential(
   sources: AdminStreamSource[],
   ref: CatalogPlaybackRef,
-  fetchFn: FetchFn = defaultFetchWithTimeout
+  fetchFn: FetchFn = defaultFetchWithTimeout,
+  log: ResolveLogContext = { userId: null }
 ): Promise<ResolvedPlaybackStream[]> {
+  if (!sources.length) {
+    logSourceResolve({
+      userId: log.userId,
+      sourceId: null,
+      outcome: "skipped",
+      reason: "no_sources",
+    });
+  }
   for (const source of sources) {
     if (source.protocol === "embed_player") {
-      const row = await resolveEmbedSource(source, ref);
-      if (row) return [row];
+      const { row, reason } = await resolveEmbedSource(source, ref);
+      if (row) {
+        logSourceResolve({
+          userId: log.userId,
+          sourceId: source.id,
+          outcome: "resolved",
+          reason: "embed_player",
+        });
+        return [row];
+      }
+      logSourceResolve({
+        userId: log.userId,
+        sourceId: source.id,
+        outcome: "skipped",
+        reason,
+      });
       continue;
     }
     try {
       const rows = await fetchSourceStreams(source, ref, fetchFn);
-      if (rows.length) return rankResolvedStreams(rows);
+      if (rows.length) {
+        logSourceResolve({
+          userId: log.userId,
+          sourceId: source.id,
+          outcome: "resolved",
+          reason: source.protocol,
+        });
+        return rankResolvedStreams(rows);
+      }
+      logSourceResolve({
+        userId: log.userId,
+        sourceId: source.id,
+        outcome: "skipped",
+        reason: "no_streams_returned",
+      });
     } catch {
-      /* try next source */
+      logSourceResolve({
+        userId: log.userId,
+        sourceId: source.id,
+        outcome: "failed",
+        reason: "request_failed",
+      });
     }
   }
   return [];

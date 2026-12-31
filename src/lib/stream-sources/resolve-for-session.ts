@@ -49,5 +49,7 @@ export async function resolveCatalogPlaybackForSession(
     onlySourceIds?.length && !preferId
       ? ordered.filter((s) => onlySourceIds.includes(s.id))
       : ordered;
-  return resolveSourcesSequential(active, ref, defaultFetchWithTimeout);
+  return resolveSourcesSequential(active, ref, defaultFetchWithTimeout, {
+    userId: session?.user?.id ?? null,
+  });
 }

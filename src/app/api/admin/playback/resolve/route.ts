@@ -2,7 +2,7 @@ import { auth } from "@/auth";
 import { adminJson } from "@/lib/admin-http";
 import { requireStreamlyAdmin } from "@/lib/streamly-admin";
 import { parseCatalogPlaybackRef } from "@/lib/stream-sources/parse-catalog-ref";
-import { resolveCatalogPlaybackForSession } from "@/lib/stream-sources/resolve-for-session";
+import { resolveSharedPlayback } from "@/lib/stream-sources/playback-resolve";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
@@ -31,6 +31,23 @@ export async function POST(req: NextRequest) {
   }
 
   const session = await auth();
-  const streams = await resolveCatalogPlaybackForSession(session, ref);
-  return adminJson({ streams });
+  if (!session?.user?.id) {
+    return adminJson({ error: "Unauthorized" }, { status: 401 });
+  }
+  const result = await resolveSharedPlayback(
+    session,
+    req,
+    ref,
+    body as Record<string, unknown>
+  );
+  if (!result.ok) {
+    return adminJson(
+      { unavailable: true, message: result.message, reason: result.reason },
+      { status: 404 }
+    );
+  }
+  return adminJson({
+    streams: result.streams,
+    usedIptvFallback: result.usedIptvFallback === true,
+  });
 }
