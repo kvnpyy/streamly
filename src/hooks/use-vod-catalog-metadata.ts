@@ -14,7 +14,8 @@ export function useVodCatalogMetadata(opts: {
   enabled?: boolean;
 }) {
   const title = opts.title?.trim() ?? "";
-  const enabled = opts.enabled !== false && Boolean(title);
+  const enabled =
+    opts.enabled !== false && Boolean(title || opts.imdbId?.trim());
 
   return useQuery({
     queryKey: [

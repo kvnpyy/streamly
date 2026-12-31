@@ -1,32 +1,12 @@
+import { auth } from "@/auth";
 import { adminJson } from "@/lib/admin-http";
 import { requireStreamlyAdmin } from "@/lib/streamly-admin";
-import {
-  defaultFetchWithTimeout,
-  resolveCatalogStreamsParallel,
-} from "@/lib/stream-sources/resolver";
-import { listAdminStreamSources } from "@/lib/stream-sources/store";
-import type { CatalogPlaybackRef } from "@/lib/stream-sources/types";
-import { normalizeImdbId } from "@/lib/vod-metadata/match-id";
+import { parseCatalogPlaybackRef } from "@/lib/stream-sources/parse-catalog-ref";
+import { resolveCatalogPlaybackForSession } from "@/lib/stream-sources/resolve-for-session";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function parseRef(body: unknown): CatalogPlaybackRef | null {
-  if (!body || typeof body !== "object") return null;
-  const o = body as Record<string, unknown>;
-  const kind = o.kind === "movie" || o.kind === "series" ? o.kind : null;
-  const imdbId = normalizeImdbId(String(o.imdbId ?? ""));
-  if (!kind || !imdbId) return null;
-  const season = Number(o.season);
-  const episode = Number(o.episode);
-  return {
-    kind,
-    imdbId,
-    season: Number.isFinite(season) ? Math.floor(season) : undefined,
-    episode: Number.isFinite(episode) ? Math.floor(episode) : undefined,
-  };
-}
 
 /** Admin-only multi-source resolve for catalog titles (Stremio-style addons). */
 export async function POST(req: NextRequest) {
@@ -39,7 +19,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return adminJson({ error: "Invalid JSON" }, { status: 400 });
   }
-  const ref = parseRef(body);
+  const ref = parseCatalogPlaybackRef(body);
   if (!ref) {
     return adminJson({ error: "kind and imdbId are required" }, { status: 400 });
   }
@@ -50,11 +30,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const sources = await listAdminStreamSources();
-  const streams = await resolveCatalogStreamsParallel(
-    sources,
-    ref,
-    defaultFetchWithTimeout
-  );
+  const session = await auth();
+  const streams = await resolveCatalogPlaybackForSession(session, ref);
   return adminJson({ streams });
 }

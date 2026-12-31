@@ -1,4 +1,7 @@
-export type StreamSourceProtocol = "stremio_addon" | "json_template";
+export type StreamSourceProtocol =
+  | "stremio_addon"
+  | "json_template"
+  | "embed_player";
 
 export type AdminStreamSource = {
   id: string;
@@ -9,6 +12,10 @@ export type AdminStreamSource = {
   protocol: StreamSourceProtocol;
   /** Used when protocol is json_template — must include {type} and {id}. */
   streamUrlTemplate?: string;
+  /** Embed player — movie page URL template ({tmdbId}, {imdbId}, …). */
+  embedMovieUrlTemplate?: string;
+  /** Embed player — TV episode page URL template ({season}, {episode}, …). */
+  embedTvUrlTemplate?: string;
   sortOrder: number;
 };
 
@@ -18,6 +25,8 @@ export type ResolvedPlaybackStream = {
   sourceName: string;
   qualityScore: number;
   latencyMs: number;
+  /** Browser loads this URL in a sandboxed iframe (not proxied). */
+  embed?: boolean;
 };
 
 export type CatalogPlaybackRef = {
@@ -25,4 +34,28 @@ export type CatalogPlaybackRef = {
   imdbId: string;
   season?: number;
   episode?: number;
+};
+
+export type StreamSourcesAccessPayload = {
+  canUse: boolean;
+  sourcesMode: boolean;
+  grantedSources: Array<{ id: string; name: string }>;
+  iptvFallbackEnabled: boolean;
+};
+
+export type CatalogSourcesBrowseItem = {
+  imdbId: string;
+  title: string;
+  year?: string;
+  poster?: string;
+  rating?: string;
+};
+
+export type StreamSourceGrantView = {
+  userId: string;
+  email: string;
+  name: string | null;
+  grantedByUserId: string;
+  grantedByEmail: string;
+  grantedAt: string;
 };

@@ -101,6 +101,7 @@ import { usePlayerVodResume } from "@/hooks/player/use-player-vod-resume";
 import { usePlayerAutoplayNext } from "@/hooks/player/use-player-autoplay-next";
 import { getSeriesNextEpisode } from "@/lib/player-autoplay-next";
 import { usePlayerVodCues } from "@/hooks/player/use-player-vod-cues";
+import { PlayerEmbedSurface } from "@/components/player/PlayerEmbedSurface";
 import type { PlayerAudioTrack } from "@/lib/player-audio-tracks";
 import {
   normalizePlaybackSpeed,
@@ -540,6 +541,7 @@ export function PlayerOverlay() {
     : "grid size-9 place-items-center rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 text-white transition-colors";
 
   const isLive = current?.kind === "live";
+  const isEmbedVod = Boolean(current?.embedPlayback) && !isLive;
   const creds = useAuth((s) => s.creds);
   const subscriptionGate = useSyncExternalStore(
     subscribeIptvSubscriptionGate,
@@ -3306,22 +3308,31 @@ export function PlayerOverlay() {
 
             <video
               ref={videoRef}
-              poster={isLive || showVodPrepare ? undefined : posterSrc}
+              poster={isLive || showVodPrepare || isEmbedVod ? undefined : posterSrc}
               playsInline
               controls={false}
               preload={silkLikeClient ? "metadata" : "auto"}
-              autoPlay
-              onClick={appleMobileWebKit ? undefined : togglePlay}
+              autoPlay={!isEmbedVod}
+              onClick={appleMobileWebKit || isEmbedVod ? undefined : togglePlay}
               className={cn(
                 "size-full max-h-[100dvh] object-contain bg-black",
                 showVodPrepare && "opacity-0 transition-opacity duration-300",
-                !showVodPrepare && "opacity-100",
-                appleMobileWebKit && "pointer-events-none",
+                !showVodPrepare && !isEmbedVod && "opacity-100",
+                isEmbedVod && "opacity-0 pointer-events-none",
+                appleMobileWebKit && !isEmbedVod && "pointer-events-none",
                 playerImmersive && (tvBrowser || silkLikeClient)
                   ? "cursor-none"
-                  : "cursor-pointer"
+                  : !isEmbedVod && "cursor-pointer"
               )}
             />
+
+            {isEmbedVod && current?.url ? (
+              <PlayerEmbedSurface
+                src={current.url}
+                onBack={requestClose}
+                onFullscreen={fullscreenGestureToggle}
+              />
+            ) : null}
 
             {(livingRoomPlayback || mobileLikeViewport) && !showControls && (
               <button

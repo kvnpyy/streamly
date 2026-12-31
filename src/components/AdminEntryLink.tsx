@@ -1,32 +1,12 @@
 "use client";
 
+import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { cn } from "@/lib/utils";
 import { Shield } from "lucide-react";
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
 
 export function AdminEntryLink({ className }: { className?: string }) {
-  const { status } = useSession();
-  const [admin, setAdmin] = useState(false);
-
-  useEffect(() => {
-    if (status !== "authenticated") {
-      setAdmin(false);
-      return;
-    }
-    let cancelled = false;
-    void fetch("/api/admin/me", { cache: "no-store" })
-      .then((r) => {
-        if (!cancelled) setAdmin(r.ok);
-      })
-      .catch(() => {
-        if (!cancelled) setAdmin(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [status]);
+  const admin = useStreamlyAdmin().data === true;
 
   if (!admin) return null;
 

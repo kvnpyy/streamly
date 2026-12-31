@@ -11,6 +11,18 @@ export type CinemetaSearchHit = {
   releaseInfo?: string;
 };
 
+export function isCatalogImdbRouteId(raw: string | null | undefined): boolean {
+  const v = String(raw ?? "").trim().toLowerCase();
+  return /^tt\d{5,}$/.test(v);
+}
+
+export function parseCatalogImdbRouteId(
+  raw: string | null | undefined
+): string | null {
+  if (!isCatalogImdbRouteId(raw)) return null;
+  return normalizeImdbId(raw);
+}
+
 export function normalizeImdbId(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const t = raw.trim();

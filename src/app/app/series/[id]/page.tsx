@@ -53,8 +53,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { VodNextEpisodeCard } from "@/components/VodNextEpisodeCard";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
+import { CatalogImdbSeriesDetail } from "@/components/sources/CatalogImdbSeriesDetail";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
-import { applyAdminStreamResolver } from "@/lib/admin-catalog-playback";
+import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
+import { parseCatalogImdbRouteId } from "@/lib/vod-metadata/match-id";
 import {
   displayEpisodeTitle,
   lookupEpisodeTitle,
@@ -83,7 +86,16 @@ function SeriesDetailSkeleton() {
 
 export default function SeriesDetail() {
   const params = useParams<{ id: string }>();
-  const seriesId = parsePositiveRouteId(params.id);
+  const access = useStreamSourcesAccess();
+  const imdbRoute = parseCatalogImdbRouteId(params.id);
+  if (imdbRoute && access.data?.sourcesMode) {
+    return <CatalogImdbSeriesDetail imdbId={imdbRoute} />;
+  }
+  return <IptvSeriesDetail routeId={params.id} />;
+}
+
+function IptvSeriesDetail({ routeId }: { routeId: string }) {
+  const seriesId = parsePositiveRouteId(routeId);
   const creds = useAuth((s) => s.creds);
   const { play } = usePlayer();
   const tvBrowser = useTvBrowser();
@@ -214,7 +226,9 @@ export default function SeriesDetail() {
     enabled: Boolean(showInfo?.name && seriesId != null),
   });
 
-  const isAdmin = useStreamlyAdmin().data === true;
+  const access = useStreamSourcesAccess().data;
+  const canUseSources = access?.canUse === true;
+  const useAdminResolveApi = useStreamlyAdmin().data === true;
 
   const catalogEpisodeCatalog = useMemo((): EpisodeTitleCatalog | undefined => {
     const eps = catalogMeta.data?.episodes;
@@ -389,18 +403,26 @@ export default function SeriesDetail() {
           containerExt,
           ...(durationSec > 1 ? { durationSec } : {}),
         };
-        const resolved = await applyAdminStreamResolver(
-          base,
-          {
-            kind: "series",
-            imdbId: catalogMeta.data?.imdbId ?? externalIds.imdbId,
-            season: parseInt(season, 10),
-            episode: parseInt(String(ep.episode_num), 10),
-          },
-          isAdmin
-        );
+        const resolved = canUseSources
+          ? await resolveCatalogStreamPlayback(
+              base,
+              {
+                kind: "series",
+                imdbId: catalogMeta.data?.imdbId ?? externalIds.imdbId,
+                season: parseInt(season, 10),
+                episode: parseInt(String(ep.episode_num), 10),
+              },
+              {
+                canUseSources: true,
+                useAdminResolveApi,
+                creds,
+                pick: { type: "auto" },
+              }
+            )
+          : { ok: true as const, source: base };
+        if (!resolved.ok) return;
         play(
-          resolved,
+          resolved.source,
           episodePlaylist ? { playlist: episodePlaylist } : undefined
         );
         addRecent({
@@ -425,7 +447,8 @@ export default function SeriesDetail() {
       rememberFocus,
       catalogMeta.data?.imdbId,
       externalIds.imdbId,
-      isAdmin,
+      canUseSources,
+      useAdminResolveApi,
     ]
   );
 

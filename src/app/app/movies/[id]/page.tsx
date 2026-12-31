@@ -20,14 +20,27 @@ import { ArrowLeft, Heart, Play, Star } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
+import { CatalogImdbMovieDetail } from "@/components/sources/CatalogImdbMovieDetail";
+import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
-import { applyAdminStreamResolver } from "@/lib/admin-catalog-playback";
+import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
+import { parseCatalogImdbRouteId } from "@/lib/vod-metadata/match-id";
 import { seriesExternalIds } from "@/lib/tmdb-episode-titles";
 import { useMemo, useState } from "react";
 
 export default function MovieDetail() {
   const params = useParams<{ id: string }>();
-  const movieId = parsePositiveRouteId(params.id);
+  const access = useStreamSourcesAccess();
+  const imdbRoute = parseCatalogImdbRouteId(params.id);
+  if (imdbRoute && access.data?.sourcesMode) {
+    return <CatalogImdbMovieDetail imdbId={imdbRoute} />;
+  }
+  return <IptvMovieDetail routeId={params.id} />;
+}
+
+function IptvMovieDetail({ routeId }: { routeId: string }) {
+  const movieId = parsePositiveRouteId(routeId);
   const creds = useAuth((s) => s.creds);
   const { play } = usePlayer();
   const {
@@ -82,7 +95,9 @@ export default function MovieDetail() {
     enabled: Boolean(info.data && movieId != null),
   });
 
-  const isAdmin = useStreamlyAdmin().data === true;
+  const access = useStreamSourcesAccess().data;
+  const canUseSources = access?.canUse === true;
+  const useAdminResolveApi = useStreamlyAdmin().data === true;
 
   const similarMovies = useMemo(() => {
     const meta = info.data?.info;
@@ -300,8 +315,10 @@ export default function MovieDetail() {
           />
 
           <div className="mt-7 flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => {
+            <PlayFromSourceMenu
+              sources={canUseSources ? (access?.grantedSources ?? []) : []}
+              playLabel={hasResume ? "Resume" : "Play"}
+              onPlay={(pick) => {
                 void (async () => {
                   const { proxyUrl, containerExt } = await resolveMoviePlayUrl(
                     creds,
@@ -323,15 +340,23 @@ export default function MovieDetail() {
                       ? { tmdbId: String(enriched?.tmdbId || meta.tmdb_id) }
                       : {}),
                   };
-                  const resolved = await applyAdminStreamResolver(
-                    base,
-                    {
-                      kind: "movie",
-                      imdbId: enriched?.imdbId ?? null,
-                    },
-                    isAdmin
-                  );
-                  play(resolved);
+                  const resolved = canUseSources
+                    ? await resolveCatalogStreamPlayback(
+                        base,
+                        {
+                          kind: "movie",
+                          imdbId: enriched?.imdbId ?? null,
+                        },
+                        {
+                          canUseSources: true,
+                          useAdminResolveApi,
+                          creds,
+                          pick,
+                        }
+                      )
+                    : { ok: true as const, source: base };
+                  if (!resolved.ok) return;
+                  play(resolved.source);
                   addRecent({
                     kind: "movie",
                     id: data.stream_id,
@@ -341,10 +366,7 @@ export default function MovieDetail() {
                   });
                 })();
               }}
-              className="inline-flex items-center gap-2 h-11 px-5 rounded-xl btn-brand font-medium"
-            >
-              <Play className="size-4 fill-white" /> {hasResume ? "Resume" : "Play"}
-            </button>
+            />
             <button
               onClick={() =>
                 toggleFavorite({

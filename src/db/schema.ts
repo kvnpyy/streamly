@@ -159,3 +159,35 @@ export const vodMetadataCache = sqliteTable("vod_metadata_cache", {
 });
 
 export type VodMetadataCache = typeof vodMetadataCache.$inferSelect;
+
+/** Per-user access to a specific admin stream source (by source id in site_settings). */
+export const streamSourceGrants = sqliteTable(
+  "stream_source_grants",
+  {
+    sourceId: text("source_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantedByUserId: text("granted_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantedAt: integer("granted_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.sourceId, t.userId] })]
+);
+
+export type StreamSourceGrant = typeof streamSourceGrants.$inferSelect;
+
+/** Per-user Sources mode: catalog browse + granted-source playback instead of IPTV VOD/series lists. */
+export const streamSourcesUserMode = sqliteTable("stream_sources_user_mode", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  enabledByUserId: text("enabled_by_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export type StreamSourcesUserMode = typeof streamSourcesUserMode.$inferSelect;

@@ -45,6 +45,8 @@ import { useTvPresentation } from "@/lib/use-living-room-home-layout";
 import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { TvSimpleVodBrowse } from "@/components/tv/TvSimpleVodBrowse";
 import { useVodLanguageBrowse } from "@/hooks/use-vod-language-browse";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
+import { SourcesCatalogBrowse } from "@/components/sources/SourcesCatalogBrowse";
 import { vodLanguageLabel } from "@/lib/vod-language";
 import { scheduleWhenIdle } from "@/lib/defer-idle";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -60,8 +62,12 @@ import {
 
 export default function SeriesPage() {
   const creds = useAuth((s) => s.creds)!;
+  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
   const tvSimple = useTvSimpleMode();
+  if (sourcesMode) {
+    return <SourcesCatalogBrowse kind="series" />;
+  }
   if (tvSimple) {
     return (
       <TvSimpleVodBrowse kind="series" creds={creds} accountKey={accountKey} />

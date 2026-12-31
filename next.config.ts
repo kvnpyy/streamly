@@ -123,6 +123,13 @@ const nextConfig: NextConfig = {
   /** Avoid stale HTML referencing old hashed chunks after `npm run build` (especially behind HTTPS proxy). */
   headers: async () => [
     {
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ],
+    },
+    {
       source: "/_next/static/:path*",
       headers: [
         {

@@ -27,8 +27,12 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const kind = parseKind(sp.get("kind"));
   const title = sp.get("title")?.trim() ?? "";
-  if (!kind || !title) {
-    return NextResponse.json({ error: "kind and title are required" }, { status: 400 });
+  const imdbIdParam = sp.get("imdbId")?.trim() ?? "";
+  if (!kind || (!title && !imdbIdParam)) {
+    return NextResponse.json(
+      { error: "kind and title or imdbId are required" },
+      { status: 400 }
+    );
   }
 
   const year = sp.get("year")?.trim() || null;
