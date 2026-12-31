@@ -3,6 +3,7 @@
 import type { StreamSourcesAccessPayload } from "@/lib/stream-sources/types";
 import { useSession } from "next-auth/react";
 import { useQuery } from "@tanstack/react-query";
+import { sourcesAccessReady } from "@/lib/stream-sources/playback-decision";
 
 const DEFAULT_ACCESS: StreamSourcesAccessPayload = {
   canUse: false,
@@ -27,6 +28,23 @@ export function useStreamSourcesAccess() {
     enabled: status === "authenticated",
     staleTime: 60_000,
   });
+}
+
+export function useSourcesAccessState() {
+  const { status } = useSession();
+  const q = useStreamSourcesAccess();
+  const ready = sourcesAccessReady({
+    sessionStatus: status,
+    fetched: q.isFetched,
+    errored: q.isError,
+  });
+  return {
+    ready,
+    canUseSources: ready && q.data?.canUse === true,
+    sourcesMode: ready && q.data?.sourcesMode === true,
+    iptvFallbackEnabled: q.data?.iptvFallbackEnabled !== false,
+    grantedSources: q.data?.grantedSources ?? [],
+  };
 }
 
 export function useCanUseStreamSources() {

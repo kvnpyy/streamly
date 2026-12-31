@@ -14,6 +14,7 @@ import {
   toSharedPlaybackStreams,
   type SharedResolvedStream,
 } from "@/lib/stream-sources/shared-playback";
+import { logSourceResolve } from "@/lib/stream-sources/redact";
 import type { Session } from "next-auth";
 import type { NextRequest } from "next/server";
 
@@ -24,7 +25,7 @@ export type PlaybackResolveResult =
       unavailable?: false;
       usedIptvFallback?: boolean;
     }
-  | { ok: false; unavailable: true; message: string };
+  | { ok: false; unavailable: true; message: string; reason: string };
 
 function parseResolveOptions(body: Record<string, unknown>) {
   const sourceId = String(body.sourceId ?? "").trim() || undefined;
@@ -81,6 +82,7 @@ export async function resolveSharedPlayback(
     return {
       ok: false,
       unavailable: true,
+      reason: "playlist_missing",
       message: "No matching title on your IPTV playlist.",
     };
   }
@@ -96,17 +98,36 @@ export async function resolveSharedPlayback(
     return { ok: true, streams };
   }
 
+  const userId = session.user?.id ?? null;
   const options = await readStreamSourcesSiteOptions();
-  if (options.iptvFallbackEnabled) {
+  if (options.iptvFallbackEnabled && !sourceId) {
     const playlist = await iptvPlaylistStream(req, ref);
     if (playlist) {
+      logSourceResolve({
+        userId,
+        sourceId: null,
+        outcome: "iptv_fallback",
+        reason: "fallback_enabled",
+      });
       return { ok: true, streams: [playlist], usedIptvFallback: true };
     }
   }
 
+  const reason = !options.iptvFallbackEnabled
+    ? "fallback_off"
+    : sourceId
+      ? "picked_source_unavailable"
+      : "fallback_no_playlist_match";
+  logSourceResolve({ userId, sourceId: sourceId ?? null, outcome: "unavailable", reason });
   return {
     ok: false,
     unavailable: true,
-    message: "No stream available from your sources or playlist.",
+    reason,
+    message:
+      reason === "fallback_off"
+        ? "No source could play this: none of your sources returned a stream. IPTV fallback is off."
+        : reason === "picked_source_unavailable"
+          ? "No source could play this: the chosen source returned no stream."
+          : "No source could play this: none of your sources returned a stream and your IPTV playlist has no match.",
   };
 }

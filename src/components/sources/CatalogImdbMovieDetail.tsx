@@ -2,7 +2,7 @@
 
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
 import { GenreChips } from "@/components/GenreChips";
-import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
+import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import {
   resolveCatalogStreamPlayback,
@@ -18,7 +18,7 @@ import { useState } from "react";
 export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
   const creds = useAuth((s) => s.creds);
   const { play } = usePlayer();
-  const access = useStreamSourcesAccess().data;
+  const access = useSourcesAccessState();
   const useAdminResolveApi = useStreamlyAdmin().data === true;
   const [playError, setPlayError] = useState<string | null>(null);
   const [playingLabel, setPlayingLabel] = useState<string | null>(null);
@@ -34,17 +34,20 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
 
   async function runPlay(pick: PlayFromChoice) {
     setPlayError(null);
+    if (!access.ready) return;
     if (!meta?.imdbId) return;
   const label =
       pick.type === "playlist" ? "Playlist"
       : pick.type === "source"
-        ? access?.grantedSources.find((s) => s.id === pick.sourceId)?.name ?? "Source"
+        ? access.grantedSources.find((s) => s.id === pick.sourceId)?.name ?? "Source"
         : "Auto";
     const result = await resolveCatalogStreamPlayback(
       null,
       { kind: "movie", imdbId: meta.imdbId },
       {
-        canUseSources: access?.canUse === true,
+        accessReady: access.ready,
+        canUseSources: access.canUseSources,
+        iptvFallbackEnabled: access.iptvFallbackEnabled,
         useAdminResolveApi,
         creds,
         pick,
@@ -120,7 +123,8 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
           ) : null}
           <div className="mt-7">
             <PlayFromSourceMenu
-              sources={access?.grantedSources ?? []}
+              disabled={!access.ready}
+              sources={access.grantedSources}
               currentLabel={playingLabel}
               onPlay={(pick) => void runPlay(pick)}
             />

@@ -193,6 +193,7 @@ function UserSourcesModeToggle({ userId }: { userId: string }) {
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["admin-user-sources-mode", userId], data);
+      void queryClient.invalidateQueries({ queryKey: ["stream-sources-access"] });
     },
   });
   const on = modeQuery.data?.sourcesMode === true;

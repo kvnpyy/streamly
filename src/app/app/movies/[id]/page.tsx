@@ -22,7 +22,7 @@ import { useParams } from "next/navigation";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
 import { CatalogImdbMovieDetail } from "@/components/sources/CatalogImdbMovieDetail";
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
-import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
+import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
 import { parseCatalogImdbRouteId } from "@/lib/vod-metadata/match-id";
@@ -31,9 +31,12 @@ import { useMemo, useState } from "react";
 
 export default function MovieDetail() {
   const params = useParams<{ id: string }>();
-  const access = useStreamSourcesAccess();
+  const access = useSourcesAccessState();
   const imdbRoute = parseCatalogImdbRouteId(params.id);
-  if (imdbRoute && access.data?.sourcesMode) {
+  if (imdbRoute && !access.ready) {
+    return <p className="text-sm text-(--text-dim)">Loading…</p>;
+  }
+  if (imdbRoute && access.sourcesMode) {
     return <CatalogImdbMovieDetail imdbId={imdbRoute} />;
   }
   return <IptvMovieDetail routeId={params.id} />;
@@ -95,8 +98,9 @@ function IptvMovieDetail({ routeId }: { routeId: string }) {
     enabled: Boolean(info.data && movieId != null),
   });
 
-  const access = useStreamSourcesAccess().data;
-  const canUseSources = access?.canUse === true;
+  const access = useSourcesAccessState();
+  const canUseSources = access.canUseSources;
+  const [playError, setPlayError] = useState<string | null>(null);
   const useAdminResolveApi = useStreamlyAdmin().data === true;
 
   const similarMovies = useMemo(() => {
@@ -316,7 +320,8 @@ function IptvMovieDetail({ routeId }: { routeId: string }) {
 
           <div className="mt-7 flex flex-wrap items-center gap-2">
             <PlayFromSourceMenu
-              sources={canUseSources ? (access?.grantedSources ?? []) : []}
+              disabled={!access.ready}
+              sources={canUseSources ? access.grantedSources : []}
               playLabel={hasResume ? "Resume" : "Play"}
               onPlay={(pick) => {
                 void (async () => {
@@ -340,22 +345,27 @@ function IptvMovieDetail({ routeId }: { routeId: string }) {
                       ? { tmdbId: String(enriched?.tmdbId || meta.tmdb_id) }
                       : {}),
                   };
-                  const resolved = canUseSources
-                    ? await resolveCatalogStreamPlayback(
-                        base,
-                        {
-                          kind: "movie",
-                          imdbId: enriched?.imdbId ?? null,
-                        },
-                        {
-                          canUseSources: true,
-                          useAdminResolveApi,
-                          creds,
-                          pick,
-                        }
-                      )
-                    : { ok: true as const, source: base };
-                  if (!resolved.ok) return;
+                  setPlayError(null);
+                  if (!access.ready) return;
+                  const resolved = await resolveCatalogStreamPlayback(
+                    base,
+                    {
+                      kind: "movie",
+                      imdbId: enriched?.imdbId ?? null,
+                    },
+                    {
+                      accessReady: access.ready,
+                      canUseSources,
+                      iptvFallbackEnabled: access.iptvFallbackEnabled,
+                      useAdminResolveApi,
+                      creds,
+                      pick,
+                    }
+                  );
+                  if (!resolved.ok) {
+                    setPlayError(resolved.message);
+                    return;
+                  }
                   play(resolved.source);
                   addRecent({
                     kind: "movie",
@@ -367,6 +377,11 @@ function IptvMovieDetail({ routeId }: { routeId: string }) {
                 })();
               }}
             />
+            {playError ? (
+              <p className="basis-full text-sm text-(--danger)" role="alert">
+                {playError}
+              </p>
+            ) : null}
             <button
               onClick={() =>
                 toggleFavorite({

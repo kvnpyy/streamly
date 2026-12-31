@@ -1,6 +1,11 @@
 "use client";
 
 import { iptvClientHeaders } from "@/lib/iptv-client-headers";
+import {
+  decideCatalogPlayback,
+  NO_SOURCE_MESSAGE,
+  type ResolvedOutcome,
+} from "@/lib/stream-sources/playback-decision";
 import type { VodCatalogMetadata } from "@/lib/vod-metadata/types";
 import type { PlayerSource } from "@/store/player";
 import type { XtreamCredentials } from "@/lib/xtream-types";
@@ -11,10 +16,19 @@ export type PlayFromChoice =
   | { type: "playlist" };
 
 type ResolveOpts = {
+  accessReady: boolean;
   canUseSources: boolean;
+  iptvFallbackEnabled: boolean;
   useAdminResolveApi: boolean;
   creds: XtreamCredentials | null;
   pick: PlayFromChoice;
+};
+
+type ResolvedStream = {
+  url: string;
+  sourceName?: string;
+  sourceLabel?: string;
+  embed?: boolean;
 };
 
 export async function resolveCatalogStreamPlayback(
@@ -26,75 +40,99 @@ export async function resolveCatalogStreamPlayback(
   options: ResolveOpts
 ): Promise<
   | { ok: true; source: PlayerSource }
-  | { ok: false; message: string }
+  | { ok: false; message: string; waiting?: boolean }
 > {
-  if (!options.canUseSources || !catalog.imdbId) {
-    if (base) return { ok: true, source: base };
+  const common = {
+    accessReady: options.accessReady,
+    canUseSources: options.canUseSources,
+    iptvFallbackEnabled: options.iptvFallbackEnabled,
+    hasPlaylistBase: base != null,
+    pick: options.pick.type,
+  } as const;
+  if (!options.accessReady) {
+    return { ok: false, waiting: true, message: "Checking source access…" };
+  }
+  if (!options.canUseSources) {
+    const d = decideCatalogPlayback({ ...common, resolved: null });
+    if (d.action === "play-playlist" && base) return { ok: true, source: base };
     return { ok: false, message: "Playback is not available." };
   }
-  const body: Record<string, unknown> = {
-    kind: catalog.kind,
-    imdbId: catalog.imdbId,
-  };
-  if (catalog.kind === "series") {
-    body.season = catalog.season ?? 1;
-    body.episode = catalog.episode ?? 1;
-  }
-  if (options.pick.type === "source") {
-    body.sourceId = options.pick.sourceId;
-  } else if (options.pick.type === "playlist") {
-    body.preferPlaylist = true;
-  }
-  const endpoint = options.useAdminResolveApi
-    ? "/api/admin/playback/resolve"
-    : "/api/playback/sources/resolve";
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-  };
-  if (options.creds) {
-    Object.assign(headers, iptvClientHeaders(options.creds));
-  }
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    cache: "no-store",
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const err = (await res.json().catch(() => ({}))) as {
-      message?: string;
-      error?: string;
+
+  let outcome: ResolvedOutcome;
+  let streams: ResolvedStream[] = [];
+  let usedIptvFallback = false;
+  let serverMessage: string | undefined;
+  if (!catalog.imdbId) {
+    outcome = { ok: false, reason: "no_imdb_id" };
+  } else {
+    const body: Record<string, unknown> = {
+      kind: catalog.kind,
+      imdbId: catalog.imdbId,
     };
+    if (catalog.kind === "series") {
+      body.season = catalog.season ?? 1;
+      body.episode = catalog.episode ?? 1;
+    }
+    if (options.pick.type === "source") {
+      body.sourceId = options.pick.sourceId;
+    } else if (options.pick.type === "playlist") {
+      body.preferPlaylist = true;
+    }
+    const endpoint = options.useAdminResolveApi
+      ? "/api/admin/playback/resolve"
+      : "/api/playback/sources/resolve";
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+    };
+    if (options.creds) {
+      Object.assign(headers, iptvClientHeaders(options.creds));
+    }
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        cache: "no-store",
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        streams?: ResolvedStream[];
+        usedIptvFallback?: boolean;
+        message?: string;
+        error?: string;
+        reason?: string;
+      };
+      streams = res.ok ? (data.streams ?? []) : [];
+      usedIptvFallback = data.usedIptvFallback === true;
+      serverMessage = data.message || data.error;
+      outcome = streams.length
+        ? { ok: true, includesPlaylist: usedIptvFallback }
+        : { ok: false, reason: data.reason ?? "no_source_stream" };
+    } catch {
+      outcome = { ok: false, reason: "request_failed" };
+    }
+  }
+
+  if (options.pick.type === "playlist" && !outcome.ok) {
     return {
       ok: false,
-      message:
-        err.message ||
-        err.error ||
-        "No stream available from your sources or playlist.",
+      message: serverMessage || "No matching title on your IPTV playlist.",
     };
   }
-  const data = (await res.json()) as {
-    streams?: Array<{
-      url: string;
-      sourceName?: string;
-      sourceLabel?: string;
-      embed?: boolean;
-    }>;
-  };
-  const streams = data.streams ?? [];
-  if (!streams.length) {
-    return { ok: false, message: "No stream available." };
+
+  const decision = decideCatalogPlayback({ ...common, resolved: outcome });
+  if (decision.action === "play-playlist" && base) {
+    return { ok: true, source: base };
   }
-  const labelOf = (s: (typeof streams)[0]) => s.sourceName || s.sourceLabel || "Source";
+  if (decision.action !== "play-resolved") {
+    const message =
+      decision.action === "unavailable"
+        ? decision.message
+        : `${NO_SOURCE_MESSAGE}.`;
+    return { ok: false, message };
+  }
+
+  const labelOf = (s: ResolvedStream) => s.sourceName || s.sourceLabel || "Source";
   const [first, ...rest] = streams;
-  const playlistFallback =
-    base ?
-      {
-        url: base.url,
-        sourceLabel: "Playlist",
-        containerExt: base.containerExt,
-      }
-    : null;
   const source: PlayerSource = {
     ...(base ?? {
       kind: catalog.kind,
@@ -111,7 +149,15 @@ export async function resolveCatalogStreamPlayback(
         sourceLabel: labelOf(s),
         embedPlayback: s.embed === true,
       })),
-      ...(playlistFallback ? [playlistFallback] : []),
+      ...(decision.attachPlaylistFallback && base
+        ? [
+            {
+              url: base.url,
+              sourceLabel: "Playlist",
+              containerExt: base.containerExt,
+            },
+          ]
+        : []),
     ],
   };
   return { ok: true, source };
