@@ -34,7 +34,9 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   const seasons = useMemo(() => {
     const eps = meta?.episodes ?? [];
     const set = new Set(eps.map((e) => e.season));
-    return [...set].sort((a, b) => a - b).map(String);
+    const sorted = [...set].sort((a, b) => a - b);
+    const regular = sorted.filter((n) => n > 0);
+    return (regular.length ? regular : sorted).map(String);
   }, [meta?.episodes]);
 
   const activeSeason = season ?? seasons[0] ?? "1";
