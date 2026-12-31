@@ -710,6 +710,7 @@ export function PlayerOverlay() {
   /** Prep UI from first frame of open — not only after transcode URL is active (avoids long black screen on native probe). */
   const vodPrepEligible = useMemo(() => {
     if (!open || !current || isLive) return false;
+    if (current.embedPlayback) return false;
     if (!isVodTranscodeEnabledClient()) return false;
     return (
       usesTranscodePlayback ||
@@ -3329,6 +3330,7 @@ export function PlayerOverlay() {
             {isEmbedVod && current?.url ? (
               <PlayerEmbedSurface
                 src={current.url}
+                sourceName={current.sourceLabel}
                 onBack={requestClose}
                 onFullscreen={fullscreenGestureToggle}
               />
@@ -3399,6 +3401,7 @@ export function PlayerOverlay() {
             {/* Loading spinner (hidden during server-prep overlay) */}
             <AnimatePresence>
               {loading &&
+                !isEmbedVod &&
                 !showVodPrepare &&
                 !vodSeekInFlight &&
                 !error &&
@@ -3469,7 +3472,7 @@ export function PlayerOverlay() {
               />
             )}
 
-            {stalled && !error && !showVodPrepare && !subscriptionPlaybackBlocked && (
+            {stalled && !isEmbedVod && !error && !showVodPrepare && !subscriptionPlaybackBlocked && (
               <PlayerStallOverlay
                 isLive={isLive}
                 vodTranscodeBoost={vodTranscodeBoost}
@@ -3556,7 +3559,7 @@ export function PlayerOverlay() {
 
             {/* Top bar */}
             <AnimatePresence>
-              {showControls && (
+              {showControls && !isEmbedVod && (
                 <motion.div
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -3761,7 +3764,7 @@ export function PlayerOverlay() {
 
             {/* Bottom controls */}
             <AnimatePresence>
-              {showControls && (
+              {showControls && !isEmbedVod && (
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}

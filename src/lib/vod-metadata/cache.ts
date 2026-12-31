@@ -6,6 +6,7 @@ import type { VodCatalogMetadata } from "@/lib/vod-metadata/types";
 import { eq } from "drizzle-orm";
 
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CINEMETA_MAPPING_FIXED_AT_MS = Date.UTC(2026, 11, 31, 22, 30);
 
 export function metadataCacheKey(parts: {
   kind: string;
@@ -33,6 +34,7 @@ export async function readMetadataCache(
     .limit(1);
   const row = rows[0];
   if (!row) return null;
+  if (row.cachedAt.getTime() < CINEMETA_MAPPING_FIXED_AT_MS) return null;
   const age = Date.now() - row.cachedAt.getTime();
   if (age > TTL_MS) return null;
   try {

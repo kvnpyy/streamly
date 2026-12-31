@@ -17,12 +17,14 @@ type CinemetaVideo = {
   season?: number;
   episode?: number;
   title?: string;
+  name?: string;
   released?: string;
   thumbnail?: string;
 };
 
 type CinemetaMeta = {
   id?: string;
+  moviedb_id?: number | string;
   type?: string;
   name?: string;
   year?: string;
@@ -51,7 +53,7 @@ function mapEpisodes(videos: CinemetaVideo[] | undefined): EnrichedEpisode[] {
   for (const v of videos) {
     const season = v.season;
     const episode = v.episode;
-    const title = v.title?.trim();
+    const title = v.title?.trim() || v.name?.trim();
     if (season == null || episode == null || !title) continue;
     if (!Number.isFinite(season) || !Number.isFinite(episode)) continue;
     out.push({
@@ -86,7 +88,10 @@ export function cinemetaMetaToCatalog(
     kind,
     matched: true,
     imdbId,
-    tmdbId: null,
+    tmdbId:
+      meta.moviedb_id != null && /^\d+$/.test(String(meta.moviedb_id).trim())
+        ? String(meta.moviedb_id).trim()
+        : null,
     name: meta.name.trim(),
     year,
     poster: meta.poster?.trim() || null,
