@@ -174,3 +174,38 @@ export function AdminStreamSourceGrants({ sourceId }: { sourceId: string }) {
     </div>
   );
 }
+
+function UserSourcesModeToggle({ userId }: { userId: string }) {
+  const queryClient = useQueryClient();
+  const modeQuery = useQuery({
+    queryKey: ["admin-user-sources-mode", userId],
+    queryFn: () =>
+      adminFetch<{ sourcesMode: boolean }>(
+        `/api/admin/stream-sources/user-mode?userId=${encodeURIComponent(userId)}`
+      ),
+  });
+  const modeMutation = useMutation({
+    mutationFn: (enabled: boolean) =>
+      adminFetch<{ sourcesMode: boolean }>("/api/admin/stream-sources/user-mode", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId, enabled }),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["admin-user-sources-mode", userId], data);
+    },
+  });
+  const on = modeQuery.data?.sourcesMode === true;
+  return (
+    <label className="inline-flex items-center gap-1.5 text-xs shrink-0 cursor-pointer">
+      <input
+        type="checkbox"
+        className="size-3.5 accent-(--brand)"
+        checked={on}
+        disabled={modeMutation.isPending || modeQuery.isLoading}
+        onChange={(e) => modeMutation.mutate(e.target.checked)}
+      />
+      Sources mode
+    </label>
+  );
+}
