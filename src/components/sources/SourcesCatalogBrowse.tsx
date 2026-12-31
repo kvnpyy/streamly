@@ -7,6 +7,10 @@ import { useCatalogBrowseSearch } from "@/lib/catalog-browse-search-context";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { pickCatalogBillboardSlides } from "@/lib/catalog-billboard";
+import { CatalogBillboardHero } from "@/components/catalog/CatalogBillboardHero";
+import type { MediaShelfItem } from "@/components/MediaShelf";
 
 async function fetchShelves(kind: VodCatalogKind) {
   const res = await fetch(
@@ -49,8 +53,42 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
   const title = kind === "movie" ? "Movies" : "TV Shows";
   const searching = qFilter.trim().length >= 2;
 
+  const shelfItems = useMemo((): MediaShelfItem[] => {
+    if (!shelves.data || searching) return [];
+    const rows: MediaShelfItem[] = [];
+    for (const item of shelves.data.trending) {
+      rows.push({
+        id: item.imdbId as unknown as number,
+        href: itemHref(kind, item.imdbId),
+        poster: item.poster,
+        title: item.title,
+        subtitle: item.year,
+        rating: item.rating,
+      });
+    }
+    for (const item of shelves.data.top) {
+      rows.push({
+        id: item.imdbId as unknown as number,
+        href: itemHref(kind, item.imdbId),
+        poster: item.poster,
+        title: item.title,
+        subtitle: item.year,
+        rating: item.rating,
+      });
+    }
+    return rows;
+  }, [shelves.data, kind, searching]);
+
+  const billboardSlides = useMemo(
+    () => pickCatalogBillboardSlides([shelfItems]),
+    [shelfItems]
+  );
+
   return (
     <div className="space-y-10">
+      {!searching && billboardSlides.length > 0 ? (
+        <CatalogBillboardHero slides={billboardSlides} kind={kind} />
+      ) : null}
       <div>
         <h1 className="text-2xl font-semibold">{title}</h1>
         <p className="text-sm text-(--text-dim) mt-1 max-w-2xl">

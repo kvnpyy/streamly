@@ -104,7 +104,7 @@ export function ChannelTile({
     <div
       data-tv-card-root
       className={cn(
-        "group card relative overflow-hidden cursor-pointer transition-all hover:border-(--line-2) hover:bg-(--bg-3)",
+        "group card relative overflow-hidden cursor-pointer transition-all hover:border-(--line-2) hover:bg-(--bg-3) focus-visible:ring-2 focus-visible:ring-(--brand-2)/70 focus-visible:border-(--brand-2)/50",
         "[&:focus-visible]:z-[1]",
         active && "border-(--brand)/60 ring-1 ring-(--brand)/40 bg-(--bg-3)"
       )}
@@ -161,10 +161,10 @@ export function ChannelTile({
                     onToggleFavorite();
                   }}
                   className={cn(
-                    "size-7 rounded-lg grid place-items-center transition-colors",
+                    "min-h-11 min-w-11 rounded-lg grid place-items-center transition-colors focus-ring",
                     isFavorite
                       ? "text-(--danger)"
-                      : "text-(--text-muted) opacity-0 group-hover:opacity-100 hover:text-(--text)"
+                      : "text-(--text-muted) opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-(--text)"
                   )}
                 >
                   <Heart className={cn("size-4", isFavorite && "fill-current")} />
@@ -176,7 +176,7 @@ export function ChannelTile({
                   e.stopPropagation();
                   onClick();
                 }}
-                className="size-7 rounded-lg grid place-items-center bg-(--bg-3) hover:btn-brand text-(--text-dim) hover:text-white transition-colors"
+                className="min-h-11 min-w-11 rounded-lg grid place-items-center bg-(--bg-3) hover:btn-brand text-(--text-dim) hover:text-white transition-colors focus-ring"
               >
                 <Play className="size-3.5 fill-current" />
               </button>

@@ -262,3 +262,29 @@ export function mergeMetadata(
     source: extra.source !== "none" ? extra.source : base.source,
   };
 }
+
+/** TMDB art and copy win; Cinemeta fills ids and episode lists when TMDB is thin. */
+export function mergeMetadataTmdbPrimary(
+  tmdb: VodCatalogMetadata,
+  cinemeta: VodCatalogMetadata | null
+): VodCatalogMetadata {
+  if (!cinemeta?.matched) return tmdb;
+  return {
+    ...cinemeta,
+    ...tmdb,
+    matched: true,
+    imdbId: tmdb.imdbId || cinemeta.imdbId,
+    tmdbId: tmdb.tmdbId || cinemeta.tmdbId,
+    name: tmdb.name || cinemeta.name,
+    year: tmdb.year || cinemeta.year,
+    poster: tmdb.poster || cinemeta.poster,
+    background: tmdb.background || cinemeta.background,
+    synopsis: tmdb.synopsis || cinemeta.synopsis,
+    rating: tmdb.rating || cinemeta.rating,
+    genres: tmdb.genres.length ? tmdb.genres : cinemeta.genres,
+    runtime: tmdb.runtime || cinemeta.runtime,
+    episodes: cinemeta.episodes?.length ? cinemeta.episodes : tmdb.episodes,
+    nextEpisode: cinemeta.nextEpisode ?? tmdb.nextEpisode,
+    source: tmdb.source,
+  };
+}

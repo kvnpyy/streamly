@@ -106,7 +106,7 @@ export function MediaCard({
   const inner = (
     <div
       className={cn(
-        "group relative card overflow-hidden hover:border-(--line-2) transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.6)]",
+        "group relative card overflow-hidden transition-all hover:border-(--line-2) hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.6)] focus-within:border-(--line-2) focus-within:-translate-y-0.5 focus-within:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.45)] [@media(hover:hover)]:hover:scale-[1.02] focus-within:scale-[1.02]",
         className
       )}
     >
@@ -164,7 +164,7 @@ export function MediaCard({
               onToggleFavorite();
             }}
             className={cn(
-              "absolute top-2 right-2 size-8 grid place-items-center rounded-lg backdrop-blur transition-colors z-10",
+              "absolute top-2 right-2 min-h-11 min-w-11 grid place-items-center rounded-lg backdrop-blur transition-colors z-10",
               isFavorite
                 ? "bg-(--danger)/90 text-white"
                 : "bg-black/45 text-white/80 hover:bg-black/70"
@@ -181,7 +181,7 @@ export function MediaCard({
             href={infoHref}
             aria-label={`More info about ${title}`}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-2 right-12 size-8 grid place-items-center rounded-lg bg-black/45 text-white/90 hover:bg-black/60 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+            className="absolute top-2 right-12 min-h-11 min-w-11 grid place-items-center rounded-lg bg-black/45 text-white/90 hover:bg-black/60 z-10 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
           >
             <Info className="size-4" />
           </Link>

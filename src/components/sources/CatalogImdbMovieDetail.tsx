@@ -1,7 +1,7 @@
 "use client";
 
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
-import { GenreChips } from "@/components/GenreChips";
+import { CatalogDetailHero } from "@/components/catalog/CatalogDetailHero";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import {
@@ -36,11 +36,13 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
     setPlayError(null);
     if (!access.ready) return;
     if (!meta?.imdbId) return;
-  const label =
-      pick.type === "playlist" ? "Playlist"
-      : pick.type === "source"
-        ? access.grantedSources.find((s) => s.id === pick.sourceId)?.name ?? "Source"
-        : "Auto";
+    const label =
+      pick.type === "playlist"
+        ? "Playlist"
+        : pick.type === "source"
+          ? access.grantedSources.find((s) => s.id === pick.sourceId)?.name ??
+            "Source"
+          : "Auto";
     const result = await resolveCatalogStreamPlayback(
       null,
       { kind: "movie", imdbId: meta.imdbId },
@@ -79,7 +81,10 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
     return (
       <div className="card p-8 text-center text-(--text-dim)">
         <p>Could not load this title from the catalog.</p>
-        <Link href="/app/movies" className="text-(--brand-2) hover:underline mt-4 inline-block">
+        <Link
+          href="/app/movies"
+          className="text-(--brand-2) hover:underline mt-4 inline-block"
+        >
           Back to movies
         </Link>
       </div>
@@ -87,61 +92,42 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
   }
 
   return (
-    <div className="space-y-6">
-      <Link
-        href="/app/movies"
-        className="inline-flex items-center gap-2 text-sm text-(--text-dim) hover:text-(--text)"
-      >
-        <ArrowLeft className="size-4" /> Movies
-      </Link>
-      <div className="grid grid-cols-12 gap-6">
-        <div className="col-span-12 md:col-span-4">
-          {poster ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={poster}
-              alt=""
-              className="w-full rounded-2xl border border-(--line) aspect-[2/3] object-cover"
-            />
-          ) : (
-            <div className="aspect-[2/3] rounded-2xl bg-(--bg-3) border border-(--line)" />
-          )}
-        </div>
-        <div className="col-span-12 md:col-span-8">
-          <h1 className="text-2xl font-semibold">{meta.name}</h1>
-          {meta.year ? (
-            <p className="text-(--text-dim) mt-1">{meta.year}</p>
-          ) : null}
-          {meta.genres?.length ? (
-            <div className="mt-4">
-              <GenreChips genre={meta.genres.join(", ")} />
-            </div>
-          ) : null}
-          {meta.synopsis ? (
-            <p className="mt-5 leading-relaxed text-(--text) max-w-3xl">
-              {meta.synopsis}
-            </p>
-          ) : null}
-          <div className="mt-7">
-            <PlayFromSourceMenu
-              disabled={!access.ready}
-              sources={access.grantedSources}
-              currentLabel={playingLabel}
-              onPlay={(pick) => void runPlay(pick)}
-            />
-          </div>
+    <CatalogDetailHero
+      title={meta.name ?? "Movie"}
+      backdrop={meta.background}
+      poster={meta.poster}
+      year={meta.year}
+      rating={meta.rating}
+      genres={meta.genres}
+      synopsis={meta.synopsis}
+      backLink={
+        <Link
+          href="/app/movies"
+          className="inline-flex items-center gap-2 text-sm text-(--text-dim) hover:text-(--text)"
+        >
+          <ArrowLeft className="size-4" /> Movies
+        </Link>
+      }
+      actions={
+        <>
+          <PlayFromSourceMenu
+            disabled={!access.ready}
+            sources={access.grantedSources}
+            currentLabel={playingLabel}
+            onPlay={(pick) => void runPlay(pick)}
+          />
           {playingLabel ? (
-            <p className="text-xs text-(--text-muted) mt-2">
+            <p className="basis-full text-xs text-(--text-muted)">
               Now playing: {playingLabel}
             </p>
           ) : null}
           {playError ? (
-            <p className="text-sm text-(--danger) mt-2" role="alert">
+            <p className="basis-full text-sm text-(--danger)" role="alert">
               {playError}
             </p>
           ) : null}
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }
