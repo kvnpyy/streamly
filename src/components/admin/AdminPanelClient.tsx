@@ -10,10 +10,12 @@ import {
 } from "@/lib/expired-cta-admin-defaults";
 import type { SiteExpiredCtaDbConfig } from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
+import { AdminStreamSourcesPanel } from "@/components/admin/AdminStreamSourcesPanel";
 import {
   Activity,
   Loader2,
   Megaphone,
+  Plug,
   RefreshCw,
   Scissors,
   Server,
@@ -23,7 +25,7 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-type Tab = "overview" | "transcodes" | "announcement" | "cta";
+type Tab = "overview" | "transcodes" | "sources" | "announcement" | "cta";
 
 type StatsPayload = {
   users: {
@@ -231,6 +233,7 @@ export function AdminPanelClient() {
   const tabs: { id: Tab; label: string; icon: typeof Users }[] = [
     { id: "overview", label: "Overview", icon: Activity },
     { id: "transcodes", label: "Transcodes", icon: Server },
+    { id: "sources", label: "Sources", icon: Plug },
     { id: "announcement", label: "Banner", icon: Megaphone },
     { id: "cta", label: "Expired CTA", icon: Sparkles },
   ];
@@ -468,6 +471,13 @@ export function AdminPanelClient() {
           >
             Save banner
           </button>
+        </section>
+      : null}
+
+      {tab === "sources" ?
+        <section className="card p-5 space-y-4">
+          <h2 className="text-lg font-semibold">Stream sources</h2>
+          <AdminStreamSourcesPanel />
         </section>
       : null}
 

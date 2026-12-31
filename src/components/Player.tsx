@@ -3571,11 +3571,18 @@ export function PlayerOverlay() {
                         Now: {decodeEpgText(nowEpg.title)}
                       </div>
                     ) : (
-                      current.subtitle && (
-                        <div className="text-white/60 text-xs truncate">
-                          {current.subtitle}
-                        </div>
-                      )
+                      <>
+                        {current.subtitle ? (
+                          <div className="text-white/60 text-xs truncate">
+                            {current.subtitle}
+                          </div>
+                        ) : null}
+                        {current.sourceLabel && current.kind !== "live" ? (
+                          <div className="text-white/50 text-[10px] uppercase tracking-wide mt-1 truncate">
+                            Source: {current.sourceLabel}
+                          </div>
+                        ) : null}
+                      </>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5">

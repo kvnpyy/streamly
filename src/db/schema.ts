@@ -150,3 +150,12 @@ export const siteSettings = sqliteTable("site_settings", {
 });
 
 export type SiteSetting = typeof siteSettings.$inferSelect;
+
+/** Server-side cache for VOD catalog metadata (Cinemeta / TMDB). */
+export const vodMetadataCache = sqliteTable("vod_metadata_cache", {
+  id: text("id").primaryKey(),
+  payloadJson: text("payload_json").notNull(),
+  cachedAt: integer("cached_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export type VodMetadataCache = typeof vodMetadataCache.$inferSelect;

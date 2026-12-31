@@ -175,6 +175,14 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
       updated_at INTEGER NOT NULL
     );
   `);
+
+  driver.exec(`
+    CREATE TABLE IF NOT EXISTS vod_metadata_cache (
+      id TEXT PRIMARY KEY NOT NULL,
+      payload_json TEXT NOT NULL,
+      cached_at INTEGER NOT NULL
+    );
+  `);
 }
 
 /** @internal Vitest only — clears the singleton between test files. */

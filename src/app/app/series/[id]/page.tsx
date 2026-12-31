@@ -51,6 +51,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { VodNextEpisodeCard } from "@/components/VodNextEpisodeCard";
+import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
+import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
+import { applyAdminStreamResolver } from "@/lib/admin-catalog-playback";
+import {
+  displayEpisodeTitle,
+  lookupEpisodeTitle,
+  type EpisodeTitleCatalog,
+} from "@/lib/tmdb-episode-titles";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 function SeriesDetailSkeleton() {
@@ -187,6 +196,64 @@ export default function SeriesDetail() {
     );
   }, [accountKey, seriesId, orderedEpisodes, vodResumeSec]);
 
+  const resumeSeasonNum =
+    resumeTarget != null ? parseInt(resumeTarget.season, 10) : null;
+  const resumeEpisodeNum =
+    resumeTarget != null
+      ? parseInt(String(resumeTarget.episode.episode_num), 10)
+      : null;
+
+  const catalogMeta = useVodCatalogMetadata({
+    kind: "series",
+    title: showInfo?.name,
+    year: showInfo?.releaseDate || showInfo?.release_date,
+    imdbId: externalIds.imdbId,
+    tmdbId: externalIds.tmdbId,
+    resumeSeason: resumeSeasonNum,
+    resumeEpisode: resumeEpisodeNum,
+    enabled: Boolean(showInfo?.name && seriesId != null),
+  });
+
+  const isAdmin = useStreamlyAdmin().data === true;
+
+  const catalogEpisodeCatalog = useMemo((): EpisodeTitleCatalog | undefined => {
+    const eps = catalogMeta.data?.episodes;
+    if (!eps?.length) return undefined;
+    const out: EpisodeTitleCatalog = {};
+    for (const row of eps) {
+      const sk = String(row.season);
+      const ek = String(row.episode);
+      out[sk] ??= {};
+      out[sk][ek] = row.title;
+    }
+    return out;
+  }, [catalogMeta.data?.episodes]);
+
+  const episodeDisplayTitle = useCallback(
+    (season: string, episodeNum: string | number, providerTitle: string) => {
+      const catalogTitle = lookupEpisodeTitle(
+        catalogEpisodeCatalog,
+        season,
+        episodeNum
+      );
+      return displayEpisodeTitle({
+        providerTitle,
+        catalogTitle,
+        seriesName: showInfo?.name,
+      });
+    },
+    [catalogEpisodeCatalog, showInfo?.name]
+  );
+
+  const episodeTitleResolved = useCallback(
+    (season: string, episodeNum: string | number, providerTitle: string) => {
+      const enriched = episodeDisplayTitle(season, episodeNum, providerTitle);
+      if (enriched !== providerTitle) return enriched;
+      return episodeTitleFor(season, episodeNum, providerTitle);
+    },
+    [episodeDisplayTitle, episodeTitleFor]
+  );
+
   const resumeStreamId = resumeTarget
     ? parseInt(resumeTarget.episode.id, 10)
     : null;
@@ -290,7 +357,7 @@ export default function SeriesDetail() {
         id: seriesId,
         streamId: parseInt(ep.id, 10),
         title: show.name,
-        subtitle: `S${season} · E${ep.episode_num} — ${episodeTitleFor(season, ep.episode_num, ep.title)}`,
+        subtitle: `S${season} · E${ep.episode_num} — ${episodeTitleResolved(season, ep.episode_num, ep.title)}`,
         poster: buildImageProxy(ep.info?.movie_image || show.cover),
         url: playUrl,
         containerExt: ext,
@@ -298,7 +365,7 @@ export default function SeriesDetail() {
       };
     });
     return { kind: "series", items };
-  }, [info.data, orderedEpisodes, seriesId, creds, episodeTitleFor]);
+  }, [info.data, orderedEpisodes, seriesId, creds, episodeTitleResolved]);
 
   const playEpisode = useCallback(
     (season: string, ep: SeriesEpisode) => {
@@ -311,18 +378,29 @@ export default function SeriesDetail() {
         );
         warmVodTranscodePlay(proxyUrl, { compatMse: tvBrowser });
         const durationSec = parseEpisodeDurationSec(ep);
-        play(
+        const base = {
+          kind: "series" as const,
+          id: seriesId,
+          streamId: parseInt(ep.id, 10),
+          title: show.name,
+          subtitle: `S${season} · E${ep.episode_num} — ${episodeTitleResolved(season, ep.episode_num, ep.title)}`,
+          poster: buildImageProxy(ep.info?.movie_image || show.cover),
+          url: proxyUrl,
+          containerExt,
+          ...(durationSec > 1 ? { durationSec } : {}),
+        };
+        const resolved = await applyAdminStreamResolver(
+          base,
           {
             kind: "series",
-            id: seriesId,
-            streamId: parseInt(ep.id, 10),
-            title: show.name,
-            subtitle: `S${season} · E${ep.episode_num} — ${episodeTitleFor(season, ep.episode_num, ep.title)}`,
-            poster: buildImageProxy(ep.info?.movie_image || show.cover),
-            url: proxyUrl,
-            containerExt,
-            ...(durationSec > 1 ? { durationSec } : {}),
+            imdbId: catalogMeta.data?.imdbId ?? externalIds.imdbId,
+            season: parseInt(season, 10),
+            episode: parseInt(String(ep.episode_num), 10),
           },
+          isAdmin
+        );
+        play(
+          resolved,
           episodePlaylist ? { playlist: episodePlaylist } : undefined
         );
         addRecent({
@@ -335,7 +413,20 @@ export default function SeriesDetail() {
         rememberFocus(season, String(ep.id));
       })();
     },
-    [creds, seriesId, info.data, play, episodePlaylist, addRecent, tvBrowser, episodeTitleFor, rememberFocus]
+    [
+      creds,
+      seriesId,
+      info.data,
+      play,
+      episodePlaylist,
+      addRecent,
+      tvBrowser,
+      episodeTitleResolved,
+      rememberFocus,
+      catalogMeta.data?.imdbId,
+      externalIds.imdbId,
+      isAdmin,
+    ]
   );
 
   const toggleEpisodeWatched = useCallback(
@@ -509,7 +600,14 @@ export default function SeriesDetail() {
     );
   }
   const fav = isFavorite("series", seriesId);
-  const backdrop = meta.backdrop_path?.[0];
+  const enriched = catalogMeta.data;
+  const coverArt = enriched?.poster || meta.cover;
+  const backdrop = enriched?.background || meta.backdrop_path?.[0];
+  const displayPlot = enriched?.synopsis || meta.plot;
+  const displayRating =
+    enriched?.rating && parseFloat(enriched.rating) > 0
+      ? enriched.rating
+      : meta.rating;
 
   return (
     <div>
@@ -536,10 +634,10 @@ export default function SeriesDetail() {
         <div className="col-span-12 md:col-span-4 lg:col-span-3">
           <div className="card overflow-hidden">
             <div className="aspect-[2/3] bg-(--bg-3) relative">
-              {!imgErr && meta.cover ? (
+              {!imgErr && coverArt ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={buildImageProxy(meta.cover)}
+                  src={buildImageProxy(coverArt)}
                   alt={meta.name}
                   onError={() => setImgErr(true)}
                   className="size-full object-cover"
@@ -565,26 +663,52 @@ export default function SeriesDetail() {
             {meta.episode_run_time && (
               <span className="chip">{meta.episode_run_time} min ep</span>
             )}
-            {meta.rating && parseFloat(meta.rating) > 0 && (
+            {displayRating && parseFloat(displayRating) > 0 && (
               <span className="chip flex items-center gap-1.5 text-amber-300">
-                <Star className="size-3.5 fill-amber-300" /> {meta.rating}
+                <Star className="size-3.5 fill-amber-300" /> {displayRating}
               </span>
             )}
+            {enriched?.matched ? (
+              <span className="chip text-(--text-dim)">Catalog</span>
+            ) : null}
           </div>
 
-          <GenreChips genre={meta.genre} className="mt-3" />
+          <GenreChips
+            genre={
+              enriched?.genres?.length
+                ? enriched.genres.join(", ")
+                : meta.genre
+            }
+            className="mt-3"
+          />
 
-          {meta.plot && (
+          {displayPlot ? (
             <p className="text-(--text) mt-5 leading-relaxed max-w-3xl">
-              {meta.plot}
+              {displayPlot}
             </p>
-          )}
+          ) : null}
+
+          {enriched?.nextEpisode ? (
+            <VodNextEpisodeCard
+              episode={enriched.nextEpisode}
+              onPlay={() => {
+                const next = enriched.nextEpisode!;
+                const match = orderedEpisodes.find(
+                  ({ season, ep }) =>
+                    parseInt(season, 10) === next.season &&
+                    parseInt(String(ep.episode_num), 10) === next.episode
+                );
+                if (match) playEpisode(match.season, match.ep);
+              }}
+            />
+          ) : null}
 
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 mt-6 text-sm max-w-xl">
             {meta.director && <Row label="Director" value={meta.director} />}
           </dl>
 
           <CastGallery
+            tmdbId={enriched?.tmdbId ?? externalIds.tmdbId}
             title={meta.name}
             year={(meta.releaseDate || meta.release_date)?.slice(0, 4)}
             mediaType="tv"
@@ -927,7 +1051,7 @@ export default function SeriesDetail() {
                   </div>
                   <div className="font-medium text-(--text) truncate">
                     {activeSeason
-                      ? episodeTitleFor(activeSeason, ep.episode_num, ep.title)
+                      ? episodeTitleResolved(activeSeason, ep.episode_num, ep.title)
                       : ep.title}
                   </div>
                   {isResumeEpisode &&

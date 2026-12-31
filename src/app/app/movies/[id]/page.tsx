@@ -19,6 +19,10 @@ import { pickSimilarMovies } from "@/lib/similar-titles";
 import { ArrowLeft, Heart, Play, Star } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
+import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
+import { applyAdminStreamResolver } from "@/lib/admin-catalog-playback";
+import { seriesExternalIds } from "@/lib/tmdb-episode-titles";
 import { useMemo, useState } from "react";
 
 export default function MovieDetail() {
@@ -60,6 +64,25 @@ export default function MovieDetail() {
       Boolean(creds && movieId != null && info.data && categoryId)
     )
   );
+
+  const panelIds = useMemo(
+    () => seriesExternalIds(info.data?.info ?? null),
+    [info.data?.info]
+  );
+
+  const catalogMeta = useVodCatalogMetadata({
+    kind: "movie",
+    title: info.data?.info?.name || info.data?.movie_data?.name,
+    year: info.data?.movie_data?.year || info.data?.info?.releasedate,
+    imdbId: panelIds.imdbId,
+    tmdbId:
+      info.data?.info?.tmdb_id != null
+        ? String(info.data.info.tmdb_id)
+        : panelIds.tmdbId,
+    enabled: Boolean(info.data && movieId != null),
+  });
+
+  const isAdmin = useStreamlyAdmin().data === true;
 
   const similarMovies = useMemo(() => {
     const meta = info.data?.info;
@@ -157,8 +180,18 @@ export default function MovieDetail() {
       </div>
     );
   }
-  const poster = meta.movie_image || meta.cover_big;
-  const backdrop = meta.backdrop_path?.[0];
+  const enriched = catalogMeta.data;
+  const poster =
+    enriched?.poster ||
+    meta.movie_image ||
+    meta.cover_big;
+  const backdrop =
+    enriched?.background || meta.backdrop_path?.[0];
+  const displayPlot = enriched?.synopsis || meta.plot;
+  const displayRating =
+    enriched?.rating && parseFloat(enriched.rating) > 0
+      ? enriched.rating
+      : meta.rating;
   const ext = data.container_extension || meta.container_extension || "mp4";
   const fav = isFavorite("movie", data.stream_id);
   const resumeKey =
@@ -224,20 +257,30 @@ export default function MovieDetail() {
           <div className="flex flex-wrap items-center gap-2 mt-3 text-sm text-(--text-dim)">
             {data.year && <span>{data.year}</span>}
             {meta.duration && <span className="chip">{meta.duration}</span>}
-            {meta.rating && parseFloat(meta.rating) > 0 && (
+            {displayRating && parseFloat(displayRating) > 0 && (
               <span className="chip flex items-center gap-1.5 text-amber-300">
-                <Star className="size-3.5 fill-amber-300" /> {meta.rating}
+                <Star className="size-3.5 fill-amber-300" /> {displayRating}
               </span>
             )}
+            {enriched?.matched ? (
+              <span className="chip text-(--text-dim)">Catalog</span>
+            ) : null}
           </div>
 
-          <GenreChips genre={meta.genre} className="mt-3" />
+          <GenreChips
+            genre={
+              enriched?.genres?.length
+                ? enriched.genres.join(", ")
+                : meta.genre
+            }
+            className="mt-3"
+          />
 
-          {meta.plot && (
+          {displayPlot ? (
             <p className="text-(--text) mt-5 leading-relaxed max-w-3xl">
-              {meta.plot}
+              {displayPlot}
             </p>
-          )}
+          ) : null}
 
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 mt-6 text-sm max-w-xl">
             {meta.director && (
@@ -249,7 +292,7 @@ export default function MovieDetail() {
           </dl>
 
           <CastGallery
-            tmdbId={meta.tmdb_id}
+            tmdbId={enriched?.tmdbId || meta.tmdb_id}
             title={meta.name || data.name}
             year={data.year}
             mediaType="movie"
@@ -268,16 +311,27 @@ export default function MovieDetail() {
                       direct_source: data.direct_source,
                     }
                   );
-                  play({
-                    kind: "movie",
+                  const base = {
+                    kind: "movie" as const,
                     id: data.stream_id,
                     title: meta.name || data.name,
                     subtitle: data.year,
                     poster: buildImageProxy(poster),
                     url: proxyUrl,
                     containerExt,
-                    ...(meta.tmdb_id ? { tmdbId: String(meta.tmdb_id) } : {}),
-                  });
+                    ...(enriched?.tmdbId || meta.tmdb_id
+                      ? { tmdbId: String(enriched?.tmdbId || meta.tmdb_id) }
+                      : {}),
+                  };
+                  const resolved = await applyAdminStreamResolver(
+                    base,
+                    {
+                      kind: "movie",
+                      imdbId: enriched?.imdbId ?? null,
+                    },
+                    isAdmin
+                  );
+                  play(resolved);
                   addRecent({
                     kind: "movie",
                     id: data.stream_id,
