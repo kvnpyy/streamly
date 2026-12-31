@@ -19,9 +19,10 @@ export function PlayerEmbedSurface({
         src={src}
         title="Embed playback"
         className="absolute inset-0 z-[6] size-full border-0 bg-black"
-        sandbox="allow-scripts allow-same-origin allow-fullscreen allow-autoplay"
+        sandbox="allow-scripts allow-same-origin allow-presentation"
         referrerPolicy="no-referrer"
-        allow="autoplay; fullscreen"
+        allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+        allowFullScreen
       />
       <div className="absolute top-4 left-4 z-[25] flex items-center gap-2 pointer-events-auto">
         <button
