@@ -13,7 +13,11 @@ vi.mock("@/auth", () => ({
 }));
 
 import { GET as getStreamSources, PUT as putStreamSources } from "@/app/api/admin/stream-sources/route";
+import { GET as getStreamGrants } from "@/app/api/admin/stream-sources/grants/route";
+import { GET as searchAdminUsers } from "@/app/api/admin/users/search/route";
 import { POST as postPlaybackResolve } from "@/app/api/admin/playback/resolve/route";
+import { POST as postSharedSourcesResolve } from "@/app/api/playback/sources/resolve/route";
+import { GET as getStreamSourcesAccess } from "@/app/api/stream-sources/access/route";
 import { GET as getCatalogMetadata } from "@/app/api/catalog/metadata/route";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
@@ -57,6 +61,21 @@ describe("private routes reject requests without a session", () => {
       getCatalogMetadata(
         new NextRequest("http://localhost/api/catalog/metadata?kind=movie&title=Heat")
       )],
+    ["GET /api/stream-sources/access", () => getStreamSourcesAccess()],
+    ["POST /api/playback/sources/resolve", () =>
+      postSharedSourcesResolve(
+        json("http://localhost/api/playback/sources/resolve", "POST")
+      )],
+    ["GET /api/admin/stream-sources/grants", () =>
+      getStreamGrants(
+        new NextRequest(
+          "http://localhost/api/admin/stream-sources/grants?sourceId=x"
+        )
+      )],
+    ["GET /api/admin/users/search", () =>
+      searchAdminUsers(
+        new NextRequest("http://localhost/api/admin/users/search?q=ab")
+      )],
   ];
 
   for (const [name, call] of cases) {
@@ -74,6 +93,29 @@ describe("private routes reject requests without a session", () => {
     expect(
       (await postPlaybackResolve(json("http://localhost/api/admin/playback/resolve", "POST"))).status
     ).toBe(403);
+    expect(
+      (await getStreamGrants(
+        new NextRequest(
+          "http://localhost/api/admin/stream-sources/grants?sourceId=x"
+        )
+      )).status
+    ).toBe(403);
+    expect(
+      (
+        await postSharedSourcesResolve(
+          json("http://localhost/api/playback/sources/resolve", "POST")
+        )
+      ).status
+    ).toBe(403);
+  });
+
+  it("shared access returns canUse false without revealing errors for non-granted users", async () => {
+    signedIn = true;
+    process.env.STREAMLY_ADMIN_EMAILS = "someone-else@streamly.test";
+    const res = await getStreamSourcesAccess();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ canUse: false });
   });
 });
 

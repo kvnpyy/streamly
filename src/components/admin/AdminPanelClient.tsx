@@ -158,7 +158,10 @@ export function AdminPanelClient() {
   }, [loadStats, loadSettings]);
 
   useEffect(() => {
-    void reloadAll();
+    const t = window.setTimeout(() => {
+      void reloadAll();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [reloadAll]);
 
   async function saveAnnouncement() {

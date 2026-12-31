@@ -20,8 +20,9 @@ import { ArrowLeft, Heart, Play, Star } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
+import { useCanUseStreamSources } from "@/hooks/use-can-use-stream-sources";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
-import { applyAdminStreamResolver } from "@/lib/admin-catalog-playback";
+import { applyStreamSourceResolver } from "@/lib/admin-catalog-playback";
 import { seriesExternalIds } from "@/lib/tmdb-episode-titles";
 import { useMemo, useState } from "react";
 
@@ -82,7 +83,8 @@ export default function MovieDetail() {
     enabled: Boolean(info.data && movieId != null),
   });
 
-  const isAdmin = useStreamlyAdmin().data === true;
+  const canUseSources = useCanUseStreamSources().data === true;
+  const useAdminResolveApi = useStreamlyAdmin().data === true;
 
   const similarMovies = useMemo(() => {
     const meta = info.data?.info;
@@ -323,13 +325,13 @@ export default function MovieDetail() {
                       ? { tmdbId: String(enriched?.tmdbId || meta.tmdb_id) }
                       : {}),
                   };
-                  const resolved = await applyAdminStreamResolver(
+                  const resolved = await applyStreamSourceResolver(
                     base,
                     {
                       kind: "movie",
                       imdbId: enriched?.imdbId ?? null,
                     },
-                    isAdmin
+                    { canUseSources, useAdminResolveApi }
                   );
                   play(resolved);
                   addRecent({

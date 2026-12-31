@@ -159,3 +159,21 @@ export const vodMetadataCache = sqliteTable("vod_metadata_cache", {
 });
 
 export type VodMetadataCache = typeof vodMetadataCache.$inferSelect;
+
+/** Per-user access to a specific admin stream source (by source id in site_settings). */
+export const streamSourceGrants = sqliteTable(
+  "stream_source_grants",
+  {
+    sourceId: text("source_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantedByUserId: text("granted_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantedAt: integer("granted_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.sourceId, t.userId] })]
+);
+
+export type StreamSourceGrant = typeof streamSourceGrants.$inferSelect;

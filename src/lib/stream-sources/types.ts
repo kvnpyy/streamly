@@ -26,3 +26,12 @@ export type CatalogPlaybackRef = {
   season?: number;
   episode?: number;
 };
+
+export type StreamSourceGrantView = {
+  userId: string;
+  email: string;
+  name: string | null;
+  grantedByUserId: string;
+  grantedByEmail: string;
+  grantedAt: string;
+};

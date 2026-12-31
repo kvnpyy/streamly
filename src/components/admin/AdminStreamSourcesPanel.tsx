@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminStreamSourceGrants } from "@/components/admin/AdminStreamSourceGrants";
 import type { AdminStreamSource } from "@/lib/stream-sources/types";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,8 +93,8 @@ export function AdminStreamSourcesPanel() {
     <div className="space-y-4">
       <p className="text-sm text-(--text-dim) max-w-2xl">
         Private resolver URLs for your own licensed addons (Jellyfin, Plex, etc.).
-        Nothing is preconfigured — regular users never see this panel or query these
-        servers.
+        Nothing is preconfigured — only you manage sources here. Grant specific
+        signed-in accounts below when you want them to resolve through a source.
       </p>
       {listQuery.isError ? (
         <p className="text-sm text-(--danger)" role="alert">
@@ -184,6 +185,9 @@ export function AdminStreamSourcesPanel() {
                     updateRow(row.id, { streamUrlTemplate: e.target.value })
                   }
                 />
+              ) : null}
+              {row.name && row.baseUrl ? (
+                <AdminStreamSourceGrants sourceId={row.id} />
               ) : null}
             </li>
           ))}

@@ -53,8 +53,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { VodNextEpisodeCard } from "@/components/VodNextEpisodeCard";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
+import { useCanUseStreamSources } from "@/hooks/use-can-use-stream-sources";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
-import { applyAdminStreamResolver } from "@/lib/admin-catalog-playback";
+import { applyStreamSourceResolver } from "@/lib/admin-catalog-playback";
 import {
   displayEpisodeTitle,
   lookupEpisodeTitle,
@@ -214,7 +215,8 @@ export default function SeriesDetail() {
     enabled: Boolean(showInfo?.name && seriesId != null),
   });
 
-  const isAdmin = useStreamlyAdmin().data === true;
+  const canUseSources = useCanUseStreamSources().data === true;
+  const useAdminResolveApi = useStreamlyAdmin().data === true;
 
   const catalogEpisodeCatalog = useMemo((): EpisodeTitleCatalog | undefined => {
     const eps = catalogMeta.data?.episodes;
@@ -389,7 +391,7 @@ export default function SeriesDetail() {
           containerExt,
           ...(durationSec > 1 ? { durationSec } : {}),
         };
-        const resolved = await applyAdminStreamResolver(
+        const resolved = await applyStreamSourceResolver(
           base,
           {
             kind: "series",
@@ -397,7 +399,7 @@ export default function SeriesDetail() {
             season: parseInt(season, 10),
             episode: parseInt(String(ep.episode_num), 10),
           },
-          isAdmin
+          { canUseSources, useAdminResolveApi }
         );
         play(
           resolved,
@@ -425,7 +427,8 @@ export default function SeriesDetail() {
       rememberFocus,
       catalogMeta.data?.imdbId,
       externalIds.imdbId,
-      isAdmin,
+      canUseSources,
+      useAdminResolveApi,
     ]
   );
 
