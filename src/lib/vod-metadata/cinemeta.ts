@@ -117,6 +117,31 @@ export async function fetchCinemetaMeta(
   return body.meta ?? null;
 }
 
+type CinemetaCatalogMeta = {
+  id?: string;
+  name?: string;
+  year?: string;
+  releaseInfo?: string;
+  poster?: string;
+  imdbRating?: string;
+};
+
+export async function fetchCinemetaCatalog(
+  kind: VodCatalogKind,
+  catalogId: string,
+  signal?: AbortSignal
+): Promise<CinemetaCatalogMeta[]> {
+  const slug = catalogId.trim();
+  if (!slug) return [];
+  const res = await fetch(
+    `${CINEMETA}/catalog/${kind}/${slug}.json`,
+    { signal, next: { revalidate: 3600 } }
+  );
+  if (!res.ok) return [];
+  const body = (await res.json()) as { metas?: CinemetaCatalogMeta[] };
+  return body.metas ?? [];
+}
+
 export async function searchCinemeta(
   kind: VodCatalogKind,
   title: string,

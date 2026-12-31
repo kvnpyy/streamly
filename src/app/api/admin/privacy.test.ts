@@ -115,7 +115,8 @@ describe("private routes reject requests without a session", () => {
     const res = await getStreamSourcesAccess();
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toEqual({ canUse: false });
+    expect(body.canUse).toBe(false);
+    expect(body.sourcesMode).toBe(false);
   });
 });
 

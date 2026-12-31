@@ -1,7 +1,6 @@
 import { auth } from "@/auth";
-import { resolveCanUseStreamSources } from "@/lib/stream-sources/grants";
+import { resolveStreamSourcesAccess } from "@/lib/stream-sources/access-resolve";
 import { privateJson } from "@/lib/private-api";
-import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +11,6 @@ export async function GET() {
   if (!session?.user?.id) {
     return privateJson({ error: "Unauthorized" }, { status: 401 });
   }
-  const canUse = await resolveCanUseStreamSources(session);
-  return privateJson({ canUse });
+  const access = await resolveStreamSourcesAccess(session);
+  return privateJson(access);
 }

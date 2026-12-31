@@ -100,6 +100,19 @@ export function AdminStreamSourceGrants({ sourceId }: { sourceId: string }) {
               </span>
               <button
                 type="button"
+                className="text-xs px-2 py-1 rounded border border-(--line) shrink-0"
+                onClick={() => {
+                  void adminFetch("/api/admin/stream-sources/user-mode", {
+                    method: "PUT",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ userId: g.userId, enabled: true }),
+                  });
+                }}
+              >
+                Sources mode
+              </button>
+              <button
+                type="button"
                 disabled={revokeMutation.isPending}
                 onClick={() => revokeMutation.mutate(g.userId)}
                 className="shrink-0 p-1 rounded text-(--text-dim) hover:text-(--danger) hover:bg-(--danger)/10"

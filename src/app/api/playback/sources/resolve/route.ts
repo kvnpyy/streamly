@@ -1,11 +1,8 @@
 import { auth } from "@/auth";
 import { parseCatalogPlaybackRef } from "@/lib/stream-sources/parse-catalog-ref";
 import { resolveCanUseStreamSources } from "@/lib/stream-sources/grants";
-import { resolveCatalogPlaybackForSession } from "@/lib/stream-sources/resolve-for-session";
-import {
-  assertNoSourceConfigLeak,
-  toSharedPlaybackStreams,
-} from "@/lib/stream-sources/shared-playback";
+import { resolveSharedPlayback } from "@/lib/stream-sources/playback-resolve";
+import { assertNoSourceConfigLeak } from "@/lib/stream-sources/shared-playback";
 import { listAdminStreamSources } from "@/lib/stream-sources/store";
 import { privateJson } from "@/lib/private-api";
 import { NextRequest } from "next/server";
@@ -41,13 +38,21 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const streams = await resolveCatalogPlaybackForSession(session, ref);
-  const shared = toSharedPlaybackStreams(streams);
+  const o = body as Record<string, unknown>;
+  const result = await resolveSharedPlayback(session, req, ref, o);
   const configs = await listAdminStreamSources();
   const forbidden = configs.flatMap((c) =>
     [c.baseUrl, c.streamUrlTemplate].filter(Boolean) as string[]
   );
-  assertNoSourceConfigLeak({ streams: shared }, forbidden);
-
-  return privateJson({ streams: shared });
+  if (!result.ok) {
+    return privateJson(
+      { unavailable: true, message: result.message },
+      { status: 404 }
+    );
+  }
+  assertNoSourceConfigLeak({ streams: result.streams }, forbidden);
+  return privateJson({
+    streams: result.streams,
+    usedIptvFallback: result.usedIptvFallback === true,
+  });
 }

@@ -120,7 +120,9 @@ describe("stream source sharing", () => {
     sessionEmail = "friend@streamly.test";
     const ok = await getAccess();
     expect(ok.status).toBe(200);
-    expect((await ok.json()).canUse).toBe(true);
+    const okBody = await ok.json();
+    expect(okBody.canUse).toBe(true);
+    expect(okBody.grantedSources).toBeDefined();
 
     sessionId = "stranger";
     sessionEmail = "stranger@streamly.test";
@@ -131,7 +133,9 @@ describe("stream source sharing", () => {
       createdAt: new Date(),
     });
     const no = await getAccess();
-    expect((await no.json()).canUse).toBe(false);
+    const noBody = await no.json();
+    expect(noBody.canUse).toBe(false);
+    expect(noBody.sourcesMode).toBe(false);
   });
 
   it("non-granted user gets 403 on shared resolve", async () => {

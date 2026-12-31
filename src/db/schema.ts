@@ -177,3 +177,17 @@ export const streamSourceGrants = sqliteTable(
 );
 
 export type StreamSourceGrant = typeof streamSourceGrants.$inferSelect;
+
+/** Per-user Sources mode: catalog browse + granted-source playback instead of IPTV VOD/series lists. */
+export const streamSourcesUserMode = sqliteTable("stream_sources_user_mode", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  enabledByUserId: text("enabled_by_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export type StreamSourcesUserMode = typeof streamSourcesUserMode.$inferSelect;

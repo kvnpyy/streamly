@@ -27,6 +27,21 @@ export type CatalogPlaybackRef = {
   episode?: number;
 };
 
+export type StreamSourcesAccessPayload = {
+  canUse: boolean;
+  sourcesMode: boolean;
+  grantedSources: Array<{ id: string; name: string }>;
+  iptvFallbackEnabled: boolean;
+};
+
+export type CatalogSourcesBrowseItem = {
+  imdbId: string;
+  title: string;
+  year?: string;
+  poster?: string;
+  rating?: string;
+};
+
 export type StreamSourceGrantView = {
   userId: string;
   email: string;

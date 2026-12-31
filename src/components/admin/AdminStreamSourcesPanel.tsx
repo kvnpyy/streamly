@@ -31,6 +31,26 @@ async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function AdminStreamSourcesPanel() {
   const queryClient = useQueryClient();
+  const optionsQuery = useQuery({
+    queryKey: ["admin-stream-sources-options"],
+    queryFn: () =>
+      adminFetch<{ options: { iptvFallbackEnabled: boolean } }>(
+        "/api/admin/stream-sources/options"
+      ),
+  });
+  const optionsMutation = useMutation({
+    mutationFn: (iptvFallbackEnabled: boolean) =>
+      adminFetch("/api/admin/stream-sources/options", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ iptvFallbackEnabled }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["admin-stream-sources-options"],
+      });
+    },
+  });
   const listQuery = useQuery({
     queryKey: ["admin-stream-sources"],
     queryFn: () =>
@@ -95,7 +115,19 @@ export function AdminStreamSourcesPanel() {
         Private resolver URLs for your own licensed addons (Jellyfin, Plex, etc.).
         Nothing is preconfigured — only you manage sources here. Grant specific
         signed-in accounts below when you want them to resolve through a source.
+        Enable Sources mode per account to swap Movies and TV Shows to catalog
+        browsing while Live TV stays on IPTV.
       </p>
+      <label className="flex items-center gap-2 text-sm max-w-2xl">
+        <input
+          type="checkbox"
+          checked={optionsQuery.data?.options.iptvFallbackEnabled !== false}
+          disabled={optionsMutation.isPending}
+          onChange={(e) => optionsMutation.mutate(e.target.checked)}
+        />
+        Fall back to IPTV playlist when no granted source returns a stream
+        (default on)
+      </label>
       {listQuery.isError ? (
         <p className="text-sm text-(--danger)" role="alert">
           {listQuery.error instanceof Error

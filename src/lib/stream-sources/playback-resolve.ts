@@ -1,0 +1,112 @@
+import "server-only";
+
+import { readIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import {
+  resolveMoviePlayUrl,
+  resolveSeriesEpisodePlayUrl,
+} from "@/lib/vod-format-probe";
+import { fetchCinemetaMeta, cinemetaMetaToCatalog } from "@/lib/vod-metadata/cinemeta";
+import type { CatalogPlaybackRef } from "@/lib/stream-sources/types";
+import { findIptvFallbackMatch } from "@/lib/stream-sources/iptv-fallback";
+import { readStreamSourcesSiteOptions } from "@/lib/stream-sources/settings";
+import { resolveCatalogPlaybackForSession } from "@/lib/stream-sources/resolve-for-session";
+import {
+  toSharedPlaybackStreams,
+  type SharedResolvedStream,
+} from "@/lib/stream-sources/shared-playback";
+import type { Session } from "next-auth";
+import type { NextRequest } from "next/server";
+
+export type PlaybackResolveResult =
+  | {
+      ok: true;
+      streams: SharedResolvedStream[];
+      unavailable?: false;
+      usedIptvFallback?: boolean;
+    }
+  | { ok: false; unavailable: true; message: string };
+
+function parseResolveOptions(body: Record<string, unknown>) {
+  const sourceId = String(body.sourceId ?? "").trim() || undefined;
+  const preferPlaylist = body.preferPlaylist === true;
+  return { sourceId, preferPlaylist };
+}
+
+async function iptvPlaylistStream(
+  req: NextRequest,
+  ref: CatalogPlaybackRef
+): Promise<SharedResolvedStream | null> {
+  const creds = readIptvCredsFromRequest(req);
+  if (!creds) return null;
+  const metaRaw = await fetchCinemetaMeta(ref.kind, ref.imdbId);
+  const meta = cinemetaMetaToCatalog(ref.kind, metaRaw);
+  const match = await findIptvFallbackMatch(creds, ref, {
+    title: meta?.name ?? ref.imdbId,
+    year: meta?.year,
+    tmdbId: meta?.tmdbId,
+  });
+  if (!match) return null;
+  if (match.kind === "movie") {
+    const { proxyUrl } = await resolveMoviePlayUrl(creds, {
+      stream_id: match.streamId,
+      container_extension: "mp4",
+    });
+    return { url: proxyUrl, sourceLabel: "Playlist" };
+  }
+  const info = await import("@/lib/xtream-server-vod-info").then((m) =>
+    m.fetchSeriesInfoOnServer(creds, match.seriesId)
+  );
+  const seasonKey = String(match.season);
+  const ep = (info?.episodes?.[seasonKey] ?? []).find(
+    (e) => Number(e.episode_num) === match.episode
+  );
+  if (!ep) return null;
+  const { proxyUrl } = await resolveSeriesEpisodePlayUrl(creds, ep);
+  return { url: proxyUrl, sourceLabel: "Playlist" };
+}
+
+export async function resolveSharedPlayback(
+  session: Session,
+  req: NextRequest,
+  ref: CatalogPlaybackRef,
+  body: Record<string, unknown>
+): Promise<PlaybackResolveResult> {
+  const { sourceId, preferPlaylist } = parseResolveOptions(body);
+
+  if (preferPlaylist) {
+    const playlist = await iptvPlaylistStream(req, ref);
+    if (playlist) {
+      return { ok: true, streams: [playlist], usedIptvFallback: true };
+    }
+    return {
+      ok: false,
+      unavailable: true,
+      message: "No matching title on your IPTV playlist.",
+    };
+  }
+
+  const onlyIds = sourceId ? [sourceId] : undefined;
+  const resolved = await resolveCatalogPlaybackForSession(
+    session,
+    ref,
+    onlyIds
+  );
+  const streams = toSharedPlaybackStreams(resolved);
+  if (streams.length) {
+    return { ok: true, streams };
+  }
+
+  const options = await readStreamSourcesSiteOptions();
+  if (options.iptvFallbackEnabled) {
+    const playlist = await iptvPlaylistStream(req, ref);
+    if (playlist) {
+      return { ok: true, streams: [playlist], usedIptvFallback: true };
+    }
+  }
+
+  return {
+    ok: false,
+    unavailable: true,
+    message: "No stream available from your sources or playlist.",
+  };
+}

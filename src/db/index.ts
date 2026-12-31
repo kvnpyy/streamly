@@ -193,6 +193,15 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
       PRIMARY KEY (source_id, user_id)
     );
   `);
+
+  driver.exec(`
+    CREATE TABLE IF NOT EXISTS stream_sources_user_mode (
+      user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      enabled_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      updated_at INTEGER NOT NULL
+    );
+  `);
 }
 
 /** @internal Vitest only — clears the singleton between test files. */
