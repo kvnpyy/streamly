@@ -1,81 +1,35 @@
 #!/usr/bin/env node
 /**
  * UI audit screenshots for Movies, Series, Live TV (desktop / mobile / TV).
- * Usage:
- *   node scripts/ui-audit-screenshots.mjs --phase before|after
- * Requires dev server at P0_TEST_BASE_URL (default http://127.0.0.1:3000).
+ * Usage: node scripts/ui-audit-screenshots.mjs --phase before|after
  */
 import { chromium } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import {
+  MOCK_CREDS,
+  MOCK_VOD_ITEMS,
+  MOCK_VOD_SLIM,
+  MOCK_SERIES_ITEMS,
+  MOCK_SERIES_SLIM,
+  MOCK_LIVE_STREAMS,
+  MOCK_LIVE_CATEGORIES,
+  mockVodDiscoveryShelves,
+  mockLiveShelfBatch,
+  mockCatalogMetadata,
+  AUDIT_BACKDROP,
+} from "./ui-audit-fixtures.mjs";
 
 const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 const phase = process.argv.includes("--phase")
   ? process.argv[process.argv.indexOf("--phase") + 1]
   : "after";
-const OUT = path.join(
-  process.cwd(),
-  "docs",
-  "ui-audit-screenshots",
-  phase
-);
-
-const MOCK_CREDS = {
-  server: "http://mock-panel.local",
-  username: "demo",
-  password: "demo",
-};
+const OUT = path.join(process.cwd(), "docs", "ui-audit-screenshots", phase);
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
   { name: "mobile-390", width: 390, height: 844 },
   { name: "tv-1920", width: 1920, height: 1080, tv: true },
-];
-
-const MOCK_VOD_SLIM = {
-  categories: [{ category_id: "10", category_name: "Action", parent_id: 0 }],
-  countByCategoryId: { "10": 2 },
-};
-
-const MOCK_VOD_ITEMS = [
-  {
-    stream_id: 501,
-    name: "Mock Action One",
-    category_id: "10",
-    stream_icon: "https://placehold.co/342x513/1a1a2e/eee?text=Film",
-    rating: "8.0",
-    year: "2024",
-  },
-  {
-    stream_id: 502,
-    name: "Mock Action Two",
-    category_id: "10",
-    stream_icon: "https://placehold.co/342x513/16213e/eee?text=Film+2",
-    rating: "7.5",
-    year: "2023",
-  },
-];
-
-const MOCK_LIVE_SLIM = {
-  categories: [{ category_id: "1", category_name: "Entertainment", parent_id: 0 }],
-  countByCategoryId: { "1": 3 },
-};
-
-const MOCK_LIVE = [
-  {
-    stream_id: 101,
-    name: "Demo News HD",
-    category_id: "1",
-    stream_icon: "https://placehold.co/256x256/0f3460/fff?text=NEWS",
-    num: 1,
-  },
-  {
-    stream_id: 102,
-    name: "Demo Sports",
-    category_id: "1",
-    stream_icon: "https://placehold.co/256x256/533483/fff?text=SPORT",
-    num: 2,
-  },
 ];
 
 function authPayload() {
@@ -91,25 +45,33 @@ function authPayload() {
   });
 }
 
-async function seedAuth(page) {
-  await page.addInitScript((payload) => {
-    try {
-      localStorage.setItem("iptv-auth", payload);
-      sessionStorage.setItem(
-        "iptv-auth-bridge-v1",
-        JSON.stringify({
-          creds: { server: "http://mock-panel.local", username: "demo", password: "demo" },
-          account: {
-            user_info: { status: "Active", max_connections: "1", is_trial: "0" },
-            server_info: { time_now: "2026-06-13" },
-          },
-          at: Date.now(),
-        })
-      );
-    } catch {
-      /* noop */
-    }
-  }, authPayload());
+async function seedAuth(page, tv) {
+  await page.addInitScript(
+    ({ payload, tvMode }) => {
+      try {
+        localStorage.setItem("iptv-auth", payload);
+        sessionStorage.setItem(
+          "iptv-auth-bridge-v1",
+          JSON.stringify({
+            creds: { server: "http://mock-panel.local", username: "demo", password: "demo" },
+            account: {
+              user_info: { status: "Active", max_connections: "1", is_trial: "0" },
+              server_info: { time_now: "2026-06-13" },
+            },
+            at: Date.now(),
+          })
+        );
+        if (tvMode) {
+          localStorage.setItem("iptv-tv-browser", "1");
+          localStorage.setItem("iptv-living-room", "1");
+          localStorage.setItem("iptv-comfort-tv", "1");
+        }
+      } catch {
+        /* noop */
+      }
+    },
+    { payload: authPayload(), tvMode: Boolean(tv) }
+  );
 }
 
 async function wireMocks(page) {
@@ -123,102 +85,192 @@ async function wireMocks(page) {
   await page.route("**/api/auth/session**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
   });
+
   await page.route("**/api/vod/**", async (route) => {
     const url = route.request().url();
     if (url.includes("discovery-shelves")) {
-      const dto = MOCK_VOD_ITEMS.map((m) => ({
-        id: m.stream_id,
-        href: `/app/movies/${m.stream_id}`,
-        poster: m.stream_icon,
-        title: m.name,
-        subtitle: m.year,
-        rating: m.rating,
-      }));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(mockVodDiscoveryShelves("movie")),
+      });
+      return;
+    }
+    if (url.includes("items") || url.includes("grid")) {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          topRated: dto,
-          newlyAdded: dto,
-          forYou: dto,
-          trending: dto,
-          genreShelves: [],
-          trendingSynced: true,
+          items: MOCK_VOD_ITEMS,
+          total: MOCK_VOD_ITEMS.length,
+          offset: 0,
+          limit: 120,
         }),
       });
       return;
     }
-    if (url.includes("items")) {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ items: MOCK_VOD_ITEMS, total: 2, offset: 0, limit: 120 }),
-      });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(MOCK_VOD_SLIM),
-    });
-  });
-  await page.route("**/api/series/**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        topRated: [],
-        newlyAdded: [],
-        categories: MOCK_VOD_SLIM.categories,
-        countByCategoryId: MOCK_VOD_SLIM.countByCategoryId,
+        ...MOCK_VOD_SLIM,
+        streams: MOCK_VOD_ITEMS,
       }),
     });
   });
-  await page.route("**/api/live/**", async (route) => {
+
+  await page.route("**/api/series/**", async (route) => {
     const url = route.request().url();
-    if (url.includes("channels") || url.includes("catalog")) {
+    if (url.includes("discovery-shelves")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(mockVodDiscoveryShelves("series")),
+      });
+      return;
+    }
+    if (url.includes("items") || url.includes("grid")) {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          ...MOCK_LIVE_SLIM,
-          streams: MOCK_LIVE,
-          items: MOCK_LIVE,
-          total: MOCK_LIVE.length,
+          items: MOCK_SERIES_ITEMS,
+          total: MOCK_SERIES_ITEMS.length,
+          offset: 0,
+          limit: 120,
         }),
       });
       return;
     }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(MOCK_SERIES_SLIM),
+    });
+  });
+
+  await page.route("**/api/live/catalog/shelf-batch**", async (route) => {
+    const shelves = mockLiveShelfBatch(6);
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        shelves,
+        nextOffset: shelves.length,
+        hasMore: false,
+        totalCategories: MOCK_LIVE_CATEGORIES.length,
+      }),
+    });
+  });
+
+  await page.route("**/api/live/catalog/shelves**", async (route) => {
+    const shelves = {};
+    for (const c of MOCK_LIVE_CATEGORIES) {
+      const preview = MOCK_LIVE_STREAMS.filter(
+        (s) => String(s.category_id) === String(c.category_id)
+      );
+      shelves[c.category_id] = { streams: preview, total: preview.length };
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ shelves }),
+    });
+  });
+
+  await page.route("**/api/live/catalog/channels**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ streams: MOCK_LIVE_STREAMS }),
+    });
+  });
+
+  await page.route("**/api/live/catalog**", async (route) => {
+    if (route.request().url().includes("channels")) return route.fallback();
+    if (route.request().url().includes("shelf")) return route.fallback();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        categories: MOCK_LIVE_CATEGORIES,
+        countByCategoryId: Object.fromEntries(
+          MOCK_LIVE_CATEGORIES.map((c) => [String(c.category_id), 3])
+        ),
+        streams: MOCK_LIVE_STREAMS,
+      }),
+    });
+  });
+
+  await page.route("**/api/live/**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ epg_listings: [] }),
     });
   });
-  await page.route("**/api/stream-sources/**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ sourcesMode: false, canUseSources: false }),
-    });
-  });
-  await page.route("**/api/catalog/metadata**", async (route) => {
+
+  await page.route("**/api/discovery/**", async (route) => {
+    const url = route.request().url();
+    if (url.includes("trending-on-tv")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [],
+          tvRegion: "All",
+          tmdbCountry: "US",
+        }),
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        kind: "movie",
-        matched: true,
-        imdbId: null,
-        tmdbId: "1",
-        name: "Mock Action One",
-        year: "2024",
-        poster: MOCK_VOD_ITEMS[0].stream_icon,
-        background: "https://placehold.co/1280x720/1a1a2e/fff?text=Backdrop",
-        synopsis: "A polished catalog hero synopsis for audit screenshots.",
-        rating: "8.0",
-        genres: ["Action", "Thriller"],
-        source: "tmdb",
+        movieTrending: [],
+        tvTrending: [],
+      }),
+    });
+  });
+
+  await page.route("**/api/stream-sources/**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ sourcesMode: false, canUseSources: false, ready: true }),
+    });
+  });
+
+  await page.route("**/api/catalog/metadata**", async (route) => {
+    const kind = route.request().url().includes("kind=series") ? "series" : "movie";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(mockCatalogMetadata(kind)),
+    });
+  });
+
+  await page.route("**/player_api.php**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        info: {
+          name: "Audit Film 1",
+          plot: "Detail synopsis for audit.",
+          genre: "Action, Drama",
+          rating: "8.4",
+          movie_image: MOCK_VOD_ITEMS[0].stream_icon,
+          backdrop_path: [AUDIT_BACKDROP],
+        },
+        movie_data: {
+          stream_id: 501,
+          name: "Audit Film 1",
+          year: "2024",
+          category_id: "10",
+          container_extension: "mp4",
+        },
       }),
     });
   });
@@ -232,8 +284,12 @@ const PAGES = [
 ];
 
 async function shot(page, file) {
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(tvWait());
   await page.screenshot({ path: file, fullPage: true });
+}
+
+function tvWait() {
+  return phase === "after" ? 2200 : 1800;
 }
 
 async function main() {
@@ -245,33 +301,42 @@ async function main() {
       ...(vp.tv
         ? {
             userAgent:
-              "Mozilla/5.0 (SmartTV; Linux) AppleWebKit/537.36 StreamlyAudit/1.0",
+              "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 StreamlyAudit/1.0",
+            isMobile: false,
+            hasTouch: false,
           }
         : {}),
     });
     const page = await context.newPage();
-    await seedAuth(page);
+    await seedAuth(page, vp.tv);
     await wireMocks(page);
-    if (vp.tv) {
-      await page.addInitScript(() => {
-        try {
-          localStorage.setItem("iptv-tv-browser", "1");
-          localStorage.setItem("iptv-living-room", "1");
-        } catch {
-          /* noop */
-        }
-      });
-    }
     for (const p of PAGES) {
-      await page.goto(`${BASE}${p.path}`, { waitUntil: "domcontentloaded" });
-      const file = path.join(OUT, `${p.name}-${vp.name}.png`);
-      await shot(page, file);
+      await page.goto(`${BASE}${p.path}`, { waitUntil: "networkidle", timeout: 60_000 }).catch(
+        () => page.goto(`${BASE}${p.path}`, { waitUntil: "domcontentloaded" })
+      );
+      const err = await page.locator("text=Cannot read properties").count();
+      if (err > 0) {
+        throw new Error(`Page ${p.path} shows a runtime error at ${vp.name}`);
+      }
+      await shot(page, path.join(OUT, `${p.name}-${vp.name}.png`));
     }
     await context.close();
   }
   await browser.close();
-  const manifest = { phase, base: BASE, capturedAt: new Date().toISOString(), viewports: VIEWPORTS.map((v) => v.name), pages: PAGES.map((p) => p.name) };
-  await writeFile(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2));
+  await writeFile(
+    path.join(OUT, "manifest.json"),
+    JSON.stringify(
+      {
+        phase,
+        base: BASE,
+        capturedAt: new Date().toISOString(),
+        viewports: VIEWPORTS.map((v) => v.name),
+        pages: PAGES.map((p) => p.name),
+      },
+      null,
+      2
+    )
+  );
   console.log(`Wrote screenshots to ${OUT}`);
 }
 

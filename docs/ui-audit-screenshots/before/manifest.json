@@ -1,0 +1,16 @@
+{
+  "phase": "before",
+  "base": "http://127.0.0.1:3001",
+  "capturedAt": "2026-12-31T23:34:56.105Z",
+  "viewports": [
+    "desktop-1440",
+    "mobile-390",
+    "tv-1920"
+  ],
+  "pages": [
+    "movies",
+    "series",
+    "live",
+    "movie-detail"
+  ]
+}

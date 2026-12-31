@@ -44,7 +44,8 @@
     "app:logs": "bash scripts/run.sh logs",
     "app:install": "bash scripts/run.sh install",
     "app:autostart": "bash scripts/run.sh autostart",
-    "test:e2e-embed": "node scripts/e2e-embed-playback.mjs"
+    "test:e2e-embed": "node scripts/run-e2e-embed.mjs",
+    "test:ui-audit-tv": "node scripts/ui-audit-tv-navigation.mjs"
   },
   "dependencies": {
     "@marsidev/react-turnstile": "^1.5.2",

@@ -29,7 +29,60 @@ const IPTV_MOVIE = {
   },
 };
 
+const CATALOG_META = {
+  movieFightClub: {
+    kind: "movie",
+    matched: true,
+    imdbId: "tt0137523",
+    tmdbId: "550",
+    name: "Fight Club",
+    year: "1999",
+    poster: null,
+    background: null,
+    synopsis: "Test",
+    rating: null,
+    genres: [],
+    source: "tmdb",
+  },
+  seriesBreakingBad: {
+    kind: "series",
+    matched: true,
+    imdbId: "tt0903747",
+    tmdbId: "1396",
+    name: "Breaking Bad",
+    year: "2008",
+    poster: null,
+    background: null,
+    synopsis: "Test",
+    rating: null,
+    genres: [],
+    source: "tmdb",
+    seasons: [{ season: 1, episodeCount: 7 }],
+    episodes: [
+      {
+        season: 1,
+        episode: 1,
+        title: "Pilot",
+        imdbId: "tt0959631",
+        tmdbId: "62085",
+        overview: "",
+        runtime: null,
+        still: null,
+      },
+    ],
+  },
+};
+
 async function mockIptv(context) {
+  await context.route(/\/api\/catalog\/metadata\b/, async (route) => {
+    const url = new URL(route.request().url());
+    const imdbId = url.searchParams.get("imdbId") ?? "";
+    const kind = url.searchParams.get("kind") ?? "";
+  let body = { kind, matched: false, imdbId, tmdbId: null, name: "Unknown", year: null, poster: null, background: null, synopsis: "", rating: null, genres: [], source: "cinemeta" };
+    if (imdbId === "tt0137523" || kind === "movie") body = CATALOG_META.movieFightClub;
+    if (imdbId === "tt0903747" || kind === "series") body = CATALOG_META.seriesBreakingBad;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
   await context.route(/\/api\/(xtream|vod\/catalog|series\/catalog|live\/catalog)/, async (route) => {
     const url = new URL(route.request().url());
     const action = url.searchParams.get("action");

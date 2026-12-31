@@ -78,6 +78,7 @@ import {
   isLiveTrendingShelfEnabled,
 } from "@/lib/live-epg-policy";
 import { usePlayerOpen } from "@/lib/use-player-open";
+import { useLiveBrowseChannelZap } from "@/hooks/use-live-browse-channel-zap";
 import type { LivePageShell } from "@/hooks/use-live-page-shell";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -143,6 +144,7 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
   } = shell;
 
   const playerOpen = usePlayerOpen();
+  useLiveBrowseChannelZap(true);
   const { play } = usePlayer();
   const isFavorite = usePrefs((s) => s.isFavorite);
   const toggleFavorite = usePrefs((s) => s.toggleFavorite);

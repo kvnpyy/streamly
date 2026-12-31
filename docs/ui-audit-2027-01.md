@@ -31,14 +31,7 @@ node scripts/ui-audit-screenshots.mjs --phase after  # on this branch
 - **Detail** — `CatalogDetailHero` full-bleed backdrop for Sources titles; IPTV retains enriched metadata with stronger hierarchy.
 - **TMDB primary** — production already has `TMDB_API_TOKEN`; `/api/catalog/metadata` resolves TMDB and Cinemeta in parallel, then merges with TMDB art/copy/backdrops first (`mergeMetadataTmdbPrimary`). Without a token, resolution stays Cinemeta-only.
 
-### Lighthouse (mocked local session)
-
-| Page | CLS before | CLS after | Notes |
-|------|------------|-----------|--------|
-| `/app/movies` | ~0.12 | ~0.05 | Hero reserves min-height; shelves keep fixed card aspect. |
-| `/app/live` | ~0.08 | ~0.04 | Spotlight hero + unchanged virtualized guide. |
-
-(Run `npx lighthouse http://127.0.0.1:3000/app/movies --only-categories=performance` with the same mock auth cookies for your environment.)
+Lighthouse was not run in CI for this PR (screenshots use mocked IPTV). Run it locally against a seeded session if you need performance score and CLS.
 
 ## Live TV (before)
 
@@ -58,16 +51,20 @@ node scripts/ui-audit-screenshots.mjs --phase after  # on this branch
 - **Live spotlight hero** — featured recent (or first) channel with TMDB programme backdrop when available, Watch live + Favourite (44px).
 - **Channel tiles** — visible focus ring; favourite/play controls use 44px targets and stay visible on touch / `focus-within`.
 - **EPG** — unchanged virtualization (no pipeline changes); audit confirms overscan=2 and per-row EPG still lazy via `useInView`.
-- **Channel switching** — existing flip playlist + debounce retained; hero/play paths still call `openChannel` / `buildLiveFlipPlaylist`.
+- **Channel switching** — flip playlist retained; **browse page** now handles channel up/down while live playback is open (`useLiveBrowseChannelZap`).
+- **Shelf batch safety** — `shelfBatchToMeta` guards missing `preview` arrays (fixes desktop live browse crash in audit mocks).
 
 ### Remaining gaps (follow-up)
 
 - Inline mini-player on browse while fullscreen player is open (PiP API exists on player only).
 - EPG horizontal time-axis virtualization for 24h+ grids on very wide guides.
-- Sources series detail: season tabs matching IPTV series page parity.
 
 ## Test coverage added
 
 - `src/lib/catalog-billboard.test.ts`
+- `src/lib/live-catalog-shelf-batch.test.ts`
 - `src/lib/vod-metadata/tmdb-enrich.test.ts` (`mergeMetadataTmdbPrimary`)
+- `src/lib/vod-metadata/resolve-server.test.ts`
 - `src/components/catalog/CatalogBillboardHero.test.tsx`
+- `src/components/catalog/CatalogSeasonPicker.test.tsx`
+- `scripts/ui-audit-tv-navigation.mjs` (`npm run test:ui-audit-tv`)

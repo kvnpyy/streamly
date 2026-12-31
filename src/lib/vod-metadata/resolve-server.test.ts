@@ -5,8 +5,8 @@ vi.mock("server-only", () => ({}));
 const resolveTmdbMetadata = vi.fn();
 const fetchCinemetaMeta = vi.fn();
 const resolveCinemetaByTitle = vi.fn();
-const readMetadataCache = vi.fn(async () => null);
-const writeMetadataCache = vi.fn(async () => undefined);
+const readMetadataCache = vi.fn(async (_key: string) => null);
+const writeMetadataCache = vi.fn(async (_key: string, _payload: object) => undefined);
 
 vi.mock("@/lib/vod-metadata/tmdb-enrich", () => ({
   resolveTmdbMetadata: (...args: unknown[]) => resolveTmdbMetadata(...args),
@@ -44,8 +44,8 @@ vi.mock("@/lib/vod-metadata/cinemeta", () => ({
 
 vi.mock("@/lib/vod-metadata/cache", () => ({
   metadataCacheKey: () => "k",
-  readMetadataCache: (...args: unknown[]) => readMetadataCache(...args),
-  writeMetadataCache: (...args: unknown[]) => writeMetadataCache(...args),
+  readMetadataCache: (key: string) => readMetadataCache(key),
+  writeMetadataCache: (key: string, payload: object) => writeMetadataCache(key, payload),
 }));
 
 describe("resolveVodCatalogMetadata TMDB primary", () => {

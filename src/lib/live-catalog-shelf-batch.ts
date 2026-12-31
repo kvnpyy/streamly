@@ -93,11 +93,12 @@ export async function fetchLiveShelfBatch(
   };
 }
 
-export function shelfBatchToMeta(items: ShelfBatchItem[]): LiveShelfMeta[] {
+export function shelfBatchToMeta(items: ShelfBatchItem[] | undefined): LiveShelfMeta[] {
+  if (!Array.isArray(items)) return [];
   return items.map((s) => ({
     id: s.id,
     title: s.title,
-    preview: s.preview,
-    total: s.total,
+    preview: Array.isArray(s.preview) ? s.preview : [],
+    total: typeof s.total === "number" ? s.total : 0,
   }));
 }

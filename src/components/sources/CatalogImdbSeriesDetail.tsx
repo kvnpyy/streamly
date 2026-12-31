@@ -1,7 +1,8 @@
 "use client";
 
+import { CatalogDetailHero } from "@/components/catalog/CatalogDetailHero";
+import { CatalogSeasonPicker } from "@/components/catalog/CatalogSeasonPicker";
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
-import { GenreChips } from "@/components/GenreChips";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import {
@@ -34,15 +35,15 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   const seasons = useMemo(() => {
     const eps = meta?.episodes ?? [];
     const set = new Set(eps.map((e) => e.season));
-    const sorted = [...set].sort((a, b) => a - b);
-    const regular = sorted.filter((n) => n > 0);
-    return (regular.length ? regular : sorted).map(String);
+    return [...set].sort((a, b) => a - b).map(String);
   }, [meta?.episodes]);
 
   const activeSeason = season ?? seasons[0] ?? "1";
   const seasonEpisodes = useMemo(() => {
     const s = Number(activeSeason);
-    return (meta?.episodes ?? []).filter((e) => e.season === s);
+    return (meta?.episodes ?? [])
+      .filter((e) => e.season === s)
+      .sort((a, b) => a.episode - b.episode);
   }, [meta?.episodes, activeSeason]);
 
   async function runPlay(episode: number, pick: PlayFromChoice) {
@@ -93,7 +94,10 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
     return (
       <div className="card p-8 text-center text-(--text-dim)">
         <p>Could not load this series from the catalog.</p>
-        <Link href="/app/series" className="text-(--brand-2) hover:underline mt-4 inline-block">
+        <Link
+          href="/app/series"
+          className="text-(--brand-2) hover:underline mt-4 inline-block"
+        >
           Back to TV shows
         </Link>
       </div>
@@ -101,53 +105,68 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   }
 
   return (
-    <div className="space-y-6">
-      <Link
-        href="/app/series"
-        className="inline-flex items-center gap-2 text-sm text-(--text-dim) hover:text-(--text)"
-      >
-        <ArrowLeft className="size-4" /> TV Shows
-      </Link>
-      <h1 className="text-2xl font-semibold">{meta.name}</h1>
-      {meta.year ? <p className="text-(--text-dim)">{meta.year}</p> : null}
-      {meta.genres?.length ? (
-        <GenreChips genre={meta.genres.join(", ")} />
-      ) : null}
-      {meta.synopsis ? (
-        <p className="leading-relaxed max-w-3xl">{meta.synopsis}</p>
-      ) : null}
-      {seasons.length > 1 ? (
-        <p className="text-xs text-(--text-muted)">
-          Prefer season tabs on full detail — showing season {activeSeason}
-        </p>
-      ) : null}
-      <ul className="space-y-2">
-        {seasonEpisodes.map((ep) => (
-          <li
-            key={`${ep.season}-${ep.episode}`}
-            className="card p-4 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div>
-              <p className="font-medium">
-                S{ep.season} · E{ep.episode}
-                {ep.title ? ` — ${ep.title}` : ""}
-              </p>
-            </div>
-            <PlayFromSourceMenu
-              disabled={!access.ready}
-              sources={access.grantedSources}
-              currentLabel={playingLabel}
-              playLabel="Play"
-              onPlay={(pick) => void runPlay(ep.episode, pick)}
-            />
-          </li>
-        ))}
-      </ul>
-      {playError ? (
-        <p className="text-sm text-(--danger)" role="alert">
-          {playError}
-        </p>
-      ) : null}
-    </div>
+    <CatalogDetailHero
+      title={meta.name ?? "Series"}
+      backdrop={meta.background}
+      poster={meta.poster}
+      year={meta.year}
+      rating={meta.rating}
+      genres={meta.genres}
+      synopsis={meta.synopsis}
+      backLink={
+        <Link
+          href="/app/series"
+          className="inline-flex items-center gap-2 text-sm text-(--text-dim) hover:text-(--text)"
+        >
+          <ArrowLeft className="size-4" /> TV Shows
+        </Link>
+      }
+      actions={
+        playError ? (
+          <p className="text-sm text-(--danger)" role="alert">
+            {playError}
+          </p>
+        ) : playingLabel ? (
+          <p className="text-xs text-(--text-muted)">Now playing: {playingLabel}</p>
+        ) : null
+      }
+      belowFold={
+        <div className="mt-10 space-y-4">
+          <h2 className="text-lg font-semibold">Episodes</h2>
+          <CatalogSeasonPicker
+            seasons={seasons}
+            value={activeSeason}
+            onChange={setSeason}
+          />
+          <ul className="space-y-2">
+            {seasonEpisodes.map((ep) => (
+              <li
+                key={`${ep.season}-${ep.episode}`}
+                className="card p-4 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    Episode {ep.episode}
+                    {ep.title ? (
+                      <span className="text-(--text-dim) font-normal">
+                        {" "}
+                        — {ep.title}
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+                <PlayFromSourceMenu
+                  disabled={!access.ready}
+                  sources={access.grantedSources}
+                  currentLabel={playingLabel}
+                  playLabel="Play"
+                  onPlay={(pick) => void runPlay(ep.episode, pick)}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      }
+    />
   );
 }
