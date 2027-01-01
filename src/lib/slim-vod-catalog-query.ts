@@ -1,3 +1,4 @@
+import { catalogQueryOptionsWithoutCreds } from "@/lib/catalog-query-null-creds";
 import { catalogKeys, CATALOG_STALE_MS } from "@/lib/catalog-queries";
 import { parseSlimCatalogResponse, type SlimVodCatalog } from "@/lib/slim-vod-catalog";
 import type { VodCatalogBundle } from "@/lib/vod-catalog-bundle";
@@ -30,10 +31,19 @@ async function fetchSlimVodCatalog(
 }
 
 /** Categories + counts only — movie rows load per page from `/api/vod/items`. */
+const EMPTY_SLIM_VOD: SlimVodCatalog = {
+  categories: [],
+  countByCategoryId: {},
+  languages: [],
+};
+
 export function slimVodCatalogQueryOptions(
-  creds: XtreamCredentials,
+  creds: XtreamCredentials | null,
   enabled = true
 ): UseQueryOptions<SlimVodCatalog, Error> {
+  if (!creds) {
+    return catalogQueryOptionsWithoutCreds("vod-slim", EMPTY_SLIM_VOD);
+  }
   return {
     queryKey: [...catalogKeys.vodCatalog(creds), "slim"] as const,
     queryFn: ({ signal }) => fetchSlimVodCatalog(creds, signal),

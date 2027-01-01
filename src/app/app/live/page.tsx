@@ -1,7 +1,10 @@
 "use client";
 
+import { IptvProviderEmptyState } from "@/components/IptvProviderEmptyState";
 import { LiveShelfBrowsePage } from "@/components/LiveShelfBrowsePage";
 import { LiveGridPageInner } from "@/components/LiveGridPageInner";
+import { SectionHeader } from "@/components/SectionHeader";
+import { useCatalogOnlyBrowse } from "@/hooks/use-catalog-only-browse";
 import { useLivePageShell } from "@/hooks/use-live-page-shell";
 import { useAuth } from "@/store/auth";
 import type { XtreamCredentials } from "@/lib/xtream-types";
@@ -9,8 +12,33 @@ import { browseAccountKey } from "@/store/preferences";
 import { Suspense, useMemo } from "react";
 
 export default function LivePage() {
-  const creds = useAuth((s) => s.creds)!;
-  const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
+  const { active: catalogOnly } = useCatalogOnlyBrowse();
+  const creds = useAuth((s) => s.creds);
+  const accountKey = useMemo(
+    () => (creds ? browseAccountKey(creds) : ""),
+    [creds]
+  );
+
+  if (!creds) {
+    if (catalogOnly) {
+      return (
+        <div className="space-y-6">
+          <SectionHeader
+            eyebrow="Guide"
+            title="Live TV"
+            description="Live channels and the program guide come from your IPTV provider."
+          />
+          <IptvProviderEmptyState />
+        </div>
+      );
+    }
+    return (
+      <div className="text-(--text-muted) text-sm py-8" aria-busy>
+        Loading Live TV…
+      </div>
+    );
+  }
+
   return (
     <Suspense
       fallback={

@@ -95,15 +95,19 @@ export function useOnAirSearch(
         ? liveVisibilityKeyFor(creds)
         : "",
     ],
-    queryFn: ({ signal }) =>
-      fetchOnAirSearch(creds!, {
+    queryFn: ({ signal }) => {
+      if (!creds) {
+        return Promise.resolve({ matches: [] });
+      }
+      return fetchOnAirSearch(creds, {
         q: needle,
         categoryId,
         tvRegion,
         hideAdult,
         ignoreVisibility,
         signal,
-      }),
+      });
+    },
     enabled: Boolean(creds) && needle.length >= MIN_SEARCH_QUERY_LEN,
     staleTime: 60_000,
     gcTime: 10 * 60_000,

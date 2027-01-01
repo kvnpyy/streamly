@@ -62,11 +62,29 @@ import {
   useTransition,
 } from "react";
 
+function SeriesBrowseAccessPending() {
+  return (
+    <div className="space-y-4" aria-busy>
+      <div className="min-h-[120px] rounded-2xl skeleton" />
+      <div className="min-h-[280px] rounded-2xl skeleton" />
+    </div>
+  );
+}
+
 export default function SeriesPage() {
-  const creds = useAuth((s) => s.creds)!;
+  const creds = useAuth((s) => s.creds);
   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
-  const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
+  const accountKey = useMemo(
+    () => (creds ? browseAccountKey(creds) : ""),
+    [creds]
+  );
   const tvSimple = useTvSimpleMode();
+  if (!creds) {
+    if (sourcesMode) {
+      return <SourcesCatalogBrowse kind="series" />;
+    }
+    return <SeriesBrowseAccessPending />;
+  }
   if (sourcesMode) {
     return <SourcesCatalogBrowse kind="series" />;
   }

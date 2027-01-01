@@ -53,13 +53,19 @@ export function LiveCategoryOverlayHost() {
   }, [isLivePage, closeCategory]);
 
   const openCategoryFetched = useQuery(
-    liveCategoryChannelsQueryOptions(
-      creds!,
-      openCategoryId ?? "all",
-      LIVE_LIST_MAX_CHANNELS,
-      Boolean(creds && openCategoryId),
-      tvRegion
-    )
+    creds
+      ? liveCategoryChannelsQueryOptions(
+          creds,
+          openCategoryId ?? "all",
+          LIVE_LIST_MAX_CHANNELS,
+          Boolean(openCategoryId),
+          tvRegion
+        )
+      : {
+          queryKey: ["live-category-overlay", "no-creds"] as const,
+          queryFn: async () => [] as LiveStream[],
+          enabled: false,
+        }
   );
 
   const openCategoryChannels = useDeferredValue(
@@ -82,7 +88,7 @@ export function LiveCategoryOverlayHost() {
   );
 
   const nowPlayingMap = useShelfNowPlayingMap(
-    creds!,
+    creds,
     shelfEpgChannels,
     categoryNameById,
     Boolean(creds && openCategoryId && !playerOpen && shelfEpgChannels.length > 0),
