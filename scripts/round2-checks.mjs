@@ -31,12 +31,16 @@ const vitestFiles = [
   "src/lib/vod-metadata/metadata-episodes-cache.shift-left.test.ts",
   "src/lib/stream-sources/embed-events.test.ts",
   "src/lib/sources-home-shift-left.test.ts",
+  "src/lib/catalog-detail-tv-nav.shift-left.test.ts",
+  "src/lib/catalog-continue-movie-started.shift-left.test.ts",
+  "src/lib/tmdb-image-size.test.ts",
 ];
 
 const playwrightSteps = [
   { name: "round2-search-results", script: "scripts/round2-search-results.mjs" },
   { name: "round2-genre-distinct", script: "scripts/round2-genre-distinct.mjs" },
   { name: "ui-audit-tv-navigation", script: "scripts/ui-audit-tv-navigation.mjs" },
+  { name: "round2-topbar-scroll", script: "scripts/round2-topbar-scroll.mjs" },
   { name: "round2-home-sections", script: "scripts/round2-home-sections.mjs" },
   { name: "round2-admin-console", script: "scripts/round2-admin-console.mjs" },
   { name: "round2-cls", script: "scripts/round2-cls.mjs" },

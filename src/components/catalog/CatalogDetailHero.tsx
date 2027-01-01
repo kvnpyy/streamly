@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogHeroImageProxy } from "@/lib/catalog-hero-image";
 import { buildImageProxy } from "@/lib/xtream";
 import { cn } from "@/lib/utils";
 import { Star } from "lucide-react";
@@ -27,8 +28,10 @@ function resolveDetailBackdropSrc(
   backdrop?: string | null,
   poster?: string | null
 ): string | undefined {
+  const width =
+    typeof window !== "undefined" ? window.innerWidth : 1440;
   for (const raw of [backdrop, poster]) {
-    const src = buildImageProxy(raw);
+    const src = catalogHeroImageProxy(raw, width) ?? buildImageProxy(raw);
     if (src) return src;
   }
   return undefined;

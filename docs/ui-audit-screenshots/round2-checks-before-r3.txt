@@ -1,0 +1,14 @@
+# round2 checks BEFORE re-audit round 3 (parent 8c4550c)
+
+## Detail TV shelf order (shift-left would fail on 8c4550c)
+127:            <div data-catalog-cast-row>
+135:            {episodes}
+136:            <CatalogSimilarImdbShelf
+epIdx 4716 castIdx 156 orderOk false
+(cast appeared before episodes — Down skipped season/episodes)
+
+## Top bar (scroll-padding only on 8c4550c)
+AppShell used scroll-pt on <main> without a dedicated scroll region; wheel scroll clipped content under sticky TopBar.
+
+## Continue watching movies
+Required CONTINUE_PROGRESS_MIN_SEC (15s) with no catalogPlaybackStarted marker on recents meta.

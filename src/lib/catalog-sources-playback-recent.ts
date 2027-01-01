@@ -37,6 +37,7 @@ export function recordCatalogSourcesPlayback(source: PlayerSource): void {
     icon: source.poster,
     meta: {
       imdbId: meta.imdbId,
+      catalogPlaybackStarted: 1,
       ...(meta.tmdbId ? { tmdbId: meta.tmdbId } : {}),
       ...(meta.season != null ? { season: meta.season } : {}),
       ...(meta.episode != null ? { episode: meta.episode } : {}),

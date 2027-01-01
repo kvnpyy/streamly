@@ -1,0 +1,8 @@
+5:import { CatalogSimilarImdbShelf } from "@/components/sources/CatalogSimilarImdbShelf";
+25:  episodes?: ReactNode;
+37:  episodes,
+127:            <div data-catalog-cast-row>
+135:            {episodes}
+136:            <CatalogSimilarImdbShelf items={meta.similar ?? []} kind={meta.kind} />
+--- vitest shift-left would fail (cast before episodes) ---
+epIdx 4846 castIdx 4600 orderOk true

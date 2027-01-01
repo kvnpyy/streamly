@@ -3344,7 +3344,18 @@ export function PlayerOverlay() {
                   if (embedFallbackEnabled) tryNextPlaybackFallback();
                 }}
                 onEmbedStarted={() => {
-                  if (current) recordCatalogSourcesPlayback(current);
+                  if (!current) return;
+                  recordCatalogSourcesPlayback(current);
+                  if (!creds || current.kind === "live") return;
+                  const resumeKey = vodResumeStorageKey(
+                    browseAccountKey(creds),
+                    current
+                  );
+                  if (!resumeKey) return;
+                  const stored = usePrefs.getState().getVodResume(resumeKey);
+                  if (stored == null || stored < 1) {
+                    applyVodResumePersist(resumeKey, { type: "save", seconds: 1 });
+                  }
                 }}
                 onEmbedProgress={(sec) => {
                   if (!creds || !current || current.kind === "live") return;

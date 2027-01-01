@@ -60,12 +60,14 @@ export function CatalogSourcesEpisodeList({
   return (
     <div className="mt-8 space-y-4" data-catalog-episodes>
       <h2 className="text-lg font-semibold">Episodes</h2>
-      <CatalogSeasonPicker
-        seasons={seasons}
-        value={activeSeason}
-        onChange={onSeasonChange}
-      />
-      <ul className="space-y-3" data-tv-shelf-row>
+      <div data-tv-shelf-row data-catalog-season-row>
+        <CatalogSeasonPicker
+          seasons={seasons}
+          value={activeSeason}
+          onChange={onSeasonChange}
+        />
+      </div>
+      <ul className="space-y-3">
         {episodes.map((ep) => {
           const thumbSrc =
             buildImageProxy(ep.thumbnail) ?? stillFallback ?? undefined;
@@ -89,6 +91,7 @@ export function CatalogSourcesEpisodeList({
             <li
               key={`${ep.season}-${ep.episode}`}
               data-catalog-episode-row
+              data-tv-shelf-row
               className="card overflow-hidden"
             >
               <div className="flex flex-col sm:flex-row gap-0 sm:gap-4">

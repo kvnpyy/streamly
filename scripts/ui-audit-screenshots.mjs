@@ -475,6 +475,44 @@ async function waitForHeroArt(page) {
   await page.waitForTimeout(1200);
 }
 
+async function waitForFirstShelf(page) {
+  await page
+    .locator(
+      '[data-home-section="trending-movies"] h2, [data-tv-shelf-row] h2, [data-catalog-more-like-this] h2'
+    )
+    .first()
+    .waitFor({ state: "visible", timeout: 25_000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(900);
+}
+
+async function assertScreenshotReady(page, pageName) {
+  const state = await page.evaluate(() => {
+    const spinners = document.querySelectorAll(".animate-spin").length;
+    const heroImg = document.querySelector(
+      "[data-catalog-billboard-backdrop], [data-catalog-detail-backdrop]"
+    );
+    const heroLoaded =
+      heroImg instanceof HTMLImageElement && heroImg.naturalWidth > 8;
+    const shelfHeading = document.querySelector(
+      '[data-home-section="trending-movies"] h2, [data-tv-shelf-row] h2'
+    );
+    const hub = /Pick what to watch/i.test(document.body.textContent ?? "");
+    return {
+      spinners,
+      heroLoaded,
+      shelf: Boolean(shelfHeading?.textContent?.trim()),
+      hub,
+    };
+  });
+  if (pageName === "home-sources" && state.hub) {
+    throw new Error("home-sources shows TvMainHub instead of Sources dashboard");
+  }
+  if (state.spinners > 0 && !state.heroLoaded && !state.shelf) {
+    throw new Error(`Screenshot ${pageName} still mostly loading spinner`);
+  }
+}
+
 async function shot(page, file) {
   await page.screenshot({ path: file, fullPage });
 }
@@ -538,6 +576,7 @@ async function main() {
         ].includes(p.name)
       ) {
         await waitForHeroArt(page);
+        await waitForFirstShelf(page);
       }
       if (p.name === "movie-detail-sources" || p.name === "series-detail-sources") {
         await page
@@ -581,6 +620,7 @@ async function main() {
         allIssues.push(...assertIssues.map((i) => `[${vp.name}/${p.name}] ${i}`));
       }
 
+      if (!skipAssert) await assertScreenshotReady(page, p.name);
       await shot(page, path.join(OUT, `${p.name}-${vp.name}.png`));
       if (p.name === "home-sources") {
         await page.evaluate(() => {

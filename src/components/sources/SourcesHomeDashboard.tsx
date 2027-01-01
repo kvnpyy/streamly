@@ -133,6 +133,7 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
             tmdbId?: string;
             season?: number;
             episode?: number;
+            catalogPlaybackStarted?: number;
           }
         | undefined;
       const imdbId = meta?.imdbId?.trim();
@@ -145,7 +146,8 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
           url: "",
         });
         const sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
-        if (sec < CONTINUE_PROGRESS_MIN_SEC) continue;
+        const started = (meta?.catalogPlaybackStarted ?? 0) > 0;
+        if (!started && sec < CONTINUE_PROGRESS_MIN_SEC) continue;
         out.push({
           kind: "movie",
           href: `/app/movies/${imdbId}`,
@@ -266,7 +268,7 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
         }}
       >
         {heroSlides.length > 0 ? (
-          <div className="relative z-0 mb-4 sm:-mt-2 sm:mb-[-3rem]">
+          <div className="relative z-0 mb-6">
             <CatalogBillboardHero slides={heroSlides} kind="movie" feature />
           </div>
         ) : null}

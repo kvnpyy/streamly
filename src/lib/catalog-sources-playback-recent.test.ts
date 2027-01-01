@@ -28,6 +28,7 @@ describe("recordCatalogSourcesPlayback", () => {
     expect(recent?.meta).toMatchObject({
       imdbId: "tt0137523",
       tmdbId: "550",
+      catalogPlaybackStarted: 1,
     });
   });
 

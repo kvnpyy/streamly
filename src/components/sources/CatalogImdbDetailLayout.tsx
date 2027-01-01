@@ -64,7 +64,11 @@ export function CatalogImdbDetailLayout({
         synopsis={meta.synopsis}
         backLink={backLink}
         actions={
-          <div className="flex flex-wrap items-center gap-2 w-full">
+          <div
+            className="flex flex-wrap items-center gap-2 w-full"
+            data-tv-shelf-row
+            data-catalog-detail-actions
+          >
             {playAction}
             <button
               type="button"
@@ -124,7 +128,8 @@ export function CatalogImdbDetailLayout({
                 ) : null}
               </dl>
             )}
-            <div data-catalog-cast-row>
+            {episodes}
+            <div data-catalog-cast-row data-tv-shelf-row>
               <CastGallery
                 tmdbId={meta.tmdbId}
                 title={meta.name ?? ""}
@@ -132,7 +137,6 @@ export function CatalogImdbDetailLayout({
                 mediaType={mediaType}
               />
             </div>
-            {episodes}
             <CatalogSimilarImdbShelf items={meta.similar ?? []} kind={meta.kind} />
           </div>
         }

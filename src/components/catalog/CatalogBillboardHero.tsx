@@ -2,6 +2,7 @@
 
 import type { CatalogBillboardSlide } from "@/lib/catalog-billboard";
 import { useRotatingIndex } from "@/lib/use-rotating-index";
+import { catalogHeroImageProxy } from "@/lib/catalog-hero-image";
 import { buildImageProxy } from "@/lib/xtream";
 import { cn } from "@/lib/utils";
 import { MY_LIST_LABEL } from "@/lib/my-list";
@@ -32,8 +33,10 @@ function resolveBillboardBackdropSrc(
   enrichedBackdrop?: string | null
 ): string | undefined {
   const candidates = [slide.backdrop, enrichedBackdrop, slide.poster];
+  const width =
+    typeof window !== "undefined" ? window.innerWidth : 1440;
   for (const raw of candidates) {
-    const src = buildImageProxy(raw);
+    const src = catalogHeroImageProxy(raw, width) ?? buildImageProxy(raw);
     if (src) return src;
   }
   return undefined;
@@ -151,14 +154,16 @@ function CatalogBillboardSlideView({
             </span>
           ))}
         </p>
-        {synopsis && !compact ? (
+        {!compact ? (
           <p
             className={cn(
-              "mt-3 text-sm sm:text-base text-(--text) max-w-2xl line-clamp-3 leading-relaxed",
-              feature && "max-sm:line-clamp-2 max-sm:max-w-md max-sm:mx-auto max-sm:text-(--text-dim)"
+              "mt-3 text-sm sm:text-base text-(--text) max-w-2xl line-clamp-3 leading-relaxed min-h-[4.5rem]",
+              feature && "max-sm:line-clamp-2 max-sm:max-w-md max-sm:mx-auto max-sm:text-(--text-dim)",
+              !synopsis && "opacity-0 pointer-events-none select-none"
             )}
+            aria-hidden={!synopsis}
           >
-            {synopsis}
+            {synopsis || "\u00a0"}
           </p>
         ) : null}
         <div
@@ -225,12 +230,14 @@ function CatalogBillboardSlideWithMeta({
   feature?: boolean;
   className?: string;
 }) {
+  const slideComplete =
+    Boolean(slide.backdrop?.trim()) && Boolean(slide.synopsis?.trim());
   const enriched = useVodCatalogMetadata({
     kind,
     title: slide.title,
     year: slide.year ?? null,
     imdbId: slide.imdbId,
-    enabled: Boolean(slide.title || slide.imdbId),
+    enabled: !slideComplete && Boolean(slide.title || slide.imdbId),
   });
   const meta = enriched.data;
 
@@ -245,9 +252,9 @@ function CatalogBillboardSlideWithMeta({
         slide={slide}
         compact={compact}
         feature={feature}
-        enrichedBackdrop={meta?.background}
-        enrichedSynopsis={meta?.synopsis ?? undefined}
-        enrichedGenres={meta?.genres}
+        enrichedBackdrop={slide.backdrop ? undefined : meta?.background}
+        enrichedSynopsis={slide.synopsis ? undefined : meta?.synopsis ?? undefined}
+        enrichedGenres={slide.genres?.length ? undefined : meta?.genres}
       />
     </div>
   );

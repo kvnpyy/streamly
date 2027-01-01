@@ -146,7 +146,10 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
     const out: MediaShelfItem[] = [];
     for (const r of recents) {
       if (r.kind !== kind) continue;
-      const imdbId = (r.meta as { imdbId?: string } | undefined)?.imdbId;
+      const rMeta = r.meta as
+        | { imdbId?: string; catalogPlaybackStarted?: number }
+        | undefined;
+      const imdbId = rMeta?.imdbId;
       if (!imdbId?.startsWith("tt")) continue;
       if (kind === "movie") {
         const resumeKey = accountKey
@@ -158,7 +161,12 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
             })
           : null;
         const sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
-        if (sec < CONTINUE_PROGRESS_MIN_SEC) continue;
+        if (
+          !rMeta?.catalogPlaybackStarted &&
+          sec < CONTINUE_PROGRESS_MIN_SEC
+        ) {
+          continue;
+        }
       }
       out.push({
         id: r.id,
