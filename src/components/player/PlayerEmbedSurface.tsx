@@ -2,7 +2,9 @@
 
 import { ArrowLeft, ExternalLink, Maximize2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { useNativeTvUa } from "@/components/TvBrowserProvider";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
+import { EMBED_STAGE_DATA_ATTR } from "@/lib/player-embed-compositing";
 import {
   applyEmbedPreferencePlaceholders,
 } from "@/lib/stream-sources/embed-template";
@@ -69,6 +71,7 @@ export function PlayerEmbedSurface({
   onEmbedProgress,
   onEmbedStarted,
 }: PlayerEmbedSurfaceProps) {
+  const nativeTv = useNativeTvUa();
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -117,7 +120,7 @@ export function PlayerEmbedSurface({
         setBraveMobile(true);
       }
     });
-    if (typeof IntersectionObserver === "undefined") {
+    if (nativeTv || typeof IntersectionObserver === "undefined") {
       setInView(true);
       return () => {
         cancelled = true;
@@ -198,7 +201,7 @@ export function PlayerEmbedSurface({
   return (
     <div
       ref={observeStage}
-      data-embed-stage=""
+      {...{ [EMBED_STAGE_DATA_ATTR]: "" }}
       className="absolute inset-0 z-[20] flex h-full w-full flex-col bg-black"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 pointer-events-auto">
@@ -278,7 +281,7 @@ export function PlayerEmbedSurface({
             ref={watchMessages}
             src={frameSrc}
             title="Embed playback"
-            loading="lazy"
+            loading="eager"
             className="absolute inset-0 z-[20] h-full w-full border-0 bg-black"
             sandbox="allow-scripts allow-same-origin allow-presentation"
             referrerPolicy="no-referrer"
@@ -333,7 +336,7 @@ export function PlayerEmbedSurface({
             aria-label={BRAVE_SETUP_TITLE}
             data-embed-stall=""
             data-embed-brave-sheet=""
-            className="absolute inset-x-0 bottom-0 z-[23] rounded-t-3xl border-t border-white/15 bg-zinc-950/95 px-5 pt-5 pb-7 text-white shadow-2xl backdrop-blur"
+            className="absolute inset-x-0 bottom-0 z-[23] rounded-t-3xl border-t border-white/15 bg-zinc-950 px-5 pt-5 pb-7 text-white shadow-2xl"
           >
             <div className="mx-auto flex max-w-md flex-col gap-3">
               <div className="mx-auto h-1 w-10 rounded-full bg-white/20" />
