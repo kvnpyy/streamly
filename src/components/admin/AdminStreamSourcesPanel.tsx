@@ -150,8 +150,8 @@ export function AdminStreamSourcesPanel() {
             optionsMutation.mutate({ braveEmbedProxyEnabled: e.target.checked })
           }
         />
-        Brave embed proxy (serve granted embeds same-origin on Brave mobile;
-        default on)
+        Same-site embed proxy (serve granted embeds through Streamly for
+        cookie-gated players; default on)
       </label>
       {listQuery.isError ? (
         <p className="text-sm text-(--danger)" role="alert">

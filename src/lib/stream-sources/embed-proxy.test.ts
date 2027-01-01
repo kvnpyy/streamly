@@ -20,7 +20,7 @@ vi.mock("@/lib/stream-sources/mode", () => ({
 }));
 
 vi.mock("@/lib/stream-sources/grants", () => ({
-  userMayResolveSource: (...args: unknown[]) => userMayResolveMock(...args),
+  userMayResolveSourceForUser: (...args: unknown[]) => userMayResolveMock(...args),
 }));
 
 vi.mock("@/lib/stream-sources/store", () => ({
@@ -37,10 +37,7 @@ import {
   rewriteUpstreamSetCookie,
   verifyEmbedProxyToken,
 } from "@/lib/stream-sources/embed-proxy";
-import {
-  selectEmbedFrameSrc,
-  syncEmbedTestSessionFlag,
-} from "@/lib/stream-sources/embed-fallback";
+import { selectEmbedFrameSrc } from "@/lib/stream-sources/embed-fallback";
 import { embedOriginFromUrl } from "@/lib/stream-sources/embed-events";
 import { GET } from "@/app/api/sources/embed-proxy/[token]/[...path]/route";
 
@@ -63,13 +60,15 @@ const SAMPLE_SOURCE = {
 function makeProxyRequest(
   token: string,
   subpath: string,
-  opts: { ua?: string; cookie?: string; query?: string } = {}
+  opts: { ua?: string; cookie?: string; host?: string; query?: string } = {}
 ): NextRequest {
+  const host = opts.host ?? "iptvwebplayer.org";
   const qs = opts.query ? `?${opts.query}` : "";
-  const url = `https://iptvwebplayer.org/api/sources/embed-proxy/${token}/${subpath}${qs}`;
+  const url = `https://${host}/api/sources/embed-proxy/${token}/${subpath}${qs}`;
   const headers = new Headers();
   if (opts.ua) headers.set("user-agent", opts.ua);
   if (opts.cookie) headers.set("cookie", opts.cookie);
+  headers.set("host", host);
   return new NextRequest(url, { method: "GET", headers });
 }
 
@@ -133,11 +132,10 @@ describe("embed-proxy token and redaction", () => {
 
   it("strips Streamly session cookies upstream and scopes upstream Set-Cookie", () => {
     const filtered = filterUpstreamRequestCookies(
-      "__Secure-authjs.session-token=secret; next-auth.csrf-token=x; streamly_brave_mobile=1; __ddg1_=abc; cs_ac=tok"
+      "__Secure-authjs.session-token=secret; next-auth.csrf-token=x; __ddg1_=abc; cs_ac=tok"
     );
     expect(filtered).not.toContain("authjs");
     expect(filtered).not.toContain("next-auth");
-    expect(filtered).not.toContain("streamly_brave_mobile");
     expect(filtered).toContain("__ddg1_=abc");
     expect(filtered).toContain("cs_ac=tok");
 
@@ -171,7 +169,7 @@ describe("embed-proxy route gating", () => {
   it("returns 404 when unauthenticated", async () => {
     authMock.mockResolvedValue(null);
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA, query: "bm=1" }),
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
     expect(res.status).toBe(404);
@@ -180,7 +178,7 @@ describe("embed-proxy route gating", () => {
   it("returns 404 when Sources mode is off", async () => {
     resolveSourcesModeMock.mockResolvedValue(false);
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA, query: "bm=1" }),
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
     expect(res.status).toBe(404);
@@ -189,21 +187,47 @@ describe("embed-proxy route gating", () => {
   it("returns 404 when user has no source grant", async () => {
     userMayResolveMock.mockResolvedValue(false);
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA, query: "bm=1" }),
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
     expect(res.status).toBe(404);
   });
 
-  it("returns 404 for desktop user-agent even with Brave signal", async () => {
+  it("returns 200 for iOS Safari when the toggle is on and the user is granted", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html><body>ok</body></html>", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+    );
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: DESKTOP_UA, query: "bm=1" }),
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    fetchSpy.mockRestore();
   });
 
-  it("returns 404 for mobile user-agent without Brave client signal", async () => {
+  it("returns 200 for desktop Safari-class UA (not Brave-gated)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html><body>ok</body></html>", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+    );
+    const res = await GET(
+      makeProxyRequest(token, "embed/movie/550", { ua: DESKTOP_UA }),
+      { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
+    );
+    expect(res.status).toBe(200);
+    fetchSpy.mockRestore();
+  });
+
+  it("returns 404 when admin embed proxy setting is off", async () => {
+    readOptionsMock.mockResolvedValue({
+      iptvFallbackEnabled: true,
+      braveEmbedProxyEnabled: false,
+    });
     const res = await GET(
       makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
@@ -211,32 +235,43 @@ describe("embed-proxy route gating", () => {
     expect(res.status).toBe(404);
   });
 
-  it("returns 404 when admin Brave embed proxy setting is off", async () => {
-    readOptionsMock.mockResolvedValue({
-      iptvFallbackEnabled: true,
-      braveEmbedProxyEnabled: false,
-    });
+  it("returns 404 when token belongs to another user session", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-2" } });
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA, query: "bm=1" }),
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
     expect(res.status).toBe(404);
   });
 
-  it("returns 404 when token belongs to another user", async () => {
-    authMock.mockResolvedValue({ user: { id: "user-2" } });
+  it("authorizes via token alone on the embed proxy host without a session cookie", async () => {
+    authMock.mockResolvedValue(null);
+    const prev = process.env.EMBED_PROXY_ORIGIN;
+    process.env.EMBED_PROXY_ORIGIN = "https://embed.iptvwebplayer.org";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html><body>ok</body></html>", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+    );
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA, query: "bm=1" }),
+      makeProxyRequest(token, "embed/movie/550", {
+        ua: IPHONE_UA,
+        host: "embed.iptvwebplayer.org",
+      }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    fetchSpy.mockRestore();
+    if (prev === undefined) delete process.env.EMBED_PROXY_ORIGIN;
+    else process.env.EMBED_PROXY_ORIGIN = prev;
   });
 
   it("blocks SSRF targets on _ext", async () => {
     const res = await GET(
       makeProxyRequest(token, "_ext", {
         ua: IPHONE_UA,
-        cookie: "streamly_brave_mobile=1",
+        cookie: "cs_ac=1",
         query: `u=${encodeURIComponent("https://169.254.169.254/latest/meta-data/")}`,
       }),
       { params: Promise.resolve({ token, path: ["_ext"] }) }
@@ -244,7 +279,7 @@ describe("embed-proxy route gating", () => {
     expect(res.status).toBe(404);
   });
 
-  it("proxies and rewrites HTML for an eligible Brave mobile granted user", async () => {
+  it("proxies and rewrites HTML for a granted user", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         '<html><head><script src="/_next/app.js"></script></head><body>ok</body></html>',
@@ -262,7 +297,6 @@ describe("embed-proxy route gating", () => {
       makeProxyRequest(token, "embed/movie/550", {
         ua: IPHONE_UA,
         cookie: "__Secure-authjs.session-token=secret; cs_ac=old",
-        query: "bm=1",
       }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
@@ -278,61 +312,30 @@ describe("embed-proxy route gating", () => {
 });
 
 describe("client embed proxy selection and embedTest persistence", () => {
-  it("selects proxySrc only on Brave mobile in default variant", () => {
+  it("selects proxySrc for non-Brave Safari when proxy is available", () => {
     expect(
       selectEmbedFrameSrc({
         directSrc: "https://embed.example.test/embed/movie/550",
         proxySrc: "/api/sources/embed-proxy/tok/embed/movie/550",
-        braveMobile: true,
         activeVariant: "default",
       })
     ).toEqual({
-      src: "/api/sources/embed-proxy/tok/embed/movie/550?bm=1",
+      src: "/api/sources/embed-proxy/tok/embed/movie/550",
       usingProxy: true,
     });
-
-    expect(
-      selectEmbedFrameSrc({
-        directSrc: "https://embed.example.test/embed/movie/550",
-        proxySrc: "/api/sources/embed-proxy/tok/embed/movie/550",
-        braveMobile: false,
-        activeVariant: "default",
-      })
-    ).toEqual({
-      src: "https://embed.example.test/embed/movie/550",
-      usingProxy: false,
-    });
-
-    expect(
-      selectEmbedFrameSrc({
-        directSrc: "https://embed.example.test/embed/movie/550",
-        proxySrc: "/api/sources/embed-proxy/tok/embed/movie/550",
-        braveMobile: true,
-        activeVariant: "no-sandbox",
-      })
-    ).toEqual({
-      src: "https://embed.example.test/embed/movie/550",
-      usingProxy: false,
-    });
   });
 
-  it("persists embedTest=1 in sessionStorage across navigations", () => {
-    const store = new Map<string, string>();
-    const fakeStorage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-    };
-    expect(syncEmbedTestSessionFlag("", fakeStorage)).toBe(false);
-    expect(syncEmbedTestSessionFlag("?embedTest=1", fakeStorage)).toBe(true);
-    expect(syncEmbedTestSessionFlag("", fakeStorage)).toBe(true);
-  });
-
-  it("resolves same-origin relative proxy URLs in embedOriginFromUrl", () => {
+  it("resolves same-origin and dedicated-host proxy URLs in embedOriginFromUrl", () => {
     expect(
       embedOriginFromUrl(
         "/api/sources/embed-proxy/tok/embed/movie/550",
         "https://iptvwebplayer.org"
       )
     ).toBe("https://iptvwebplayer.org");
+    expect(
+      embedOriginFromUrl(
+        "https://embed.iptvwebplayer.org/api/sources/embed-proxy/tok/embed/movie/550"
+      )
+    ).toBe("https://embed.iptvwebplayer.org");
   });
 });

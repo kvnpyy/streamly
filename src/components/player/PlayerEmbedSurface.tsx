@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ExternalLink, Maximize2 } from "lucide-react";
+import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import {
@@ -13,16 +13,12 @@ import {
   isTrustedEmbedMessage,
 } from "@/lib/stream-sources/embed-events";
 import {
-  BRAVE_SETUP_BODY,
-  BRAVE_SETUP_TITLE,
   EMBED_STALL_TIMEOUT_MS,
-  detectBraveMobile,
+  EMBED_STALL_TITLE,
   embedFrameAttrs,
   embedStallOverlayVisible,
+  embedStallShouldAutoRetry,
   embedTestPanelVisible,
-  markBraveMobileProxyCookie,
-  openEmbedSameTab,
-  openEmbedTopLevel,
   selectEmbedFrameSrc,
   syncEmbedTestSessionFlag,
   type EmbedFrameVariant,
@@ -50,11 +46,10 @@ export function embedMixedContentBlocked(
 
 const LOAD_TIMEOUT_MS = 15_000;
 
-const VARIANT_LABELS: Record<EmbedFrameVariant | "top-level", string> = {
+const VARIANT_LABELS: Record<EmbedFrameVariant, string> = {
   default: "Default embed",
   "no-sandbox": "Variant A: sandbox removed",
   "relaxed-sandbox": "Variant B: relaxed sandbox, referrer sent",
-  "top-level": "Variant C: top-level open",
 };
 
 export function PlayerEmbedSurface({
@@ -74,8 +69,9 @@ export function PlayerEmbedSurface({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [progressedSrc, setProgressedSrc] = useState<string | null>(null);
   const [stallSrc, setStallSrc] = useState<string | null>(null);
+  const [stallRetryCount, setStallRetryCount] = useState(0);
+  const [embedRetryNonce, setEmbedRetryNonce] = useState(0);
   const [inView, setInView] = useState(false);
-  const [braveMobile, setBraveMobile] = useState(false);
   const [testRequested, setTestRequested] = useState(false);
   const [variant, setVariant] = useState<EmbedFrameVariant>("default");
   const [variantNote, setVariantNote] = useState<string | null>(null);
@@ -89,7 +85,6 @@ export function PlayerEmbedSurface({
   const selected = selectEmbedFrameSrc({
     directSrc: directFrameSrc,
     proxySrc: filledProxySrc,
-    braveMobile,
     activeVariant,
   });
   const frameSrc = selected.src;
@@ -99,47 +94,67 @@ export function PlayerEmbedSurface({
     embedMixedContentBlocked(src, window.location.protocol);
   const loaded = loadedSrc === src;
   const failed = failedSrc === src;
+  const progressed = progressedSrc === src;
+  const stallElapsed = stallSrc === src;
   const frameAttrs = embedFrameAttrs(activeVariant);
   const stallVisible = embedStallOverlayVisible({
     loaded,
-    progressed: progressedSrc === src,
-    stallElapsed: stallSrc === src,
+    progressed,
+    stallElapsed,
     mixedBlocked,
+    stallRetryCount,
   });
 
   const observeStage = (node: HTMLDivElement | null) => {
     if (!node) return;
     setTestRequested(syncEmbedTestSessionFlag(window.location.search));
-    let cancelled = false;
-    void detectBraveMobile().then((yes) => {
-      if (!cancelled && yes) {
-        markBraveMobileProxyCookie();
-        setBraveMobile(true);
-      }
-    });
     if (typeof IntersectionObserver === "undefined") {
       setInView(true);
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
     const observer = new IntersectionObserver((entries) => {
       setInView(entries.some((entry) => entry.isIntersecting));
     });
     observer.observe(node);
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-    };
+    return () => observer.disconnect();
   };
 
   const stallTimerRef = useRef<number | null>(null);
 
+  const clearStallTimer = () => {
+    if (stallTimerRef.current != null) {
+      window.clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+  };
+
+  const remountEmbed = () => {
+    clearStallTimer();
+    setStallSrc(null);
+    setLoadedSrc(null);
+    setProgressedSrc(null);
+    setEmbedRetryNonce((n) => n + 1);
+  };
+
+  const onStallTimeout = () => {
+    if (progressedSrc === src) return;
+    if (
+      embedStallShouldAutoRetry({
+        stallElapsed: true,
+        progressed: progressedSrc === src,
+        stallRetryCount,
+      })
+    ) {
+      setStallRetryCount(1);
+      remountEmbed();
+      return;
+    }
+    setStallSrc(src);
+  };
+
   const armStallTimer = () => {
-    if (stallTimerRef.current != null) window.clearTimeout(stallTimerRef.current);
-    stallTimerRef.current = window.setTimeout(() => {
-      setStallSrc(src);
-    }, EMBED_STALL_TIMEOUT_MS);
+    clearStallTimer();
+    stallTimerRef.current = window.setTimeout(onStallTimeout, EMBED_STALL_TIMEOUT_MS);
   };
 
   const watchMessages = (node: HTMLIFrameElement | null) => {
@@ -167,6 +182,7 @@ export function PlayerEmbedSurface({
         }
       }
       if (sec != null || kind === "ended") {
+        clearStallTimer();
         setProgressedSrc(src);
         if (!started) {
           started = true;
@@ -187,11 +203,9 @@ export function PlayerEmbedSurface({
     return () => {
       window.removeEventListener("message", onMessage);
       window.clearTimeout(timer);
+      clearStallTimer();
     };
   };
-
-  const openTopLevel = () => openEmbedTopLevel(directFrameSrc);
-  const openSameTab = () => openEmbedSameTab(directFrameSrc);
 
   const showFrame = !mixedBlocked && inView;
 
@@ -253,17 +267,6 @@ export function PlayerEmbedSurface({
           >
             B: Relaxed sandbox
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setVariantNote(
-                `${VARIANT_LABELS["top-level"]}: ${openTopLevel() === "tab" ? "opened new tab" : "opened same window"}`
-              );
-            }}
-            className="rounded-lg border border-amber-300/40 bg-amber-950/70 px-2.5 py-1.5 text-xs text-amber-50"
-          >
-            C: Top-level open
-          </button>
           {variantNote ? (
             <span data-embed-test-note="" className="text-xs text-amber-100">
               {variantNote}
@@ -274,7 +277,7 @@ export function PlayerEmbedSurface({
       <div className="relative min-h-0 w-full flex-1">
         {showFrame ? (
           <iframe
-            key={`${activeVariant}:${selected.usingProxy ? "proxy" : "direct"}`}
+            key={`${activeVariant}:${selected.usingProxy ? "proxy" : "direct"}:${embedRetryNonce}`}
             ref={watchMessages}
             src={frameSrc}
             title="Embed playback"
@@ -327,29 +330,39 @@ export function PlayerEmbedSurface({
             </button>
           </div>
         ) : null}
-        {stallVisible && !failed && braveMobile ? (
+        {stallVisible && !failed ? (
           <div
             role="dialog"
-            aria-label={BRAVE_SETUP_TITLE}
+            aria-label={EMBED_STALL_TITLE}
             data-embed-stall=""
-            data-embed-brave-sheet=""
-            className="absolute inset-x-0 bottom-0 z-[23] rounded-t-3xl border-t border-white/15 bg-zinc-950/95 px-5 pt-5 pb-7 text-white shadow-2xl backdrop-blur"
+            className="absolute inset-0 z-[23] grid place-items-center bg-black/80 px-6"
           >
-            <div className="mx-auto flex max-w-md flex-col gap-3">
-              <div className="mx-auto h-1 w-10 rounded-full bg-white/20" />
+            <div className="mx-auto flex w-full max-w-md flex-col gap-4 rounded-2xl border border-white/15 bg-zinc-950/95 p-5 text-white shadow-2xl">
               <h2 className="text-base font-semibold tracking-tight">
-                {BRAVE_SETUP_TITLE}
+                {EMBED_STALL_TITLE}
               </h2>
-              <p className="text-sm text-white/75">{BRAVE_SETUP_BODY}</p>
-              <div className="mt-1 flex items-center gap-2.5">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  data-embed-brave-continue=""
-                  onClick={openSameTab}
-                  className="flex-1 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black hover:bg-white/90"
+                  data-embed-stall-retry=""
+                  onClick={() => {
+                    setStallRetryCount(0);
+                    remountEmbed();
+                  }}
+                  className="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black hover:bg-white/90"
                 >
-                  Continue
+                  Retry
                 </button>
+                {onPlaybackFailed ? (
+                  <button
+                    type="button"
+                    data-embed-stall-next-source=""
+                    onClick={onPlaybackFailed}
+                    className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15"
+                  >
+                    Try another source
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={onBack}
@@ -359,40 +372,6 @@ export function PlayerEmbedSurface({
                 </button>
               </div>
             </div>
-          </div>
-        ) : null}
-        {stallVisible && !failed && !braveMobile ? (
-          <div
-            role="status"
-            data-embed-stall=""
-            className="absolute inset-x-3 bottom-4 z-[23] mx-auto flex max-w-md flex-col gap-2 rounded-2xl border border-white/15 bg-black/85 px-4 py-3 text-sm text-white shadow-lg"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-embed-open-player="stall"
-                onClick={openTopLevel}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-black hover:bg-white/90"
-              >
-                <ExternalLink className="size-4" aria-hidden />
-                Having trouble? Open player
-              </button>
-              <button
-                type="button"
-                onClick={onBack}
-                className="rounded-xl bg-white/10 px-3 py-2 text-sm font-medium hover:bg-white/15"
-              >
-                Back
-              </button>
-            </div>
-            <a
-              href={directFrameSrc}
-              referrerPolicy="no-referrer"
-              data-embed-open-same=""
-              className="text-xs text-white/70 underline"
-            >
-              Or open it in this tab (use your browser&apos;s Back to return)
-            </a>
           </div>
         ) : null}
       </div>

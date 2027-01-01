@@ -7,6 +7,14 @@ const source = readFileSync(
   "utf8"
 );
 
+const bannedSandbox = [
+  "allow-popups",
+  "allow-popups-to-escape-sandbox",
+  "allow-top-navigation",
+  "allow-top-navigation-by-user-activation",
+  "allow-forms",
+];
+
 describe("PlayerEmbedSurface shift-left", () => {
   it("does not call onEmbedStarted from iframe onLoad", () => {
     const onLoadBlock =
@@ -22,6 +30,19 @@ describe("PlayerEmbedSurface shift-left", () => {
     expect(source).toContain("setProgressedSrc(src)");
     expect(source).toContain("armStallTimer");
     expect(source).toContain('data-embed-stall=""');
-    expect(source).toContain("data-embed-open-player");
+  });
+
+  it("does not wire top-level open controls", () => {
+    expect(source).not.toContain("data-embed-open-player");
+    expect(source).not.toContain("data-embed-open-same");
+    expect(source).not.toContain("openEmbedTopLevel");
+    expect(source).not.toContain("openEmbedSameTab");
+  });
+
+  it("keeps the production sandbox free of navigation and popup tokens", () => {
+    const sandbox = /sandbox="([^"]*)"/.exec(source)?.[1] ?? "";
+    for (const token of bannedSandbox) {
+      expect(sandbox.split(/\s+/)).not.toContain(token);
+    }
   });
 });

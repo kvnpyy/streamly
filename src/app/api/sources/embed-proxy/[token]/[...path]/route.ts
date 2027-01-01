@@ -1,11 +1,13 @@
 import { auth } from "@/auth";
 import { validateUrlForSsrfProtection } from "@/lib/ssrf-protection";
 import {
-  BRAVE_MOBILE_COOKIE,
   EMBED_PROXY_BASE_PATH,
+  embedProxyFrameAncestorsCsp,
+  isEmbedProxyRequestHost,
+} from "@/lib/stream-sources/embed-proxy-config";
+import {
   extractTemplateOrigin,
   filterUpstreamRequestCookies,
-  isBraveMobileProxyRequest,
   limitEmbedProxyRequest,
   logEmbedProxyError,
   parseSafeExtTargetUrl,
@@ -16,10 +18,11 @@ import {
   rewriteUpstreamSetCookie,
   verifyEmbedProxyToken,
 } from "@/lib/stream-sources/embed-proxy";
-import { userMayResolveSource } from "@/lib/stream-sources/grants";
+import { userMayResolveSourceForUser } from "@/lib/stream-sources/grants";
 import { resolveSourcesModeActive } from "@/lib/stream-sources/mode";
 import { readStreamSourcesSiteOptions } from "@/lib/stream-sources/settings";
 import { listAdminStreamSources } from "@/lib/stream-sources/store";
+import type { Session } from "next-auth";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
@@ -41,22 +44,45 @@ function notFound(): Response {
   });
 }
 
-async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Response> {
-  const session = await auth();
-  if (!session?.user?.id) return notFound();
+function proxyResponseHeaders(req: NextRequest): Headers {
+  const out = new Headers();
+  if (isEmbedProxyRequestHost(req.headers.get("host"))) {
+    out.set("Content-Security-Policy", embedProxyFrameAncestorsCsp());
+    out.set("X-Frame-Options", "DENY");
+  }
+  return out;
+}
 
+async function resolveProxyUserId(
+  req: NextRequest,
+  verifiedUserId: string
+): Promise<string | null> {
+  const session = await auth();
+  if (session?.user?.id) {
+    if (session.user.id !== verifiedUserId) return null;
+    return session.user.id;
+  }
+  if (isEmbedProxyRequestHost(req.headers.get("host"))) {
+    return verifiedUserId;
+  }
+  return null;
+}
+
+async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Response> {
   const { token, path: segments } = await ctx.params;
   if (!token || !segments?.length) return notFound();
 
   const verified = verifyEmbedProxyToken(token);
-  if (!verified || verified.userId !== session.user.id) return notFound();
+  if (!verified) return notFound();
 
-  if (!isBraveMobileProxyRequest(req)) return notFound();
+  const userId = await resolveProxyUserId(req, verified.userId);
+  if (!userId) return notFound();
 
+  const pseudoSession = { user: { id: userId }, expires: "" } as Session;
   const [options, sourcesMode, allowed, allSources] = await Promise.all([
     readStreamSourcesSiteOptions(),
-    resolveSourcesModeActive(session),
-    userMayResolveSource(session, verified.sourceId),
+    resolveSourcesModeActive(pseudoSession),
+    userMayResolveSourceForUser(userId, verified.sourceId),
     listAdminStreamSources(),
   ]);
 
@@ -77,7 +103,7 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     extractTemplateOrigin(source.embedTvUrlTemplate);
   if (!upstreamOrigin) return notFound();
 
-  const rl = limitEmbedProxyRequest(session.user.id);
+  const rl = limitEmbedProxyRequest(userId);
   if (!rl.ok) {
     return new Response("Too Many Requests", {
       status: 429,
@@ -101,7 +127,6 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     const joinedPath = "/" + segments.join("/");
     if (joinedPath.includes("..")) return notFound();
     const search = new URLSearchParams(req.nextUrl.searchParams);
-    search.delete("bm");
     const qs = search.toString();
     try {
       targetUrl = new URL(`${upstreamOrigin}${joinedPath}${qs ? `?${qs}` : ""}`);
@@ -137,7 +162,7 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     if (filteredCookies) fwdHeaders.set("cookie", filteredCookies);
     req.headers.forEach((value, key) => {
       const lower = key.toLowerCase();
-      if (lower.startsWith("x-") && lower !== "x-streamly-brave-mobile") {
+      if (lower.startsWith("x-")) {
         fwdHeaders.set(key, value);
       }
     });
@@ -158,7 +183,7 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     });
   } catch (err) {
     logEmbedProxyError(
-      session.user.id,
+      userId,
       err instanceof Error ? err.message : "upstream_fetch_failed"
     );
     return new Response("Bad Gateway", {
@@ -167,7 +192,7 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     });
   }
 
-  const outHeaders = new Headers();
+  const outHeaders = proxyResponseHeaders(req);
   const upCt = upstream.headers.get("content-type") || "";
   if (upCt) outHeaders.set("content-type", upCt);
   outHeaders.set("x-robots-tag", "noindex, nofollow");
@@ -192,12 +217,6 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     for (const sc of setCookies) {
       outHeaders.append("set-cookie", rewriteUpstreamSetCookie(sc, isHttps));
     }
-  }
-  if (req.nextUrl.searchParams.get("bm") === "1") {
-    outHeaders.append(
-      "set-cookie",
-      `${BRAVE_MOBILE_COOKIE}=1; Path=${EMBED_PROXY_BASE_PATH}/; SameSite=Lax${isHttps ? "; Secure" : ""}`
-    );
   }
 
   const loc = upstream.headers.get("location");

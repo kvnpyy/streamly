@@ -1,16 +1,16 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { validateUrlForSsrfProtection } from "@/lib/ssrf-protection";
+import {
+  EMBED_PROXY_BASE_PATH,
+  buildEmbedProxyPublicUrl,
+} from "@/lib/stream-sources/embed-proxy-config";
 import { redactSource } from "@/lib/stream-sources/redact";
-import type { NextRequest } from "next/server";
 
-export const EMBED_PROXY_BASE_PATH = "/api/sources/embed-proxy";
-export const BRAVE_MOBILE_COOKIE = "streamly_brave_mobile";
+export { EMBED_PROXY_BASE_PATH, buildEmbedProxyPublicUrl as buildEmbedProxyUrl };
 
 const DEFAULT_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const STREAMLY_COOKIE_RE =
   /^(?:__Secure-|__Host-)?(?:next-auth|authjs|streamly|iptv)/i;
-const MOBILE_UA_RE = /iPhone|iPad|iPod|Android|Mobile/i;
-
 type TokenPayload = { u: string; s: string; e: number };
 type RateBucket = { count: number; resetAt: number };
 
@@ -79,14 +79,6 @@ export function verifyEmbedProxyToken(
   }
 }
 
-export function buildEmbedProxyUrl(token: string, embedUrl: string): string | null {
-  const match = embedUrl.match(/^https?:\/\/[^/?#]+([^#]*)/i);
-  if (!match) return null;
-  const pathAndQuery = match[1] || "/";
-  const normalized = pathAndQuery.startsWith("/") ? pathAndQuery : `/${pathAndQuery}`;
-  return `${EMBED_PROXY_BASE_PATH}/${token}${normalized}`;
-}
-
 export function extractTemplateOrigin(template: string | undefined): string | null {
   if (!template) return null;
   const probe = template
@@ -106,16 +98,6 @@ export function extractTemplateOrigin(template: string | undefined): string | nu
   } catch {
     return null;
   }
-}
-
-export function isBraveMobileProxyRequest(req: NextRequest): boolean {
-  const ua = req.headers.get("user-agent") || "";
-  if (!MOBILE_UA_RE.test(ua)) return false;
-  if (req.nextUrl.searchParams.get("bm") === "1") return true;
-  if (req.headers.get("x-streamly-brave-mobile") === "1") return true;
-  if (req.cookies.get(BRAVE_MOBILE_COOKIE)?.value === "1") return true;
-  const rawCookie = req.headers.get("cookie") || "";
-  return /(?:^|;\s*)streamly_brave_mobile=1(?:;|$)/.test(rawCookie);
 }
 
 export function clearEmbedProxyRateLimitBuckets(): void {
@@ -161,7 +143,7 @@ export function filterUpstreamRequestCookies(cookieHeader: string | null): strin
     const eq = trimmed.indexOf("=");
     if (eq <= 0) continue;
     const name = trimmed.slice(0, eq).trim();
-    if (name === BRAVE_MOBILE_COOKIE || STREAMLY_COOKIE_RE.test(name)) continue;
+    if (STREAMLY_COOKIE_RE.test(name)) continue;
     kept.push(trimmed);
   }
   return kept.join("; ");
