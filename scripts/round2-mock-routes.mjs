@@ -25,10 +25,18 @@ function routingTarget(pageOrContext) {
 
 export async function applyRound2Mocks(
   pageOrContext,
-  { sourcesMode = true, mockAdminMe = true } = {}
+  { sourcesMode = true, mockAdminMe = true, noProvider = false } = {}
 ) {
   const routeOn = routingTarget(pageOrContext);
   await routeOn.route("**/api/iptv/session**", async (route) => {
+    if (noProvider) {
+      await route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "No session" }),
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -212,7 +220,7 @@ export async function applyRound2Mocks(
   });
 }
 
-export async function seedRound2Browser(page, { tv = false } = {}) {
+export async function seedRound2Browser(page, { tv = false, noProvider = false } = {}) {
   const liveRecent = {
     kind: "live",
     id: 1001,
@@ -223,24 +231,28 @@ export async function seedRound2Browser(page, { tv = false } = {}) {
     addedAt: Date.now(),
   };
   await page.addInitScript(
-    ({ tvMode, clsRecents, clsFavorites, liveRecent }) => {
-      localStorage.setItem(
-        "iptv-auth",
-        JSON.stringify({
-          state: {
-            creds: {
-              server: "http://mock-panel.local",
-              username: "demo",
-              password: "demo",
+    ({ tvMode, clsRecents, clsFavorites, liveRecent, skipProvider }) => {
+      if (!skipProvider) {
+        localStorage.setItem(
+          "iptv-auth",
+          JSON.stringify({
+            state: {
+              creds: {
+                server: "http://mock-panel.local",
+                username: "demo",
+                password: "demo",
+              },
+              account: {
+                user_info: { status: "Active" },
+                server_info: { time_now: "2026-06-13" },
+              },
             },
-            account: {
-              user_info: { status: "Active" },
-              server_info: { time_now: "2026-06-13" },
-            },
-          },
-          version: 1,
-        })
-      );
+            version: 1,
+          })
+        );
+      } else {
+        localStorage.removeItem("iptv-auth");
+      }
       localStorage.setItem(
         "iptv-prefs",
         JSON.stringify({
@@ -264,6 +276,7 @@ export async function seedRound2Browser(page, { tv = false } = {}) {
       clsRecents: MOCK_CLS_RECENTS,
       clsFavorites: MOCK_CLS_FAVORITES,
       liveRecent,
+      skipProvider: Boolean(noProvider),
     }
   );
 }

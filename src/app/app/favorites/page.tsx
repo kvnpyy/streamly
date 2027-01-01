@@ -13,6 +13,8 @@ import {
   liveStreamToPlayerSource,
   stubLiveStreamFromFavorite,
 } from "@/lib/live-flip-playlist";
+import { IptvProviderEmptyState } from "@/components/IptvProviderEmptyState";
+import { useCatalogOnlyBrowse } from "@/hooks/use-catalog-only-browse";
 import { useAuth } from "@/store/auth";
 import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/preferences";
@@ -21,13 +23,22 @@ import { Heart } from "lucide-react";
 const VIRTUAL_MIN = 18;
 
 export default function FavoritesPage() {
-  const creds = useAuth((s) => s.creds)!;
+  const { active: catalogOnly } = useCatalogOnlyBrowse();
+  const creds = useAuth((s) => s.creds);
   const { play } = usePlayer();
   const { favorites, isFavorite, toggleFavorite, addRecent } = usePrefs();
 
   const live = favorites.filter((f) => f.kind === "live");
   const movies = favorites.filter((f) => f.kind === "movie");
   const series = favorites.filter((f) => f.kind === "series");
+
+  if (!creds && !catalogOnly) {
+    return (
+      <div className="text-(--text-muted) text-sm py-8" aria-busy>
+        Loading…
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-10">
@@ -47,7 +58,19 @@ export default function FavoritesPage() {
         </div>
       )}
 
-      {live.length > 0 && (
+      {catalogOnly && live.length === 0 ? (
+        <section className="space-y-4">
+          <h2 className="text-sm uppercase tracking-wider text-(--text-muted)">
+            Live channels
+          </h2>
+          <IptvProviderEmptyState
+            title="Save live channels after you connect"
+            description="My List can hold catalog movies and series now. Live channels need an IPTV provider linked to this account."
+          />
+        </section>
+      ) : null}
+
+      {live.length > 0 && creds ? (
         <section>
           <h2 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
             Live channels
@@ -112,7 +135,7 @@ export default function FavoritesPage() {
             </TvSpatialGrid>
           )}
         </section>
-      )}
+      ) : null}
 
       {movies.length > 0 && (
         <section>

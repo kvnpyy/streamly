@@ -34,7 +34,7 @@ import { useSession } from "next-auth/react";
 import { useMemo } from "react";
 
 type HomePageLightProps = {
-  creds: XtreamCredentials;
+  creds: XtreamCredentials | null;
   showRichPrompt: boolean;
   onLoadRich: () => void;
   initial?: SourcesHomeInitialPayload;
@@ -52,14 +52,17 @@ export function HomePageLight({
   const greetingName = welcomeDisplayName({
     streamName: streamSession?.user?.name,
     streamEmail: streamSession?.user?.email,
-    iptvUsername: account?.user_info.username || creds.username,
+    iptvUsername: account?.user_info.username || creds?.username || "",
   });
   const { play } = usePlayer();
   const livingRoomHome = useLivingRoomHomeLayout();
   const recents = usePrefs((s) => s.recents);
   const vodResumeSec = usePrefs((s) => s.vodResumeSec);
   const favorites = usePrefs((s) => s.favorites);
-  const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
+  const accountKey = useMemo(
+    () => (creds ? browseAccountKey(creds) : ""),
+    [creds]
+  );
   const spotlight = useMemo(
     () => pickFeaturedSpotlight(recents, accountKey, vodResumeSec),
     [recents, accountKey, vodResumeSec]
@@ -89,8 +92,12 @@ export function HomePageLight({
 
   if (sourcesMode) {
     return (
-      <SourcesHomeDashboard creds={creds} initial={initial} />
+      <SourcesHomeDashboard creds={creds ?? undefined} initial={initial} />
     );
+  }
+
+  if (!creds) {
+    return null;
   }
 
   if (livingRoomHome) {

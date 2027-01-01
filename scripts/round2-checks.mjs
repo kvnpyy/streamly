@@ -45,6 +45,7 @@ const vitestFiles = [
   "src/lib/catalog-personal-rows.test.ts",
   "src/lib/server-only-no-store-import.shift-left.test.ts",
   "src/lib/sources-home-initial.integration.shift-left.test.ts",
+  "src/lib/catalog-only-browse.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
 ];
 

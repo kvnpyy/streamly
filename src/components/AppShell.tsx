@@ -26,6 +26,7 @@ import { LIVE_PAGE_PATH } from "@/lib/use-live-page-search";
 import { usePlayerDocumentOpen } from "@/lib/use-player-open";
 import { usePlayer } from "@/store/player";
 import { useGeoDefaultsBootstrap } from "@/hooks/use-geo-defaults-bootstrap";
+import { useCatalogOnlyBrowse } from "@/hooks/use-catalog-only-browse";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 
 const PlayerOverlay = dynamic(
@@ -67,6 +68,8 @@ export function AppShell({
   const sessionKnown = sessionStatus !== "loading";
   const isSearchPage = pathname === "/app/search";
   const isLivePage = pathname === LIVE_PAGE_PATH;
+  const { active: catalogOnlyBrowse, access: sourcesAccess } =
+    useCatalogOnlyBrowse();
   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const hideCommunityStrip =
     sourcesMode &&
@@ -114,7 +117,14 @@ export function AppShell({
         </div>
       );
     }
-    if (streamlySignedIn) {
+    if (streamlySignedIn && !sourcesAccess.ready) {
+      return (
+        <div className="min-h-screen grid place-items-center px-6">
+          <div className="size-10 border-2 border-white/15 border-t-(--brand-2) rounded-full animate-spin" />
+        </div>
+      );
+    }
+    if (streamlySignedIn && !catalogOnlyBrowse) {
       return (
         <div className="flex min-h-screen flex-col bg-(--bg-0)">
           {tv && !tvSimple ? <TvTopNav /> : null}

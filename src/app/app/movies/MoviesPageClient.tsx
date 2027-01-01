@@ -98,7 +98,14 @@ export function MoviesPageClient({
     return <MoviesBrowseAccessPending />;
   }
 
-  if (!creds) return <MoviesBrowseAccessPending />;
+  if (!creds) {
+    if (sourcesMode) {
+      return (
+        <SourcesCatalogBrowse kind="movie" initialPersonal={initialPersonal} />
+      );
+    }
+    return <MoviesBrowseAccessPending />;
+  }
 
   if (sourcesMode) {
     return (

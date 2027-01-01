@@ -67,7 +67,7 @@ const EMPTY_TMDB_TRENDING: TmdbTrendingItem[] = [];
 
 type UseLiveDiscoveryEpgOpts = {
   channels: LiveStream[];
-  creds: XtreamCredentials;
+  creds?: XtreamCredentials | null;
   recents: RecentItem[];
   favorites: Favorite[];
   enabled?: boolean;
@@ -119,7 +119,7 @@ export function useLiveDiscoveryEpg({
     maxScanOverride ??
     (isTvClassUserAgent(ua) ? tvDiscoveryEpgMaxScan(ua) : LIVE_DISCOVERY_MAX_SCAN);
   const deferMs = deferMsOverride ?? tvHomeDiscoveryDeferMs(ua);
-  const active = enabled && discoveryOn && channels.length > 0;
+  const active = enabled && discoveryOn && channels.length > 0 && Boolean(creds);
 
   const candidateIds = useMemo(
     () =>
@@ -164,7 +164,7 @@ export function useLiveDiscoveryEpg({
   );
 
   useEffect(() => {
-    if (!active || candidateIds.length === 0) {
+    if (!active || candidateIds.length === 0 || !creds) {
       queueMicrotask(() => {
         setSnapshots((prev) => (prev.size === 0 ? prev : new Map()));
         setLoading((prev) => (prev ? false : prev));

@@ -47,7 +47,7 @@ describe("Sources home round2 shift-left", () => {
   });
 
   it("TV simple mode in Sources shows Sources home dashboard", () => {
-    expect(appPage).toContain("sourcesMode && creds");
+    expect(appPage).toContain("if (sourcesMode)");
     expect(appPage).toContain("<HomePageLight");
     expect(appPage).toContain("return <TvMainHub />");
   });

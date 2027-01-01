@@ -45,7 +45,7 @@ function SearchInner() {
   const slashRef = useRef<HTMLInputElement>(null);
   useSlashFocusSearch(slashRef);
 
-  const creds = useAuth((s) => s.creds)!;
+  const creds = useAuth((s) => s.creds);
   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const { play } = usePlayer();
   const { playMovie, movieDetailHref, seriesDetailHref } = useCatalogPlay();
@@ -58,20 +58,28 @@ function SearchInner() {
 
   const liveSearch = useQuery(
     liveChannelSearchQueryOptions(
-      creds,
+      creds!,
       f,
       "all",
       undefined,
-      searchEnabled,
+      searchEnabled && Boolean(creds),
       safe,
       true
     )
   );
   const vodSearch = useQuery(
-    vodCatalogSearchQueryOptions(creds, f, searchEnabled && !sourcesMode)
+    vodCatalogSearchQueryOptions(
+      creds!,
+      f,
+      searchEnabled && !sourcesMode && Boolean(creds)
+    )
   );
   const seriesSearch = useQuery(
-    seriesCatalogSearchQueryOptions(creds, f, searchEnabled && !sourcesMode)
+    seriesCatalogSearchQueryOptions(
+      creds!,
+      f,
+      searchEnabled && !sourcesMode && Boolean(creds)
+    )
   );
 
   const catalogMovieSearch = useQuery({
@@ -120,7 +128,7 @@ function SearchInner() {
       f,
       filteredLiveByName,
       liveChannelIndex,
-      searchEnabled && isLiveProgrammeSearchEnabled()
+      searchEnabled && Boolean(creds) && isLiveProgrammeSearchEnabled()
     );
 
   const onAir = useOnAirSearch(creds, f, "all", undefined, safe);
@@ -240,7 +248,7 @@ function SearchInner() {
         (sourcesMode &&
           (catalogMovieSearch.isError || catalogSeriesSearch.isError)) ? (
         <div className="space-y-6">
-          <OnAirSearchResults creds={creds} query={f} />
+          {creds ? <OnAirSearchResults creds={creds} query={f} /> : null}
           <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 text-center text-sm text-(--text-muted) space-y-3">
           <p>Search couldn’t load completely. Check your connection and retry.</p>
           <button
@@ -282,8 +290,8 @@ function SearchInner() {
         </div>
       ) : (
         <div className="space-y-6 sm:space-y-8 scroll-mt-4">
-          <OnAirSearchResults creds={creds} query={f} />
-          {(deferredLive.length > 0 || programmeScanning) && (
+          {creds ? <OnAirSearchResults creds={creds} query={f} /> : null}
+          {creds && (deferredLive.length > 0 || programmeScanning) && (
             <section aria-busy={programmeScanning}>
               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
                 Channels ({deferredLive.length}
@@ -317,6 +325,7 @@ function SearchInner() {
                         })
                       }
                       onClick={() => {
+                        if (!creds) return;
                         play(liveStreamToPlayerSource(creds, c), {
                           playlist: buildLiveFlipPlaylist(creds, deferredLive),
                         });

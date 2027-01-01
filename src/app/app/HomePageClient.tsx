@@ -53,7 +53,7 @@ export default function HomePageClient({
   }, [tvSimple, showRich, interactiveReady]);
 
   if (tvSimple) {
-    if (sourcesMode && creds) {
+    if (sourcesMode) {
       return (
         <HomePageLight
           creds={creds}
@@ -67,6 +67,16 @@ export default function HomePageClient({
   }
 
   if (!creds) {
+    if (sourcesMode) {
+      return (
+        <HomePageLight
+          creds={null}
+          showRichPrompt={false}
+          onLoadRich={() => {}}
+          initial={initial ?? undefined}
+        />
+      );
+    }
     return <HomeStaticShell />;
   }
 
