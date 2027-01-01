@@ -59,6 +59,7 @@ export default function HomePageClient({
     useStreamSourcesAccess().data?.sourcesMode === true;
   const showSourcesHome =
     homeSurface === "tv-sources-home" ||
+    homeSurface === "sources-home" ||
     sourcesHomeActive ||
     clientSourcesMode;
   const interactiveReady = useDeferredMount(160, 2_200);
@@ -90,13 +91,36 @@ export default function HomePageClient({
             onLoadRich={() => {}}
             initial={initial ?? undefined}
             sourcesHomeFromServer={
-              sourcesHomeActive || homeSurface === "tv-sources-home"
+              sourcesHomeActive ||
+              homeSurface === "tv-sources-home" ||
+              homeSurface === "sources-home"
             }
           />
         </div>
       );
     }
     return <TvMainHub />;
+  }
+
+  if (showSourcesHome && (hasProvider || creds)) {
+    if (!creds) {
+      return null;
+    }
+    return (
+      <div data-sources-home-client-ready>
+        <HomePageLight
+          creds={creds}
+          showRichPrompt={false}
+          onLoadRich={() => setShowRich(true)}
+          initial={initial ?? undefined}
+          sourcesHomeFromServer={
+            sourcesHomeActive ||
+            homeSurface === "tv-sources-home" ||
+            homeSurface === "sources-home"
+          }
+        />
+      </div>
+    );
   }
 
   if (!creds) {
