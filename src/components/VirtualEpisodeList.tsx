@@ -42,26 +42,43 @@ export function VirtualEpisodeList<T>({
   );
 }
 
+const EPISODE_LIST_MAX_HEIGHT =
+  "min(70dvh, calc(100vh - 14rem))" as const;
+
 function ShortEpisodeList<T>({
   items,
   itemKey,
   renderItem,
   scrollToIndex = -1,
 }: VirtualEpisodeListProps<T>) {
-  useEffect(() => {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
     if (scrollToIndex < 0) return;
-    document
-      .querySelector(`[data-episode-index="${scrollToIndex}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    const container = scrollRef.current;
+    if (!container) return;
+    const row = container.querySelector<HTMLElement>(
+      `[data-episode-index="${scrollToIndex}"]`
+    );
+    if (!row) return;
+    const target =
+      row.offsetTop -
+      container.clientHeight / 2 +
+      row.offsetHeight / 2;
+    container.scrollTop = Math.max(0, target);
   }, [scrollToIndex]);
 
   return (
-    <div className="space-y-2">
+    <div
+      ref={scrollRef}
+      className="w-full overflow-y-auto overscroll-y-contain rounded-xl border border-(--line) bg-(--bg-1)/20 space-y-2 p-2"
+      style={{
+        maxHeight: EPISODE_LIST_MAX_HEIGHT,
+        WebkitOverflowScrolling: "touch",
+      }}
+    >
       {items.map((item, index) => (
-        <div
-          key={itemKey(item)}
-          data-episode-index={index}
-        >
+        <div key={itemKey(item)} data-episode-index={index}>
           {renderItem(item)}
         </div>
       ))}
@@ -99,7 +116,7 @@ function VirtualEpisodeListInner<T>({
       ref={scrollRef}
       className="w-full overflow-y-auto overscroll-y-contain rounded-xl border border-(--line) bg-(--bg-1)/20"
       style={{
-        maxHeight: "min(70dvh, calc(100vh - 14rem))",
+        maxHeight: EPISODE_LIST_MAX_HEIGHT,
         WebkitOverflowScrolling: "touch",
       }}
     >

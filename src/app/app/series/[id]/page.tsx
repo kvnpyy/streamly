@@ -67,7 +67,7 @@ import {
   lookupEpisodeTitle,
   type EpisodeTitleCatalog,
 } from "@/lib/tmdb-episode-titles";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 function SeriesDetailSkeleton() {
   return (
@@ -363,13 +363,6 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
     },
     [focusKey, rememberSeriesFocus]
   );
-
-  useEffect(() => {
-    if (!activeSeason) return;
-    document
-      .querySelector(`[data-season-tab="${CSS.escape(activeSeason)}"]`)
-      ?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [activeSeason]);
 
   const activeSeasonEpisodes = useMemo(() => {
     if (!activeSeason) return [] as SeriesEpisode[];
@@ -975,13 +968,6 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
         <VirtualEpisodeList
           items={activeSeasonEpisodes}
           itemKey={(ep) => `${ep.id}-${ep.episode_num}`}
-          scrollToIndex={
-            focusEpisodeId
-              ? activeSeasonEpisodes.findIndex(
-                  (item) => String(item.id) === focusEpisodeId
-                )
-              : -1
-          }
           renderItem={(ep) => {
             const extHint = vodContainerUiHint(ep.container_extension);
             const extLabel = normalizeContainerExt(ep.container_extension);
