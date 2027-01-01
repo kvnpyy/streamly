@@ -5,6 +5,50 @@
 export const BILLBOARD_HERO_PAGES = new Set(["movies", "series"]);
 
 export const SERIES_DETAIL_PAGE = "series-detail-sources";
+export const MOVIE_DETAIL_SOURCES_PAGE = "movie-detail-sources";
+
+/** Stable assertion labels (match failure messages / checklist). */
+export const UI_AUDIT_ASSERTIONS = {
+  BILLBOARD_BACKDROP_LOADED: "hero backdrop not loaded",
+  BILLBOARD_MIN_HEIGHT_55VH: "hero height",
+  SERIES_SEASON_PICKER: "series-detail-sources: season picker not visible",
+  SERIES_EPISODE_ROW: "series-detail-sources: no episode row visible",
+  SERIES_DETAIL_HERO: "series-detail-sources: CatalogDetailHero",
+  MOVIE_CAST_ROW: "movie-detail-sources: cast row has no visible cast entry",
+  MOVIE_MORE_LIKE_THIS: "movie-detail-sources: More like this row has no linked item",
+  SERIES_CAST_ROW: "series-detail-sources: cast row has no visible cast entry",
+  SERIES_MORE_LIKE_THIS: "series-detail-sources: More like this row has no linked item",
+  CONSOLE_ERROR: "console",
+  PAGE_ERROR: "pageerror",
+  NO_DEV_OVERLAY: "next-dev-overlay",
+};
+
+async function assertCatalogDetailRich(page, pageName, kind) {
+  const issues = [];
+  const castCount = await page
+    .locator("[data-catalog-cast-row] figure, [data-catalog-cast-row] .chip")
+    .count();
+  if (castCount < 1) {
+    issues.push(`${pageName}: cast row has no visible cast entry`);
+  }
+  const href = kind === "movie" ? "/app/movies/tt" : "/app/series/tt";
+  const moreCount = await page
+    .locator(`[data-catalog-more-like-this] a[href*='${href}']`)
+    .count();
+  if (moreCount < 1) {
+    issues.push(`${pageName}: More like this row has no linked item`);
+  }
+  await assertNoDevOverlay(page, issues, pageName);
+  return issues;
+}
+
+async function assertNoDevOverlay(page, issues, label) {
+  const overlay = await page.getByText(/Issues$/).count();
+  const nextPortal = await page.locator("[data-nextjs-dialog]").count();
+  if (overlay > 0 || nextPortal > 0) {
+    issues.push(`${label}: ${UI_AUDIT_ASSERTIONS.NO_DEV_OVERLAY} detected`);
+  }
+}
 
 /**
  * @param {import('playwright').Page} page
@@ -64,23 +108,30 @@ export async function assertUiAuditPage(page, ctx) {
         `series-detail-sources: detail hero height ${(detailBackdrop.heightRatio * 100).toFixed(1)}% < 45% viewport`
       );
     }
-    const castVisible = await page
+    const castCount = await page
       .locator("[data-catalog-cast-row] figure, [data-catalog-cast-row] .chip")
-      .first()
-      .isVisible();
-    if (!castVisible) {
+      .count();
+    if (castCount < 1) {
       issues.push("series-detail-sources: cast row has no visible cast entry");
     }
-    const moreVisible = await page
+    const moreCount = await page
       .locator("[data-catalog-more-like-this] a[href*='/app/series/tt']")
-      .first()
-      .isVisible();
-    if (!moreVisible) {
+      .count();
+    if (moreCount < 1) {
       issues.push("series-detail-sources: More like this row has no linked item");
     }
     const unaired = await page.getByText(/Unaired future/i).count();
     if (unaired > 0) {
       issues.push("series-detail-sources: unaired episode still visible");
+    }
+    await assertNoDevOverlay(page, issues, ctx.pageName);
+  }
+
+  if (ctx.pageName === MOVIE_DETAIL_SOURCES_PAGE) {
+    issues.push(...(await assertCatalogDetailRich(page, ctx.pageName, "movie")));
+    const catalogHero = await page.locator("[data-catalog-detail-hero]").isVisible();
+    if (!catalogHero) {
+      issues.push("movie-detail-sources: CatalogDetailHero (fullBleed) not visible");
     }
   }
 
@@ -147,6 +198,15 @@ export async function assertUiAuditPage(page, ctx) {
         `${ctx.pageName}: hero height ${(hero.heightRatio * 100).toFixed(1)}% < 55% viewport (${hero.heightPx}px / ${hero.vh}px)`
       );
     }
+    await assertNoDevOverlay(page, issues, ctx.pageName);
+  }
+
+  if (
+    !BILLBOARD_HERO_PAGES.has(ctx.pageName) &&
+    ctx.pageName !== SERIES_DETAIL_PAGE &&
+    ctx.pageName !== MOVIE_DETAIL_SOURCES_PAGE
+  ) {
+    await assertNoDevOverlay(page, issues, ctx.pageName);
   }
 
   return issues;

@@ -6,7 +6,7 @@ import { CatalogSimilarImdbShelf } from "@/components/sources/CatalogSimilarImdb
 import type { VodCatalogMetadata } from "@/lib/vod-metadata/types";
 import { MY_LIST_LABEL } from "@/lib/my-list";
 import { cn } from "@/lib/utils";
-import { Heart, Play, Youtube } from "lucide-react";
+import { Clapperboard, Heart, Play } from "lucide-react";
 import type { ReactNode } from "react";
 
 type CatalogImdbDetailLayoutProps = {
@@ -74,7 +74,7 @@ export function CatalogImdbDetailLayout({
                 data-tv-card-root
                 className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-sm font-medium transition-colors focus-ring"
               >
-                <Youtube className="size-4" aria-hidden />
+                <Clapperboard className="size-4" aria-hidden />
                 Trailer
               </a>
             ) : null}

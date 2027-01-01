@@ -1,17 +1,14 @@
 "use client";
 
-import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
-import { CatalogDetailHero } from "@/components/catalog/CatalogDetailHero";
+import { CatalogImdbDetailLayout } from "@/components/sources/CatalogImdbDetailLayout";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
-import {
-  resolveCatalogStreamPlayback,
-  type PlayFromChoice,
-} from "@/lib/stream-source-playback-client";
+import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
 import { useAuth } from "@/store/auth";
+import { usePrefs } from "@/store/preferences";
 import { usePlayer } from "@/store/player";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Play } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -20,6 +17,7 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
   const { play } = usePlayer();
   const access = useSourcesAccessState();
   const useAdminResolveApi = useStreamlyAdmin().data === true;
+  const { isFavorite, toggleFavorite } = usePrefs();
   const [playError, setPlayError] = useState<string | null>(null);
   const [playingLabel, setPlayingLabel] = useState<string | null>(null);
 
@@ -30,19 +28,13 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
   });
 
   const meta = catalogMeta.data;
-  const poster = meta?.poster;
+  const favoriteId = Number(meta?.tmdbId) || 0;
+  const fav = favoriteId > 0 && isFavorite("movie", favoriteId);
 
-  async function runPlay(pick: PlayFromChoice) {
+  async function runPlay() {
     setPlayError(null);
     if (!access.ready) return;
     if (!meta?.imdbId) return;
-    const label =
-      pick.type === "playlist"
-        ? "Playlist"
-        : pick.type === "source"
-          ? access.grantedSources.find((s) => s.id === pick.sourceId)?.name ??
-            "Source"
-          : "Auto";
     const result = await resolveCatalogStreamPlayback(
       null,
       { kind: "movie", imdbId: meta.imdbId },
@@ -50,23 +42,23 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
         accessReady: access.ready,
         canUseSources: access.canUseSources,
         iptvFallbackEnabled: access.iptvFallbackEnabled,
-                      sourcesMode: access.sourcesMode,
+        sourcesMode: access.sourcesMode,
         useAdminResolveApi,
         creds,
-        pick,
+        pick: { type: "auto" },
       }
     );
     if (!result.ok) {
       setPlayError(result.message);
       return;
     }
-    setPlayingLabel(result.source.sourceLabel ?? label);
+    setPlayingLabel(result.source.sourceLabel ?? null);
     play({
       kind: "movie",
-      id: 0,
+      id: favoriteId,
       title: meta.name ?? "Movie",
       subtitle: meta.year ?? undefined,
-      poster: poster ?? undefined,
+      poster: meta.poster ?? undefined,
       url: result.source.url,
       sourceLabel: result.source.sourceLabel,
       embedPlayback: result.source.embedPlayback,
@@ -77,7 +69,7 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
   if (catalogMeta.isLoading) {
     return <p className="text-sm text-(--text-dim)">Loading…</p>;
   }
-  if (!meta) {
+  if (!meta?.matched) {
     return (
       <div className="card p-8 text-center text-(--text-dim)">
         <p>Could not load this title from the catalog.</p>
@@ -92,14 +84,10 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
   }
 
   return (
-    <CatalogDetailHero
-      title={meta.name ?? "Movie"}
-      backdrop={meta.background}
-      poster={meta.poster}
-      year={meta.year}
-      rating={meta.rating}
-      genres={meta.genres}
-      synopsis={meta.synopsis}
+    <CatalogImdbDetailLayout
+      meta={meta}
+      mediaType="movie"
+      listBackHref="/app/movies"
       backLink={
         <Link
           href="/app/movies"
@@ -108,26 +96,31 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
           <ArrowLeft className="size-4" /> Movies
         </Link>
       }
-      actions={
-        <>
-          <PlayFromSourceMenu
-            disabled={!access.ready}
-            sources={access.grantedSources}
-            currentLabel={playingLabel}
-            onPlay={(pick) => void runPlay(pick)}
-          />
-          {playingLabel ? (
-            <p className="basis-full text-xs text-(--text-muted)">
-              Now playing: {playingLabel}
-            </p>
-          ) : null}
-          {playError ? (
-            <p className="basis-full text-sm text-(--danger)" role="alert">
-              {playError}
-            </p>
-          ) : null}
-        </>
+      myList={{ active: fav }}
+      onToggleMyList={() => {
+        if (!meta.name || favoriteId <= 0) return;
+        toggleFavorite({
+          kind: "movie",
+          id: favoriteId,
+          name: meta.name,
+          icon: meta.poster ?? undefined,
+          meta: { imdbId: meta.imdbId ?? imdbId },
+        });
+      }}
+      playAction={
+        <button
+          type="button"
+          data-tv-card-root
+          disabled={!access.ready}
+          onClick={() => void runPlay()}
+          className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-5 rounded-xl btn-brand font-medium text-sm"
+        >
+          <Play className="size-4 fill-white" aria-hidden />
+          Play
+        </button>
       }
+      playError={playError}
+      playingLabel={playingLabel}
     />
   );
 }

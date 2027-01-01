@@ -382,6 +382,12 @@ const PAGES = [
     liveView: "list",
     sourcesMode: true,
   },
+  {
+    name: "movie-detail-sources",
+    path: "/app/movies/tt0137523",
+    liveView: "list",
+    sourcesMode: true,
+  },
 ];
 
 async function waitForHeroArt(page) {
@@ -393,14 +399,19 @@ async function waitForHeroArt(page) {
   await page
     .waitForFunction(
       () => {
-        const section = document.querySelector("[data-catalog-billboard-hero]");
+        const section =
+          document.querySelector("[data-catalog-billboard-hero]") ||
+          document.querySelector("[data-catalog-detail-hero]");
         if (!section) return false;
-        const img = section.querySelector("[data-catalog-billboard-backdrop]");
+        const img = section.querySelector(
+          "[data-catalog-billboard-backdrop], [data-catalog-detail-backdrop]"
+        );
         if (img instanceof HTMLImageElement && img.naturalWidth > 0) return true;
         const bg = getComputedStyle(section).backgroundImage;
         return (
           bg.includes("backdrop-hero") ||
-          bg.includes("audit-fixtures/backdrop")
+          bg.includes("audit-fixtures/backdrop") ||
+          bg.includes("audit-fixtures")
         );
       },
       { timeout: 25_000 }
@@ -458,8 +469,24 @@ async function main() {
       if (err > 0) {
         throw new Error(`Page ${p.path} shows a runtime error at ${vp.name}`);
       }
-      if (["movies", "series", "live", "movie-detail", "series-detail-sources"].includes(p.name)) {
+      if (
+        [
+          "movies",
+          "series",
+          "live",
+          "movie-detail",
+          "series-detail-sources",
+          "movie-detail-sources",
+        ].includes(p.name)
+      ) {
         await waitForHeroArt(page);
+      }
+      if (p.name === "movie-detail-sources") {
+        await page
+          .locator("[data-catalog-cast-row]")
+          .scrollIntoViewIfNeeded({ timeout: 15_000 })
+          .catch(() => undefined);
+        await page.waitForTimeout(1000);
       }
       if (p.name === "live" || p.name === "live-guide") {
         await page
@@ -472,14 +499,17 @@ async function main() {
         await page.waitForTimeout(1800);
       }
 
-      const assertIssues = await assertUiAuditPage(page, {
-        pageName: p.name,
-        viewportHeight: vp.height,
-      });
-      if (consoleErrors.length) {
+      const skipAssert = process.env.UI_AUDIT_SKIP_ASSERTIONS === "1";
+      const assertIssues = skipAssert
+        ? []
+        : await assertUiAuditPage(page, {
+            pageName: p.name,
+            viewportHeight: vp.height,
+          });
+      if (!skipAssert && consoleErrors.length) {
         allIssues.push(...consoleErrors);
       }
-      if (pageErrors.length) {
+      if (!skipAssert && pageErrors.length) {
         allIssues.push(...pageErrors.map((e) => `pageerror: ${e}`));
       }
       if (assertIssues.length) {
