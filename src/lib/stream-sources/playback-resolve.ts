@@ -93,13 +93,16 @@ export async function resolveSharedPlayback(
     ref,
     onlyIds
   );
-  const streams = toSharedPlaybackStreams(resolved);
+  const options = await readStreamSourcesSiteOptions();
+  const streams = toSharedPlaybackStreams(resolved, {
+    userId: session.user?.id ?? null,
+    braveEmbedProxyEnabled: options.braveEmbedProxyEnabled,
+  });
   if (streams.length) {
     return { ok: true, streams };
   }
 
   const userId = session.user?.id ?? null;
-  const options = await readStreamSourcesSiteOptions();
   if (options.iptvFallbackEnabled && !sourceId) {
     const playlist = await iptvPlaylistStream(req, ref);
     if (playlist) {

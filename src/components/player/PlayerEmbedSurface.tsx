@@ -13,19 +13,24 @@ import {
   isTrustedEmbedMessage,
 } from "@/lib/stream-sources/embed-events";
 import {
-  BRAVE_MOBILE_HINT,
+  BRAVE_SETUP_BODY,
+  BRAVE_SETUP_TITLE,
   EMBED_STALL_TIMEOUT_MS,
   detectBraveMobile,
   embedFrameAttrs,
   embedStallOverlayVisible,
   embedTestPanelVisible,
-  embedTestRequested,
+  markBraveMobileProxyCookie,
+  openEmbedSameTab,
   openEmbedTopLevel,
+  selectEmbedFrameSrc,
+  syncEmbedTestSessionFlag,
   type EmbedFrameVariant,
 } from "@/lib/stream-sources/embed-fallback";
 
 type PlayerEmbedSurfaceProps = {
   src: string;
+  proxySrc?: string | null;
   sourceName?: string | null;
   muted?: boolean;
   autoplay?: boolean;
@@ -54,6 +59,7 @@ const VARIANT_LABELS: Record<EmbedFrameVariant | "top-level", string> = {
 
 export function PlayerEmbedSurface({
   src,
+  proxySrc,
   sourceName,
   muted = false,
   autoplay = true,
@@ -74,14 +80,25 @@ export function PlayerEmbedSurface({
   const [variant, setVariant] = useState<EmbedFrameVariant>("default");
   const [variantNote, setVariantNote] = useState<string | null>(null);
   const isAdmin = useStreamlyAdmin().data === true;
+  const directFrameSrc = applyEmbedPreferencePlaceholders(src, { autoplay, muted });
+  const filledProxySrc = proxySrc
+    ? applyEmbedPreferencePlaceholders(proxySrc, { autoplay, muted })
+    : null;
+  const testPanel = embedTestPanelVisible({ requested: testRequested, isAdmin });
+  const activeVariant: EmbedFrameVariant = testPanel ? variant : "default";
+  const selected = selectEmbedFrameSrc({
+    directSrc: directFrameSrc,
+    proxySrc: filledProxySrc,
+    braveMobile,
+    activeVariant,
+  });
+  const frameSrc = selected.src;
   const mixedBlocked =
+    !selected.usingProxy &&
     typeof window !== "undefined" &&
     embedMixedContentBlocked(src, window.location.protocol);
   const loaded = loadedSrc === src;
   const failed = failedSrc === src;
-  const frameSrc = applyEmbedPreferencePlaceholders(src, { autoplay, muted });
-  const testPanel = embedTestPanelVisible({ requested: testRequested, isAdmin });
-  const activeVariant: EmbedFrameVariant = testPanel ? variant : "default";
   const frameAttrs = embedFrameAttrs(activeVariant);
   const stallVisible = embedStallOverlayVisible({
     loaded,
@@ -92,10 +109,13 @@ export function PlayerEmbedSurface({
 
   const observeStage = (node: HTMLDivElement | null) => {
     if (!node) return;
-    setTestRequested(embedTestRequested(window.location.search));
+    setTestRequested(syncEmbedTestSessionFlag(window.location.search));
     let cancelled = false;
     void detectBraveMobile().then((yes) => {
-      if (!cancelled && yes) setBraveMobile(true);
+      if (!cancelled && yes) {
+        markBraveMobileProxyCookie();
+        setBraveMobile(true);
+      }
     });
     if (typeof IntersectionObserver === "undefined") {
       setInView(true);
@@ -125,7 +145,9 @@ export function PlayerEmbedSurface({
   const watchMessages = (node: HTMLIFrameElement | null) => {
     frameRef.current = node;
     if (!node) return;
-    const origin = embedOriginFromUrl(src);
+    const baseOrigin =
+      typeof window !== "undefined" ? window.location.origin : undefined;
+    const origin = embedOriginFromUrl(frameSrc, baseOrigin);
     let started = false;
     let lastProgressAt = 0;
     const onMessage = (event: MessageEvent) => {
@@ -168,7 +190,8 @@ export function PlayerEmbedSurface({
     };
   };
 
-  const openTopLevel = () => openEmbedTopLevel(frameSrc);
+  const openTopLevel = () => openEmbedTopLevel(directFrameSrc);
+  const openSameTab = () => openEmbedSameTab(directFrameSrc);
 
   const showFrame = !mixedBlocked && inView;
 
@@ -204,26 +227,7 @@ export function PlayerEmbedSurface({
             Playing via {sourceName}
           </span>
         ) : null}
-        {braveMobile ? (
-          <button
-            type="button"
-            data-embed-open-player="brave"
-            onClick={openTopLevel}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-black hover:bg-white/90"
-          >
-            <ExternalLink className="size-4" aria-hidden />
-            Open player
-          </button>
-        ) : null}
       </div>
-      {braveMobile ? (
-        <p
-          data-embed-brave-hint=""
-          className="shrink-0 px-3 pb-2 text-xs text-white/80"
-        >
-          {BRAVE_MOBILE_HINT}
-        </p>
-      ) : null}
       {testPanel ? (
         <div
           data-embed-test-panel=""
@@ -270,7 +274,7 @@ export function PlayerEmbedSurface({
       <div className="relative min-h-0 w-full flex-1">
         {showFrame ? (
           <iframe
-            key={activeVariant}
+            key={`${activeVariant}:${selected.usingProxy ? "proxy" : "direct"}`}
             ref={watchMessages}
             src={frameSrc}
             title="Embed playback"
@@ -323,7 +327,41 @@ export function PlayerEmbedSurface({
             </button>
           </div>
         ) : null}
-        {stallVisible && !failed ? (
+        {stallVisible && !failed && braveMobile ? (
+          <div
+            role="dialog"
+            aria-label={BRAVE_SETUP_TITLE}
+            data-embed-stall=""
+            data-embed-brave-sheet=""
+            className="absolute inset-x-0 bottom-0 z-[23] rounded-t-3xl border-t border-white/15 bg-zinc-950/95 px-5 pt-5 pb-7 text-white shadow-2xl backdrop-blur"
+          >
+            <div className="mx-auto flex max-w-md flex-col gap-3">
+              <div className="mx-auto h-1 w-10 rounded-full bg-white/20" />
+              <h2 className="text-base font-semibold tracking-tight">
+                {BRAVE_SETUP_TITLE}
+              </h2>
+              <p className="text-sm text-white/75">{BRAVE_SETUP_BODY}</p>
+              <div className="mt-1 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  data-embed-brave-continue=""
+                  onClick={openSameTab}
+                  className="flex-1 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black hover:bg-white/90"
+                >
+                  Continue
+                </button>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15"
+                >
+                  Back
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {stallVisible && !failed && !braveMobile ? (
           <div
             role="status"
             data-embed-stall=""
@@ -348,7 +386,7 @@ export function PlayerEmbedSurface({
               </button>
             </div>
             <a
-              href={frameSrc}
+              href={directFrameSrc}
               referrerPolicy="no-referrer"
               data-embed-open-same=""
               className="text-xs text-white/70 underline"

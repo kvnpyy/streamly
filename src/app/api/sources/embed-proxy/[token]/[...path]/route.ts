@@ -1,0 +1,317 @@
+import { auth } from "@/auth";
+import { validateUrlForSsrfProtection } from "@/lib/ssrf-protection";
+import {
+  BRAVE_MOBILE_COOKIE,
+  EMBED_PROXY_BASE_PATH,
+  extractTemplateOrigin,
+  filterUpstreamRequestCookies,
+  isBraveMobileProxyRequest,
+  limitEmbedProxyRequest,
+  logEmbedProxyError,
+  parseSafeExtTargetUrl,
+  rewriteProxiedCss,
+  rewriteProxiedHtml,
+  rewriteProxiedJs,
+  rewriteProxiedM3u8,
+  rewriteUpstreamSetCookie,
+  verifyEmbedProxyToken,
+} from "@/lib/stream-sources/embed-proxy";
+import { userMayResolveSource } from "@/lib/stream-sources/grants";
+import { resolveSourcesModeActive } from "@/lib/stream-sources/mode";
+import { readStreamSourcesSiteOptions } from "@/lib/stream-sources/settings";
+import { listAdminStreamSources } from "@/lib/stream-sources/store";
+import { NextRequest } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type RouteContext = {
+  params: Promise<{ token: string; path: string[] }>;
+};
+
+const M3U8_MAX_BYTES = 512 * 1024;
+
+function notFound(): Response {
+  return new Response(null, {
+    status: 404,
+    headers: {
+      "cache-control": "private, no-store",
+      "x-robots-tag": "noindex, nofollow",
+    },
+  });
+}
+
+async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Response> {
+  const session = await auth();
+  if (!session?.user?.id) return notFound();
+
+  const { token, path: segments } = await ctx.params;
+  if (!token || !segments?.length) return notFound();
+
+  const verified = verifyEmbedProxyToken(token);
+  if (!verified || verified.userId !== session.user.id) return notFound();
+
+  if (!isBraveMobileProxyRequest(req)) return notFound();
+
+  const [options, sourcesMode, allowed, allSources] = await Promise.all([
+    readStreamSourcesSiteOptions(),
+    resolveSourcesModeActive(session),
+    userMayResolveSource(session, verified.sourceId),
+    listAdminStreamSources(),
+  ]);
+
+  if (!options.braveEmbedProxyEnabled || !sourcesMode || !allowed) {
+    return notFound();
+  }
+
+  const source = allSources.find(
+    (s) =>
+      s.id === verified.sourceId &&
+      s.enabled &&
+      s.protocol === "embed_player"
+  );
+  if (!source) return notFound();
+
+  const upstreamOrigin =
+    extractTemplateOrigin(source.embedMovieUrlTemplate) ??
+    extractTemplateOrigin(source.embedTvUrlTemplate);
+  if (!upstreamOrigin) return notFound();
+
+  const rl = limitEmbedProxyRequest(session.user.id);
+  if (!rl.ok) {
+    return new Response("Too Many Requests", {
+      status: 429,
+      headers: {
+        "retry-after": String(rl.retryAfterSec),
+        "cache-control": "private, no-store",
+      },
+    });
+  }
+
+  const proxyPrefix = `${EMBED_PROXY_BASE_PATH}/${token}`;
+  const isExt = segments.length === 1 && segments[0] === "_ext";
+  let targetUrl: URL;
+
+  if (isExt) {
+    if (req.method !== "GET" && req.method !== "HEAD") return notFound();
+    const safeExt = parseSafeExtTargetUrl(req.nextUrl.searchParams.get("u"));
+    if (!safeExt) return notFound();
+    targetUrl = safeExt;
+  } else {
+    const joinedPath = "/" + segments.join("/");
+    if (joinedPath.includes("..")) return notFound();
+    const search = new URLSearchParams(req.nextUrl.searchParams);
+    search.delete("bm");
+    const qs = search.toString();
+    try {
+      targetUrl = new URL(`${upstreamOrigin}${joinedPath}${qs ? `?${qs}` : ""}`);
+      validateUrlForSsrfProtection(targetUrl, "stream");
+    } catch {
+      return notFound();
+    }
+    if (targetUrl.origin !== upstreamOrigin) return notFound();
+  }
+
+  const fwdHeaders = new Headers();
+  const ua = req.headers.get("user-agent");
+  if (ua) fwdHeaders.set("user-agent", ua);
+  fwdHeaders.set("accept", req.headers.get("accept") || "*/*");
+  fwdHeaders.set(
+    "accept-language",
+    req.headers.get("accept-language") || "en-US,en;q=0.9"
+  );
+  fwdHeaders.set(
+    "referer",
+    isExt ? `${upstreamOrigin}/` : targetUrl.href
+  );
+  if (isExt || req.headers.get("origin")) {
+    fwdHeaders.set("origin", upstreamOrigin);
+  }
+  const contentType = req.headers.get("content-type");
+  if (contentType) fwdHeaders.set("content-type", contentType);
+  const range = req.headers.get("range");
+  if (range) fwdHeaders.set("range", range);
+
+  if (!isExt) {
+    const filteredCookies = filterUpstreamRequestCookies(req.headers.get("cookie"));
+    if (filteredCookies) fwdHeaders.set("cookie", filteredCookies);
+    req.headers.forEach((value, key) => {
+      const lower = key.toLowerCase();
+      if (lower.startsWith("x-") && lower !== "x-streamly-brave-mobile") {
+        fwdHeaders.set(key, value);
+      }
+    });
+  }
+
+  let body: ArrayBuffer | undefined;
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+    body = await req.arrayBuffer();
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(targetUrl.href, {
+      method: req.method,
+      headers: fwdHeaders,
+      body: body && body.byteLength > 0 ? body : undefined,
+      redirect: "manual",
+    });
+  } catch (err) {
+    logEmbedProxyError(
+      session.user.id,
+      err instanceof Error ? err.message : "upstream_fetch_failed"
+    );
+    return new Response("Bad Gateway", {
+      status: 502,
+      headers: { "cache-control": "private, no-store" },
+    });
+  }
+
+  const outHeaders = new Headers();
+  const upCt = upstream.headers.get("content-type") || "";
+  if (upCt) outHeaders.set("content-type", upCt);
+  outHeaders.set("x-robots-tag", "noindex, nofollow");
+
+  const isStaticChunk = !isExt && segments[0] === "_next" && segments[1] === "static";
+  outHeaders.set(
+    "cache-control",
+    isStaticChunk ? "private, max-age=300" : "private, no-store"
+  );
+
+  const isHttps =
+    req.nextUrl.protocol === "https:" ||
+    req.headers.get("x-forwarded-proto") === "https";
+
+  if (!isExt) {
+    const setCookies =
+      typeof upstream.headers.getSetCookie === "function"
+        ? upstream.headers.getSetCookie()
+        : upstream.headers.get("set-cookie")
+          ? [upstream.headers.get("set-cookie")!]
+          : [];
+    for (const sc of setCookies) {
+      outHeaders.append("set-cookie", rewriteUpstreamSetCookie(sc, isHttps));
+    }
+  }
+  if (req.nextUrl.searchParams.get("bm") === "1") {
+    outHeaders.append(
+      "set-cookie",
+      `${BRAVE_MOBILE_COOKIE}=1; Path=${EMBED_PROXY_BASE_PATH}/; SameSite=Lax${isHttps ? "; Secure" : ""}`
+    );
+  }
+
+  const loc = upstream.headers.get("location");
+  if (loc) {
+    try {
+      const resolved = new URL(loc, targetUrl.href);
+      if (resolved.origin === upstreamOrigin) {
+        outHeaders.set(
+          "location",
+          `${proxyPrefix}${resolved.pathname}${resolved.search}`
+        );
+      } else if (isExt && resolved.protocol === "https:") {
+        outHeaders.set(
+          "location",
+          `${proxyPrefix}/_ext?u=${encodeURIComponent(resolved.href)}`
+        );
+      }
+    } catch {
+      outHeaders.delete("location");
+    }
+  }
+
+  if (isExt) {
+    const cr = upstream.headers.get("content-range");
+    if (cr) outHeaders.set("content-range", cr);
+    const ar = upstream.headers.get("accept-ranges");
+    if (ar) outHeaders.set("accept-ranges", ar);
+
+    const cl = Number.parseInt(upstream.headers.get("content-length") || "", 10);
+    const maybePlaylist =
+      req.method === "GET" &&
+      (!Number.isFinite(cl) || cl <= M3U8_MAX_BYTES) &&
+      (upCt.includes("mpegurl") ||
+        targetUrl.pathname.includes(".m3u8") ||
+        targetUrl.pathname.includes("playlist"));
+
+    if (maybePlaylist) {
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (
+        buf.length <= M3U8_MAX_BYTES &&
+        buf.subarray(0, 7).toString("utf8") === "#EXTM3U"
+      ) {
+        const rewritten = rewriteProxiedM3u8(
+          buf.toString("utf8"),
+          targetUrl.href,
+          proxyPrefix
+        );
+        return new Response(rewritten, {
+          status: upstream.status,
+          headers: outHeaders,
+        });
+      }
+      return new Response(buf, {
+        status: upstream.status,
+        headers: outHeaders,
+      });
+    }
+
+    if (Number.isFinite(cl)) outHeaders.set("content-length", String(cl));
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: outHeaders,
+    });
+  }
+
+  const lowerCt = upCt.toLowerCase();
+  if (lowerCt.includes("text/html")) {
+    const text = await upstream.text();
+    const rewritten = rewriteProxiedHtml(text, upstreamOrigin, proxyPrefix);
+    return new Response(rewritten, {
+      status: upstream.status,
+      headers: outHeaders,
+    });
+  }
+  if (lowerCt.includes("text/css")) {
+    const text = await upstream.text();
+    const rewritten = rewriteProxiedCss(text, upstreamOrigin, proxyPrefix);
+    return new Response(rewritten, {
+      status: upstream.status,
+      headers: outHeaders,
+    });
+  }
+  if (lowerCt.includes("javascript")) {
+    const text = await upstream.text();
+    const dest = req.headers.get("sec-fetch-dest");
+    const isWorker =
+      dest === "worker" ||
+      dest === "sharedworker" ||
+      segments.some((s) => s.includes("worker"));
+    const rewritten = rewriteProxiedJs(text, upstreamOrigin, proxyPrefix, isWorker);
+    return new Response(rewritten, {
+      status: upstream.status,
+      headers: outHeaders,
+    });
+  }
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: outHeaders,
+  });
+}
+
+export async function GET(req: NextRequest, ctx: RouteContext) {
+  return handleProxy(req, ctx);
+}
+
+export async function HEAD(req: NextRequest, ctx: RouteContext) {
+  return handleProxy(req, ctx);
+}
+
+export async function POST(req: NextRequest, ctx: RouteContext) {
+  return handleProxy(req, ctx);
+}
+
+export async function OPTIONS(req: NextRequest, ctx: RouteContext) {
+  return handleProxy(req, ctx);
+}

@@ -10,6 +10,7 @@ const DEFAULT_ACCESS: StreamSourcesAccessPayload = {
   sourcesMode: false,
   grantedSources: [],
   iptvFallbackEnabled: true,
+  braveEmbedProxyEnabled: true,
 };
 
 export function useStreamSourcesAccess() {
@@ -43,6 +44,7 @@ export function useSourcesAccessState() {
     canUseSources: ready && q.data?.canUse === true,
     sourcesMode: ready && q.data?.sourcesMode === true,
     iptvFallbackEnabled: q.data?.iptvFallbackEnabled !== false,
+    braveEmbedProxyEnabled: q.data?.braveEmbedProxyEnabled !== false,
     grantedSources: q.data?.grantedSources ?? [],
   };
 }

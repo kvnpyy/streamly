@@ -3335,6 +3335,7 @@ export function PlayerOverlay() {
             {isEmbedVod && current?.url ? (
               <PlayerEmbedSurface
                 src={current.url}
+                proxySrc={current.embedProxyUrl}
                 sourceName={current.sourceLabel}
                 muted={muted}
                 autoplay

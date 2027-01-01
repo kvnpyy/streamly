@@ -41,6 +41,7 @@ export type StreamSourcesAccessPayload = {
   sourcesMode: boolean;
   grantedSources: Array<{ id: string; name: string }>;
   iptvFallbackEnabled: boolean;
+  braveEmbedProxyEnabled?: boolean;
 };
 
 export type CatalogSourcesBrowseItem = {
