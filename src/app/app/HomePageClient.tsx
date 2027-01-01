@@ -1,21 +1,24 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { TvMainHub } from "@/components/tv/TvMainHub";
+import { HomePageLight } from "@/components/home/HomePageLight";
 import { HomeStaticShell } from "@/components/home/HomeStaticShell";
+import { TvMainHub } from "@/components/tv/TvMainHub";
 import {
   HOME_AUTO_RICH_DELAY_MS,
   isHomeAutoRichDisabled,
 } from "@/lib/home-performance";
+import type { HomeRouteSurface } from "@/lib/home-route-surface";
 import { scheduleLiveBrowseUiReady } from "@/lib/live-page-performance";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useAuth } from "@/store/auth";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
+import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useEffect, useState } from "react";
 
-const HomePageLight = dynamic(
+const HomePageLightDeferred = dynamic(
   () =>
     import("@/components/home/HomePageLight").then((m) => ({
       default: m.HomePageLight,
@@ -33,12 +36,26 @@ const HomePageRich = dynamic(
 
 export default function HomePageClient({
   initial,
+  homeSurface,
+  serverCreds = null,
+  sourcesHomeActive = false,
+  tvLivingRoom = false,
 }: {
   initial?: SourcesHomeInitialPayload | null;
+  homeSurface: HomeRouteSurface;
+  serverCreds?: XtreamCredentials | null;
+  sourcesHomeActive?: boolean;
+  tvLivingRoom?: boolean;
 }) {
-  const creds = useAuth((s) => s.creds);
-  const tvSimple = useTvSimpleMode();
-  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
+  const storeCreds = useAuth((s) => s.creds);
+  const creds = storeCreds ?? serverCreds;
+  const tvSimple = useTvSimpleMode() || tvLivingRoom;
+  const clientSourcesMode =
+    useStreamSourcesAccess().data?.sourcesMode === true;
+  const showSourcesHome =
+    homeSurface === "tv-sources-home" ||
+    sourcesHomeActive ||
+    clientSourcesMode;
   const interactiveReady = useDeferredMount(160, 2_200);
   const [showRich, setShowRich] = useState(false);
 
@@ -53,13 +70,14 @@ export default function HomePageClient({
   }, [tvSimple, showRich, interactiveReady]);
 
   if (tvSimple) {
-    if (sourcesMode) {
+    if (showSourcesHome) {
       return (
         <HomePageLight
           creds={creds}
           showRichPrompt={false}
           onLoadRich={() => {}}
           initial={initial ?? undefined}
+          sourcesHomeFromServer={sourcesHomeActive || homeSurface === "tv-sources-home"}
         />
       );
     }
@@ -67,7 +85,7 @@ export default function HomePageClient({
   }
 
   if (!creds) {
-    if (sourcesMode) {
+    if (showSourcesHome) {
       return (
         <HomePageLight
           creds={null}
@@ -88,7 +106,7 @@ export default function HomePageClient({
 
   return (
     <>
-      <HomePageLight
+      <HomePageLightDeferred
         creds={creds}
         showRichPrompt={showRichPrompt}
         onLoadRich={() => setShowRich(true)}

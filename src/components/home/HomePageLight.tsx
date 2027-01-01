@@ -38,6 +38,7 @@ type HomePageLightProps = {
   showRichPrompt: boolean;
   onLoadRich: () => void;
   initial?: SourcesHomeInitialPayload;
+  sourcesHomeFromServer?: boolean;
 };
 
 export function HomePageLight({
@@ -45,8 +46,12 @@ export function HomePageLight({
   showRichPrompt,
   onLoadRich,
   initial,
+  sourcesHomeFromServer = false,
 }: HomePageLightProps) {
-  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
+  const clientSourcesMode =
+    useStreamSourcesAccess().data?.sourcesMode === true;
+  const sourcesMode =
+    sourcesHomeFromServer || initial != null || clientSourcesMode;
   const { data: streamSession } = useSession();
   const account = useAuth((s) => s.account);
   const greetingName = welcomeDisplayName({
