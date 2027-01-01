@@ -202,13 +202,62 @@ async function testSubPageReach(path, label) {
   }
 }
 
+async function assertSourcesHomeHeroPlayFocused(page, label) {
+  await page.waitForTimeout(1500);
+  const ok = await page.evaluate(() => {
+    const chrome = document.querySelector("[data-tv-chrome-bar]");
+    const active = document.activeElement;
+    if (!active || (chrome && chrome.contains(active))) return false;
+    const content = document.querySelector("[data-tv-content-root]");
+    if (!content || !content.contains(active)) return false;
+    const play =
+      content.querySelector("button[data-tv-card-root]") ||
+      content.querySelector('a[data-tv-card-root].btn-brand');
+    return play === active || (play && play.contains(active));
+  });
+  if (!ok) {
+    console.error(`${label}: initial focus is not hero Play`);
+    process.exit(1);
+  }
+  const stable = await page.evaluate(async () => {
+    const check = () => {
+      const chrome = document.querySelector("[data-tv-chrome-bar]");
+      const active = document.activeElement;
+      if (!active || (chrome && chrome.contains(active))) return false;
+      const content = document.querySelector("[data-tv-content-root]");
+      const play =
+        content?.querySelector("button[data-tv-card-root]") ||
+        content?.querySelector('a[data-tv-card-root].btn-brand');
+      return play === active || Boolean(play && play.contains(active));
+    };
+    if (!check()) return false;
+    await new Promise((r) => setTimeout(r, 400));
+    return check();
+  });
+  if (!stable) {
+    console.error(`${label}: hero Play focus did not stay settled`);
+    process.exit(1);
+  }
+}
+
 async function testSourcesHome() {
   const browser = await chromium.launch();
   const { context, page } = await tvContext(browser, { sourcesMode: true });
   try {
     await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[data-tv-nav-search]", { timeout: 25_000 });
-    await page.waitForTimeout(4200);
+    await page.waitForSelector(
+      "[data-tv-content-root] button[data-tv-card-root], [data-tv-content-root] a.btn-brand[data-tv-card-root]",
+      { timeout: 25_000 }
+    );
+    await assertSourcesHomeHeroPlayFocused(page, "Sources home first visit");
+
+    await page.goto(`${BASE}/app/movies`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".tv-sub-nav__back", { timeout: 20_000 });
+    await page.locator(".tv-sub-nav__back").click();
+    await page.waitForURL(/\/app(\?.*)?$/, { timeout: 8000 });
+    await page.waitForSelector("[data-tv-nav-search]", { timeout: 15_000 });
+    await assertSourcesHomeHeroPlayFocused(page, "Sources home via Movies Home");
     const focused = await focusFirstContentCard(page);
     if (!focused) {
       console.error("Sources home: could not focus content card");

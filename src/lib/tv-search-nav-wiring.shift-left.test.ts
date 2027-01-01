@@ -27,6 +27,11 @@ describe("TV search nav wiring", () => {
     expect(sourcesHome).toContain("useLivingRoomHomeLayout");
     expect(sourcesHome).toMatch(/livingRoomHome\s*\?\s*<SourcesTvHomeChrome/);
     expect(hub).toContain("data-tv-nav-search");
+    const focusRoot = readFileSync(
+      path.join(process.cwd(), "src/components/tv/TvFocusRoot.tsx"),
+      "utf8"
+    );
+    expect(focusRoot).toContain("pickTvLivingRoomAutofocusTarget");
     expect(sourcesHome).toContain("handleTvContentCatalogKeyDown");
     expect(hub).toContain("handleTvFreeGridKeyDown");
   });

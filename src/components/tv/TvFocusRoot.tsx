@@ -8,6 +8,7 @@ import {
   runTvSearchNavRestoreBeforeAutofocus,
   shouldDeferTvLivingRoomAutofocus,
 } from "@/lib/tv-search-nav-autofocus";
+import { pickTvLivingRoomAutofocusTarget } from "@/lib/tv-living-room-autofocus";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef } from "react";
@@ -68,9 +69,7 @@ export function TvFocusRoot({
         window.requestAnimationFrame(() => reinforceTvSearchNavFocus());
         return;
       }
-      const first = root.querySelector<HTMLElement>(
-        '[data-tv-card-root]:not([disabled])'
-      );
+      const first = pickTvLivingRoomAutofocusTarget(root);
       if (first && document.activeElement !== first) {
         first.focus({ preventScroll: true });
         didAutoFocusRef.current = true;
