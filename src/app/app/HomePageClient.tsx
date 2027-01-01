@@ -15,7 +15,6 @@ import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useAuth } from "@/store/auth";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
-import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useEffect, useState } from "react";
 
 const HomePageLightDeferred = dynamic(
@@ -37,18 +36,17 @@ const HomePageRich = dynamic(
 export default function HomePageClient({
   initial,
   homeSurface,
-  serverCreds = null,
+  hasProvider = false,
   sourcesHomeActive = false,
   tvLivingRoom = false,
 }: {
   initial?: SourcesHomeInitialPayload | null;
   homeSurface: HomeRouteSurface;
-  serverCreds?: XtreamCredentials | null;
+  hasProvider?: boolean;
   sourcesHomeActive?: boolean;
   tvLivingRoom?: boolean;
 }) {
-  const storeCreds = useAuth((s) => s.creds);
-  const creds = storeCreds ?? serverCreds;
+  const creds = useAuth((s) => s.creds);
   const tvSimple = useTvSimpleMode() || tvLivingRoom;
   const clientSourcesMode =
     useStreamSourcesAccess().data?.sourcesMode === true;
@@ -69,16 +67,26 @@ export default function HomePageClient({
     );
   }, [tvSimple, showRich, interactiveReady]);
 
+  if (tvSimple && showSourcesHome && hasProvider) {
+    if (!creds) {
+      return null;
+    }
+  }
+
   if (tvSimple) {
     if (showSourcesHome) {
       return (
-        <HomePageLight
-          creds={creds}
-          showRichPrompt={false}
-          onLoadRich={() => {}}
-          initial={initial ?? undefined}
-          sourcesHomeFromServer={sourcesHomeActive || homeSurface === "tv-sources-home"}
-        />
+        <div data-sources-home-client-ready>
+          <HomePageLight
+            creds={creds}
+            showRichPrompt={false}
+            onLoadRich={() => {}}
+            initial={initial ?? undefined}
+            sourcesHomeFromServer={
+              sourcesHomeActive || homeSurface === "tv-sources-home"
+            }
+          />
+        </div>
       );
     }
     return <TvMainHub />;
