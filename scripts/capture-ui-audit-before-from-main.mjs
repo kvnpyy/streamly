@@ -10,7 +10,7 @@ import { cp, mkdir, rm } from "node:fs/promises";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
 const worktree = path.join("/tmp", "streamly-ui-audit-main");
-const PORT = Number(process.env.UI_AUDIT_BEFORE_PORT ?? 3016);
+const PORT = Number(process.env.UI_AUDIT_BEFORE_PORT ?? 3037);
 
 function run(cmd, args, cwd, env = {}) {
   return new Promise((resolve, reject) => {
@@ -45,24 +45,32 @@ async function main() {
   } catch {
     /* ok */
   }
-  await new Promise((r) => setTimeout(r, 600));
+  await new Promise((r) => setTimeout(r, 1200));
+  const origin = `http://127.0.0.1:${PORT}`;
   const server = spawn("npm", ["run", "start"], {
     cwd: worktree,
     stdio: ["ignore", "pipe", "inherit"],
     env: { ...process.env, PORT: String(PORT) },
   });
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("server timeout")), 120_000);
-    server.stdout?.on("data", (chunk) => {
-      if (/ready/i.test(String(chunk))) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-    server.on("exit", (c) => {
-      if (c !== 0) reject(new Error(`start exited ${c}`));
-    });
+  server.stderr?.on("data", (chunk) => process.stderr.write(chunk));
+  server.stdout?.on("data", (chunk) => process.stdout.write(chunk));
+  let serverExited = false;
+  server.on("exit", (c) => {
+    serverExited = true;
+    if (c !== 0 && c !== null) {
+      console.error(`next start exited ${c}`);
+    }
   });
+  for (let i = 0; i < 120 && !serverExited; i++) {
+    try {
+      const r = await fetch(origin, { redirect: "manual" });
+      if (r.status > 0 && r.status < 600) break;
+    } catch {
+      /* retry */
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  if (serverExited) throw new Error(`next start failed on ${origin}`);
   await mkdir(path.join(worktree, "docs", "ui-audit-screenshots", "before"), {
     recursive: true,
   });

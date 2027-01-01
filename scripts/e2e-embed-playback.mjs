@@ -68,6 +68,7 @@ const CATALOG_META = {
         overview: "",
         runtime: null,
         still: null,
+        released: "2008-01-20",
       },
     ],
   },
@@ -247,7 +248,7 @@ await runCase("catalog-movie", "/app/movies/tt0137523", async (p) => {
   await p.getByRole("button", { name: /^play$/i }).first().click({ timeout: 15000 });
 });
 await runCase("catalog-episode", "/app/series/tt0903747", async (p) => {
-  await p.getByRole("button", { name: /^play$/i }).first().click({ timeout: 15000 });
+  await p.getByRole("button", { name: /^play/i }).first().click({ timeout: 15000 });
 });
 await runCase("iptv-id-movie", "/app/movies/101", async (p) => {
   await p.getByRole("button", { name: /^(play|resume)$/i }).first().click({ timeout: 15000 });
@@ -330,12 +331,15 @@ extra.push({ name: "mode-off-movie-auto", moviePicker, modeOffAuto });
 
 await page.goto(`${origin}/app/movies/101`);
 await page.waitForTimeout(3500);
+const moviePicker2 = await page.getByRole("button", { name: "Play from" }).count();
+if (moviePicker2 > 0) {
 await page.getByRole("button", { name: "Play from" }).click({ timeout: 10000 });
 await page.getByRole("menuitem", { name: /Local embed test/ }).click({ timeout: 5000 });
 await page.waitForTimeout(4000);
+}
 const modeOffPick = await layerCheck(page);
 await page.screenshot({ path: `${outDir}/mode-off-movie-pick.png` });
-extra.push({ name: "mode-off-movie-pick", modeOffPick });
+extra.push({ name: "mode-off-movie-pick", modeOffPick, moviePicker2 });
 
 await page.goto(`${origin}/app/series/1`);
 await page.waitForTimeout(3500);

@@ -1,7 +1,7 @@
 {
   "phase": "after",
-  "base": "http://127.0.0.1:3013",
-  "capturedAt": "2027-01-01T01:54:18.582Z",
+  "base": "http://127.0.0.1:3022",
+  "capturedAt": "2027-01-01T02:20:18.303Z",
   "viewportOnly": true,
   "viewports": [
     "desktop-1440",
@@ -14,6 +14,7 @@
     "live",
     "live-guide",
     "movie-detail",
-    "series-detail-sources"
+    "series-detail-sources",
+    "movie-detail-sources"
   ]
 }
