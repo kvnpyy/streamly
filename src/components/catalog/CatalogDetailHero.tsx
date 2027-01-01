@@ -17,7 +17,20 @@ type CatalogDetailHeroProps = {
   actions: ReactNode;
   belowFold?: ReactNode;
   className?: string;
+  /** Netflix-style full-bleed backdrop hero (catalog / Sources detail). */
+  fullBleed?: boolean;
 };
+
+function resolveDetailBackdropSrc(
+  backdrop?: string | null,
+  poster?: string | null
+): string | undefined {
+  for (const raw of [backdrop, poster]) {
+    const src = buildImageProxy(raw);
+    if (src) return src;
+  }
+  return undefined;
+}
 
 export function CatalogDetailHero({
   title,
@@ -31,9 +44,96 @@ export function CatalogDetailHero({
   actions,
   belowFold,
   className,
+  fullBleed = false,
 }: CatalogDetailHeroProps) {
-  const backdropSrc = buildImageProxy(backdrop || poster);
+  const backdropSrc = resolveDetailBackdropSrc(backdrop, poster);
+  const posterSrc = poster ? buildImageProxy(poster) : undefined;
   const ratingNum = rating ? parseFloat(rating) : NaN;
+
+  if (fullBleed) {
+    return (
+      <div className={cn("relative -mx-4 sm:-mx-6 lg:-mx-8", className)}>
+        <section
+          data-catalog-detail-hero
+          data-catalog-detail-backdrop-src={backdropSrc ?? undefined}
+          style={
+            backdropSrc
+              ? {
+                  backgroundImage: `url("${backdropSrc.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }
+              : undefined
+          }
+          className="relative min-h-[48vh] sm:min-h-[52vh] overflow-hidden"
+          aria-label={title}
+        >
+          {backdropSrc ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                data-catalog-detail-backdrop
+                src={backdropSrc}
+                alt=""
+                className="absolute inset-0 size-full object-cover"
+                fetchPriority="high"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-(--bg-0) via-(--bg-0)/75 to-(--bg-0)/25" />
+              <div className="absolute inset-0 bg-gradient-to-t from-(--bg-0) via-(--bg-0)/35 to-transparent" />
+            </>
+          ) : (
+            <div className="absolute inset-0 bg-gradient-to-br from-(--brand)/25 via-(--bg-2) to-(--bg-0)" />
+          )}
+          <div className="relative flex flex-col justify-end min-h-[inherit] p-5 sm:p-8 lg:p-10 pb-6 sm:pb-8">
+            <div className="mb-4">{backLink}</div>
+            <div className="flex flex-col sm:flex-row sm:items-end gap-6 max-w-5xl">
+              {posterSrc ? (
+                <div className="hidden sm:block shrink-0 w-[120px] lg:w-[140px]">
+                  <div className="aspect-[2/3] rounded-lg overflow-hidden border border-white/10 shadow-xl">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={posterSrc}
+                      alt=""
+                      className="size-full object-cover"
+                      loading="eager"
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <div className="min-w-0 space-y-3">
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance">
+                  {title}
+                </h1>
+                <p className="flex flex-wrap items-center gap-2 text-sm text-(--text-dim)">
+                  {year ? <span>{year}</span> : null}
+                  {Number.isFinite(ratingNum) && ratingNum > 0 ? (
+                    <span className="chip flex items-center gap-1.5 text-amber-300">
+                      <Star className="size-3.5 fill-amber-300" />
+                      {ratingNum.toFixed(1)}
+                    </span>
+                  ) : null}
+                  {genres?.length ? (
+                    <span className="text-xs text-(--text-muted)">
+                      {genres.slice(0, 5).join(" · ")}
+                    </span>
+                  ) : null}
+                </p>
+                {synopsis ? (
+                  <p className="text-sm sm:text-base text-(--text) leading-relaxed max-w-3xl line-clamp-4 sm:line-clamp-5">
+                    {synopsis}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-2 pt-1">{actions}</div>
+              </div>
+            </div>
+          </div>
+        </section>
+        {belowFold ? (
+          <div className="px-4 sm:px-6 lg:px-8 pt-6">{belowFold}</div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className={cn("relative", className)}>
@@ -56,13 +156,13 @@ export function CatalogDetailHero({
       <div className="space-y-6 pt-2">
         {backLink}
         <div className="grid grid-cols-12 gap-6 items-start">
-          {poster ? (
+          {posterSrc ? (
             <div className="col-span-12 md:col-span-4 lg:col-span-3">
               <div className="card overflow-hidden max-w-[240px] mx-auto md:mx-0">
                 <div className="aspect-[2/3] bg-(--bg-3)">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={buildImageProxy(poster)}
+                    src={posterSrc}
                     alt=""
                     className="size-full object-cover"
                     loading="eager"
@@ -74,7 +174,7 @@ export function CatalogDetailHero({
           <div
             className={cn(
               "min-w-0 space-y-4",
-              poster ? "col-span-12 md:col-span-8 lg:col-span-9" : "col-span-12"
+              posterSrc ? "col-span-12 md:col-span-8 lg:col-span-9" : "col-span-12"
             )}
           >
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance">

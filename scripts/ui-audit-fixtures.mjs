@@ -8,6 +8,15 @@ export const MOCK_CREDS = {
   password: "demo",
 };
 
+/** NextAuth session JSON for Sources mode UI audits. */
+export const MOCK_AUTH_SESSION = {
+  user: {
+    email: "audit@streamly.test",
+    name: "Audit User",
+  },
+  expires: "2099-01-01T00:00:00.000Z",
+};
+
 const POSTER = (n) => `/audit-fixtures/poster-${String(n).padStart(2, "0")}.png`;
 export const AUDIT_BACKDROP = "/audit-fixtures/backdrop-hero.png";
 
@@ -174,11 +183,46 @@ export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
     source: "tmdb",
     episodes: isSeries
       ? [
-          { season: 1, episode: 1, title: "Pilot", overview: "Season one opens." },
-          { season: 1, episode: 2, title: "Aftermath", overview: "Fallout continues." },
-          { season: 1, episode: 3, title: "Crossroads", overview: "Choices matter." },
-          { season: 2, episode: 1, title: "Return", overview: "Season two begins." },
-          { season: 2, episode: 2, title: "Reckoning", overview: "Stakes rise." },
+          {
+            season: 1,
+            episode: 1,
+            title: "Pilot",
+            overview: "Season one opens.",
+            thumbnail: POSTER(3),
+            runtimeMinutes: 52,
+          },
+          {
+            season: 1,
+            episode: 2,
+            title: "Aftermath",
+            overview: "Fallout continues.",
+            thumbnail: POSTER(4),
+            runtimeMinutes: 47,
+          },
+          {
+            season: 1,
+            episode: 3,
+            title: "Crossroads",
+            overview: "Choices matter.",
+            thumbnail: POSTER(5),
+            runtimeMinutes: 49,
+          },
+          {
+            season: 2,
+            episode: 1,
+            title: "Return",
+            overview: "Season two begins.",
+            thumbnail: POSTER(6),
+            runtimeMinutes: 54,
+          },
+          {
+            season: 2,
+            episode: 2,
+            title: "Reckoning",
+            overview: "Stakes rise.",
+            thumbnail: POSTER(7),
+            runtimeMinutes: 51,
+          },
         ]
       : undefined,
   };

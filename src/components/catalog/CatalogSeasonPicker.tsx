@@ -19,6 +19,7 @@ export function CatalogSeasonPicker({
 
   return (
     <div
+      data-catalog-season-picker
       className={cn("flex flex-wrap gap-2", className)}
       role="tablist"
       aria-label="Season"

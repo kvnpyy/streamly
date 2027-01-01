@@ -26,6 +26,19 @@ function slideRating(rating?: string | number): string | null {
   return n.toFixed(1);
 }
 
+/** Prefer slide billboard art; metadata background must not block a valid slide backdrop. */
+function resolveBillboardBackdropSrc(
+  slide: CatalogBillboardSlide,
+  enrichedBackdrop?: string | null
+): string | undefined {
+  const candidates = [slide.backdrop, enrichedBackdrop, slide.poster];
+  for (const raw of candidates) {
+    const src = buildImageProxy(raw);
+    if (src) return src;
+  }
+  return undefined;
+}
+
 function CatalogBillboardSlideView({
   slide,
   compact,
@@ -41,22 +54,34 @@ function CatalogBillboardSlideView({
   enrichedSynopsis?: string | null;
   enrichedGenres?: string[];
 }) {
-  const backdropSrc = buildImageProxy(
-    enrichedBackdrop || slide.backdrop || slide.poster
-  );
+  const backdropSrc = resolveBillboardBackdropSrc(slide, enrichedBackdrop);
   const synopsis = enrichedSynopsis || slide.synopsis;
   const genres = enrichedGenres?.length ? enrichedGenres : slide.genres;
   const rating = slideRating(slide.rating);
 
   return (
     <section
+      data-catalog-billboard-hero
+      data-catalog-billboard-backdrop-src={backdropSrc ?? undefined}
+      style={
+        backdropSrc
+          ? {
+              backgroundImage: `url("${backdropSrc.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }
+          : undefined
+      }
       className={cn(
-        "relative overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border border-(--line)",
+        "relative overflow-hidden",
         feature
-          ? "min-h-[60vh] sm:min-h-[70vh]"
-          : compact
-            ? "min-h-[200px] sm:min-h-[240px]"
-            : "min-h-[280px] sm:min-h-[380px] lg:min-h-[440px]"
+          ? "rounded-none border-0 min-h-[56vh] sm:min-h-[70vh]"
+          : cn(
+              "rounded-none sm:rounded-2xl border-0 sm:border border-(--line)",
+              compact
+                ? "min-h-[200px] sm:min-h-[240px]"
+                : "min-h-[280px] sm:min-h-[380px] lg:min-h-[440px]"
+            )
       )}
       aria-label={`Featured ${slide.title}`}
     >
@@ -64,6 +89,7 @@ function CatalogBillboardSlideView({
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            data-catalog-billboard-backdrop
             src={backdropSrc}
             alt=""
             className="absolute inset-0 size-full object-cover"
@@ -205,7 +231,12 @@ function CatalogBillboardSlideWithMeta({
   const meta = enriched.data;
 
   return (
-    <div className={cn("-mx-4 sm:mx-0 mb-2", className)}>
+    <div
+      className={cn(
+        feature ? "-mx-4 sm:-mx-6 lg:-mx-8 mb-2" : "-mx-4 sm:mx-0 mb-2",
+        className
+      )}
+    >
       <CatalogBillboardSlideView
         slide={slide}
         compact={compact}

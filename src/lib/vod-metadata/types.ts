@@ -6,6 +6,8 @@ export type EnrichedEpisode = {
   title: string;
   released?: string;
   thumbnail?: string;
+  /** Approximate runtime in minutes when known (TMDB / catalog). */
+  runtimeMinutes?: number;
 };
 
 export type VodCatalogMetadata = {

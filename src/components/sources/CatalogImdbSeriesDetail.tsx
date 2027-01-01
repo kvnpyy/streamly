@@ -14,7 +14,17 @@ import { useAuth } from "@/store/auth";
 import { usePlayer } from "@/store/player";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { buildImageProxy } from "@/lib/xtream";
 import { useMemo, useState } from "react";
+
+function formatEpisodeRuntime(minutes?: number | null): string | null {
+  if (minutes == null || !Number.isFinite(minutes) || minutes <= 0) return null;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
 
 export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   const creds = useAuth((s) => s.creds);
@@ -106,6 +116,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
 
   return (
     <CatalogDetailHero
+      fullBleed
       title={meta.name ?? "Series"}
       backdrop={meta.background}
       poster={meta.poster}
@@ -131,7 +142,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
         ) : null
       }
       belowFold={
-        <div className="mt-10 space-y-4">
+        <div className="space-y-4" data-catalog-episodes>
           <h2 className="text-lg font-semibold">Episodes</h2>
           <CatalogSeasonPicker
             seasons={seasons}
@@ -139,31 +150,46 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
             onChange={setSeason}
           />
           <ul className="space-y-2">
-            {seasonEpisodes.map((ep) => (
-              <li
-                key={`${ep.season}-${ep.episode}`}
-                className="card p-4 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium">
-                    Episode {ep.episode}
-                    {ep.title ? (
-                      <span className="text-(--text-dim) font-normal">
-                        {" "}
-                        — {ep.title}
-                      </span>
+            {seasonEpisodes.map((ep) => {
+              const thumb =
+                buildImageProxy(ep.thumbnail || meta.poster) ?? undefined;
+              const runtime = formatEpisodeRuntime(ep.runtimeMinutes);
+              return (
+                <li
+                  key={`${ep.season}-${ep.episode}`}
+                  data-catalog-episode-row
+                  className="card p-3 sm:p-4 flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4"
+                >
+                  <div className="shrink-0 w-28 sm:w-36 aspect-video rounded-lg overflow-hidden bg-(--bg-3) border border-white/5">
+                    {thumb ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={thumb}
+                        alt=""
+                        className="size-full object-cover"
+                        loading="lazy"
+                      />
                     ) : null}
-                  </p>
-                </div>
-                <PlayFromSourceMenu
-                  disabled={!access.ready}
-                  sources={access.grantedSources}
-                  currentLabel={playingLabel}
-                  playLabel="Play"
-                  onPlay={(pick) => void runPlay(ep.episode, pick)}
-                />
-              </li>
-            ))}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-sm sm:text-base">
+                      {ep.title ? ep.title : `Episode ${ep.episode}`}
+                    </p>
+                    <p className="text-xs text-(--text-dim) mt-0.5">
+                      S{activeSeason} · E{ep.episode}
+                      {runtime ? ` · ${runtime}` : ""}
+                    </p>
+                  </div>
+                  <PlayFromSourceMenu
+                    disabled={!access.ready}
+                    sources={access.grantedSources}
+                    currentLabel={playingLabel}
+                    playLabel="Play"
+                    onPlay={(pick) => void runPlay(ep.episode, pick)}
+                  />
+                </li>
+              );
+            })}
           </ul>
         </div>
       }

@@ -22,7 +22,9 @@ import {
   mockCatalogMetadata,
   mockShortEpgListings,
   AUDIT_BACKDROP,
+  MOCK_AUTH_SESSION,
 } from "./ui-audit-fixtures.mjs";
+import { assertUiAuditPage } from "./ui-audit-assertions.mjs";
 
 const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 const phase = process.argv.includes("--phase")
@@ -114,7 +116,26 @@ async function wireMocks(page, { sourcesMode = false } = {}) {
     });
   });
   await page.route("**/api/auth/session**", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(sourcesMode ? MOCK_AUTH_SESSION : null),
+    });
+  });
+
+  await page.route("**/api/stream-sources/access**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        canUse: sourcesMode,
+        sourcesMode,
+        grantedSources: sourcesMode
+          ? [{ id: "audit-source", name: "Audit source" }]
+          : [],
+        iptvFallbackEnabled: true,
+      }),
+    });
   });
 
   await page.route("**/api/xtream**", async (route) => {
@@ -318,17 +339,13 @@ async function wireMocks(page, { sourcesMode = false } = {}) {
   });
 
   await page.route("**/api/stream-sources/**", async (route) => {
+    if (route.request().url().includes("/access")) {
+      return route.fallback();
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        sourcesMode,
-        canUse: true,
-        canUseSources: sourcesMode,
-        ready: true,
-        grantedSources: sourcesMode ? [{ id: "audit", name: "Audit source" }] : [],
-        iptvFallbackEnabled: true,
-      }),
+      body: JSON.stringify({ ok: true }),
     });
   });
 
@@ -360,27 +377,50 @@ const PAGES = [
 
 async function waitForHeroArt(page) {
   await page
-    .locator('img[src*="/audit-fixtures/backdrop-hero"]')
+    .locator("[data-catalog-billboard-hero], [data-catalog-detail-hero]")
     .first()
     .waitFor({ state: "visible", timeout: 25_000 })
     .catch(() => undefined);
   await page
-    .locator('[style*="audit-fixtures/poster"]')
-    .first()
-    .waitFor({ state: "attached", timeout: 25_000 })
+    .waitForFunction(
+      () => {
+        const section = document.querySelector("[data-catalog-billboard-hero]");
+        if (!section) return false;
+        const img = section.querySelector("[data-catalog-billboard-backdrop]");
+        if (img instanceof HTMLImageElement && img.naturalWidth > 0) return true;
+        const bg = getComputedStyle(section).backgroundImage;
+        return (
+          bg.includes("backdrop-hero") ||
+          bg.includes("audit-fixtures/backdrop")
+        );
+      },
+      { timeout: 25_000 }
+    )
     .catch(() => undefined);
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(1200);
 }
 
 async function shot(page, file) {
   await page.screenshot({ path: file, fullPage });
 }
 
+const IGNORE_CONSOLE = [
+  /^Failed to load resource/i,
+  /favicon\.ico/i,
+];
+
+function shouldIgnoreConsole(text) {
+  return IGNORE_CONSOLE.some((re) => re.test(text));
+}
+
 async function main() {
   await mkdir(OUT, { recursive: true });
   const browser = await chromium.launch();
+  const allIssues = [];
   for (const vp of VIEWPORTS) {
     for (const p of PAGES) {
+      const consoleErrors = [];
+      const pageErrors = [];
       const context = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         ...(vp.tv
@@ -393,9 +433,18 @@ async function main() {
           : {}),
       });
       const page = await context.newPage();
+      page.on("console", (msg) => {
+        if (msg.type() === "error" && !shouldIgnoreConsole(msg.text())) {
+          consoleErrors.push(`[${vp.name}/${p.name}] ${msg.text()}`);
+        }
+      });
+      page.on("pageerror", (err) => {
+        pageErrors.push(`[${vp.name}/${p.name}] ${err.message}`);
+      });
       await seedAuth(page, { tv: vp.tv, liveView: p.liveView });
       await wireMocks(page, { sourcesMode: p.sourcesMode });
-      await page.goto(`${BASE}${p.path}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.goto(`${BASE}${p.path}`, { waitUntil: "load", timeout: 60_000 });
+      await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined);
       const err = await page.locator("text=Cannot read properties").count();
       if (err > 0) {
         throw new Error(`Page ${p.path} shows a runtime error at ${vp.name}`);
@@ -413,11 +462,31 @@ async function main() {
       } else {
         await page.waitForTimeout(1800);
       }
+
+      const assertIssues = await assertUiAuditPage(page, {
+        pageName: p.name,
+        viewportHeight: vp.height,
+      });
+      if (consoleErrors.length) {
+        allIssues.push(...consoleErrors);
+      }
+      if (pageErrors.length) {
+        allIssues.push(...pageErrors.map((e) => `pageerror: ${e}`));
+      }
+      if (assertIssues.length) {
+        allIssues.push(...assertIssues.map((i) => `[${vp.name}/${p.name}] ${i}`));
+      }
+
       await shot(page, path.join(OUT, `${p.name}-${vp.name}.png`));
       await context.close();
     }
   }
   await browser.close();
+
+  if (allIssues.length) {
+    console.error("UI audit assertions failed:\n" + allIssues.join("\n"));
+    process.exit(1);
+  }
   await writeFile(
     path.join(OUT, "manifest.json"),
     JSON.stringify(

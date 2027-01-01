@@ -496,7 +496,7 @@ export function TvSimpleVodBrowse({
           <CatalogBillboardHero
             slides={billboardSlides}
             kind={kind}
-            compact
+            feature
             className="mb-4"
           />
         ) : null}

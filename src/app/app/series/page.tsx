@@ -501,8 +501,7 @@ function SeriesPageInner({
         <CatalogBillboardHero
           slides={billboardSlides}
           kind="series"
-          compact={tvPresentation}
-          feature={!tvPresentation}
+          feature
         />
       ) : null}
       <header className="space-y-3">
