@@ -33,7 +33,7 @@ type PlayFn = (
 ) => void;
 
 export function useContinueRecentPlay(
-  creds: XtreamCredentials,
+  creds: XtreamCredentials | null,
   recents: RecentItem[],
   play: PlayFn,
   addRecent: (item: Omit<RecentItem, "lastAt" | "addedAt">) => void,
@@ -41,11 +41,19 @@ export function useContinueRecentPlay(
   liveFlipCatalog?: LiveStream[]
 ) {
   const router = useRouter();
-  const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
+  const accountKey = useMemo(
+    () => (creds ? browseAccountKey(creds) : ""),
+    [creds]
+  );
   const vodResumeSec = usePrefs((s) => s.vodResumeSec);
 
   const playRecent = useCallback(
     (recent: RecentItem) => {
+      if (!creds) {
+        const href = continueDetailHref(recent);
+        if (href) router.push(href);
+        return;
+      }
       if (recent.kind === "live") {
         const stream = stubLiveStreamFromRecent(recent);
         const flipFromCatalog = liveFlipCatalog?.length

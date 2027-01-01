@@ -27,6 +27,8 @@ import { LIVE_PAGE_PATH } from "@/lib/use-live-page-search";
 import { usePlayerDocumentOpen } from "@/lib/use-player-open";
 import { usePlayer } from "@/store/player";
 import { useGeoDefaultsBootstrap } from "@/hooks/use-geo-defaults-bootstrap";
+import { useCatalogOnlyBrowse } from "@/hooks/use-catalog-only-browse";
+import { resolveAppShellNoCredsGate } from "@/lib/app-shell-no-creds-view";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 
 const PlayerOverlay = dynamic(
@@ -68,6 +70,8 @@ export function AppShell({
   const sessionKnown = sessionStatus !== "loading";
   const isSearchPage = pathname === "/app/search";
   const isLivePage = pathname === LIVE_PAGE_PATH;
+  const { active: catalogOnlyBrowse, access: sourcesAccess } =
+    useCatalogOnlyBrowse();
   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const hideCommunityStrip =
     sourcesMode &&
@@ -108,14 +112,20 @@ export function AppShell({
   }
 
   if (!creds) {
-    if (!sessionKnown) {
+    const noCredsGate = resolveAppShellNoCredsGate({
+      sessionKnown,
+      streamlySignedIn,
+      sourcesAccessReady: sourcesAccess.ready,
+      catalogOnlyBrowse,
+    });
+    if (noCredsGate.kind === "loading") {
       return (
         <div className="min-h-screen grid place-items-center px-6">
           <div className="size-10 border-2 border-white/15 border-t-(--brand-2) rounded-full animate-spin" />
         </div>
       );
     }
-    if (streamlySignedIn) {
+    if (noCredsGate.kind === "onboarding") {
       return (
         <div className="flex min-h-screen flex-col bg-(--bg-0)">
           {tv && !tvSimple ? <TvTopNav /> : null}
@@ -138,26 +148,28 @@ export function AppShell({
         </div>
       );
     }
-    return (
-      <div className="min-h-screen grid place-items-center px-6">
-        <div className="flex flex-col items-center gap-5 max-w-sm text-center">
-          <div className="size-10 border-2 border-white/15 border-t-(--brand-2) rounded-full animate-spin" />
-          <p className="text-xs text-(--text-muted)">
-            Not signed in on this device. Use the same Xtream details as on your computer.
-          </p>
-          <a
-            href="/login"
-            className="inline-flex items-center justify-center rounded-xl btn-brand px-5 py-2.5 text-white font-medium"
-            onClick={(e) => {
-              e.preventDefault();
-              window.location.assign(`${window.location.origin}/login`);
-            }}
-          >
-            Sign in
-          </a>
+    if (noCredsGate.kind === "guest_sign_in") {
+      return (
+        <div className="min-h-screen grid place-items-center px-6">
+          <div className="flex flex-col items-center gap-5 max-w-sm text-center">
+            <div className="size-10 border-2 border-white/15 border-t-(--brand-2) rounded-full animate-spin" />
+            <p className="text-xs text-(--text-muted)">
+              Not signed in on this device. Use the same Xtream details as on your computer.
+            </p>
+            <a
+              href="/login"
+              className="inline-flex items-center justify-center rounded-xl btn-brand px-5 py-2.5 text-white font-medium"
+              onClick={(e) => {
+                e.preventDefault();
+                window.location.assign(`${window.location.origin}/login`);
+              }}
+            >
+              Sign in
+            </a>
+          </div>
         </div>
-      </div>
-    );
+      );
+    }
   }
 
   /* ── TV layout: full-width, minimal nav on hub ── */
