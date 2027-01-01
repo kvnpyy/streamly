@@ -1,44 +1,226 @@
-import { readFileSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
-import { chromium, type Page } from "playwright";
-import { describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { chromium, type BrowserContext, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   EMBED_STAGE_DATA_ATTR,
   PLAYER_EMBED_PLAYBACK_ROOT_CLASS,
-  readPlayerEmbedFlattenCss,
   TIZEN_SAMSUNG_BROWSER_UA,
   type EmbedCompositingViolation,
 } from "./player-embed-compositing";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(__dirname, "../..");
+const DEV_PORT = Number(process.env.PLAYER_EMBED_COMPOSITING_PORT ?? 3060);
+const origin =
+  process.env.PLAYER_EMBED_COMPOSITING_ORIGIN ?? `http://127.0.0.1:${DEV_PORT}`;
+const email = process.env.E2E_EMAIL ?? "demo-admin@streamly.test";
+const password = process.env.E2E_PASSWORD ?? "TestPass123!";
 const TV_VIEWPORT = { width: 1920, height: 1080 };
 
-function tvShellMarkup(opts: {
-  flattenClass: boolean;
-  shellStyle: string;
-}) {
-  const rootClass = opts.flattenClass ? PLAYER_EMBED_PLAYBACK_ROOT_CLASS : "";
-  return `
-    <div id="player-shell" class="${rootClass}"
-      style="position:relative;width:1280px;height:720px;overflow:hidden;background:#000;${opts.shellStyle}">
-      <div ${EMBED_STAGE_DATA_ATTR}="" style="position:absolute;inset:0">
-        <iframe title="Embed playback" src="about:blank"
-          style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
-      </div>
-    </div>`;
+let devProcess: ChildProcess | null = null;
+
+const CATALOG_MOVIE = {
+  kind: "movie",
+  matched: true,
+  imdbId: "tt0137523",
+  tmdbId: "550",
+  name: "Fight Club",
+  year: "1999",
+  poster: null,
+  background: null,
+  synopsis: "Test",
+  rating: null,
+  genres: [],
+  source: "tmdb",
+};
+
+async function loginPageReady(baseUrl: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${baseUrl}/login`, { redirect: "manual" });
+    if (!r.ok) return false;
+    const html = await r.text();
+    return html.includes("Sign in");
+  } catch {
+    return false;
+  }
 }
 
-function fixtureDocument(body: string, flattenCss: string) {
-  return `<!DOCTYPE html>
-<html lang="en" data-native-tv="true">
-<head>
-  <meta charset="utf-8" />
-  <style>
-    html, body { margin: 0; background: #06070b; }
-    ${flattenCss}
-  </style>
-</head>
-<body>${body}</body>
-</html>`;
+async function waitForLoginPage(baseUrl: string, attempts = 240): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    if (await loginPageReady(baseUrl)) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Timed out waiting for login page at ${baseUrl}`);
+}
+
+async function ensureE2eAccount(): Promise<void> {
+  await import("../../scripts/ensure-e2e-stream-account.mjs");
+}
+
+async function startAppServerIfNeeded(): Promise<void> {
+  if (process.env.PLAYER_EMBED_COMPOSITING_ORIGIN) {
+    if (!(await loginPageReady(origin))) {
+      throw new Error(
+        `PLAYER_EMBED_COMPOSITING_ORIGIN is set but ${origin}/login is not ready`
+      );
+    }
+    return;
+  }
+  if (await loginPageReady(origin)) return;
+
+  const useProductionBuild = existsSync(path.join(root, ".next", "BUILD_ID"));
+  const serverEnv = {
+    ...process.env,
+    PORT: String(DEV_PORT),
+    STREAMLY_ADMIN_EMAILS: email,
+    NEXT_PUBLIC_SITE_URL: origin,
+    AUTH_URL: origin,
+    NEXTAUTH_URL: origin,
+  };
+  devProcess = useProductionBuild
+    ? spawn("npm", ["run", "start"], {
+        cwd: root,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: serverEnv,
+      })
+    : spawn("npx", ["next", "dev", "--webpack", "-p", String(DEV_PORT)], {
+        cwd: root,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: serverEnv,
+      });
+  await waitForLoginPage(origin);
+}
+
+function stopAppServer(): void {
+  if (devProcess && !devProcess.killed) {
+    devProcess.kill("SIGTERM");
+  }
+  devProcess = null;
+}
+
+async function mockCatalogAndIptv(context: BrowserContext): Promise<void> {
+  await context.route(/\/api\/catalog\/metadata\b/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(CATALOG_MOVIE),
+    });
+  });
+  await context.route(/\/api\/(xtream|vod\/catalog|series\/catalog|live\/catalog)/, async (route) => {
+    const url = new URL(route.request().url());
+    const action = url.searchParams.get("action");
+    let body: Record<string, unknown> = {
+      user_info: { username: "demo", status: "Active", auth: 1 },
+      server_info: { url: "iptv.repro.test" },
+    };
+    if (action === "get_vod_info") {
+      body = {
+        info: { name: "Fight Club", tmdb_id: "550", imdb_id: "tt0137523" },
+        movie_data: {
+          stream_id: 101,
+          name: "Fight Club",
+          container_extension: "mp4",
+        },
+      };
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+  await context.route(/\/api\/stream(\?|$)/, async (route) => {
+    await route.fulfill({ status: 404, body: "" });
+  });
+}
+
+async function seedAuthBridge(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const creds = {
+      server: "https://iptv.repro.test",
+      username: "demo",
+      password: "demo",
+    };
+    const account = {
+      user_info: { status: "Active", max_connections: "1", is_trial: "0" },
+      server_info: {},
+    };
+    try {
+      localStorage.setItem(
+        "iptv-auth",
+        JSON.stringify({ state: { creds, account }, version: 1 })
+      );
+      sessionStorage.setItem(
+        "iptv-auth-bridge-v1",
+        JSON.stringify({ creds, account, at: Date.now() })
+      );
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
+async function login(page: Page): Promise<void> {
+  await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  const streamlyForm = page
+    .locator("form")
+    .filter({ has: page.getByRole("button", { name: "Sign in", exact: true }) })
+    .first();
+  const emailField = streamlyForm.getByLabel("Email", { exact: true });
+  await emailField.waitFor({ state: "visible", timeout: 60_000 });
+  await emailField.fill(email);
+  await streamlyForm.getByLabel("Password", { exact: true }).fill(password);
+  await streamlyForm.getByRole("button", { name: "Sign in", exact: true }).click();
+  for (let i = 0; i < 40; i++) {
+    const ok = await page.evaluate(async () => {
+      const s = await fetch("/api/auth/session", { cache: "no-store" }).then((r) =>
+        r.json()
+      );
+      return Boolean(s?.user?.email);
+    });
+    if (ok) return;
+    await page.waitForTimeout(500);
+  }
+  throw new Error("sign-in failed");
+}
+
+async function configureEmbedSource(page: Page): Promise<void> {
+  const embedPage = `${origin}/embed-player-test.html`;
+  await page.goto(`${origin}/app`, { waitUntil: "domcontentloaded" });
+  await page.evaluate(async ({ embedMovieUrl, base }) => {
+    const me = await fetch(`${base}/api/auth/session`).then((r) => r.json());
+    await fetch(`${base}/api/admin/stream-sources`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        sources: [
+          {
+            id: "compositing-test-embed",
+            name: "Compositor test embed",
+            enabled: true,
+            baseUrl: "",
+            protocol: "embed_player",
+            embedMovieUrlTemplate: embedMovieUrl,
+            embedTvUrlTemplate: embedMovieUrl,
+            sortOrder: 0,
+          },
+        ],
+      }),
+    });
+    await fetch(`${base}/api/admin/stream-sources/options`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ iptvFallbackEnabled: false }),
+    });
+    await fetch(`${base}/api/admin/stream-sources/user-mode`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ userId: me.user.id, enabled: true }),
+    });
+  }, { embedMovieUrl: embedPage, base: origin });
 }
 
 async function embedAncestorCompositingViolations(
@@ -48,7 +230,9 @@ async function embedAncestorCompositingViolations(
     const iframe = document.querySelector(
       `[${stageAttr}] iframe`
     ) as HTMLIFrameElement | null;
-    if (!iframe) return [{ tag: "missing", prop: "transform", value: "no iframe" }];
+    if (!iframe) {
+      return [{ tag: "missing", prop: "transform", value: "no iframe" }];
+    }
     const hits: EmbedCompositingViolation[] = [];
     let node: HTMLElement | null = iframe.parentElement;
     while (node) {
@@ -69,73 +253,60 @@ async function embedAncestorCompositingViolations(
   }, EMBED_STAGE_DATA_ATTR);
 }
 
-async function withTizenPage(run: (page: Page) => Promise<void>) {
-  const browser = await chromium.launch({
-    headless: true,
-    args: ["--no-sandbox", "--disable-gpu"],
-  });
-  try {
-    const context = await browser.newContext({
-      userAgent: TIZEN_SAMSUNG_BROWSER_UA,
-      viewport: TV_VIEWPORT,
-      deviceScaleFactor: 1,
-    });
-    const page = await context.newPage();
-    await run(page);
-    await context.close();
-  } finally {
-    await browser.close();
-  }
-}
-
 describe("player embed compositing on Samsung Tizen TV layout", () => {
-  it(
-    "main-like: scaled player shell leaves compositing on embed iframe ancestors",
-    async () => {
-      const shell = tvShellMarkup({
-        flattenClass: false,
-        shellStyle:
-          "transform: scale(1) translateZ(0); will-change: transform;",
-      });
-      await withTizenPage(async (page) => {
-        await page.setContent(
-          fixtureDocument(shell, ""),
-          { waitUntil: "load" }
-        );
-        const violations = await embedAncestorCompositingViolations(page);
-        expect(violations.some((v) => v.prop === "transform")).toBe(true);
-      });
-    },
-    60_000
-  );
+  beforeAll(async () => {
+    await ensureE2eAccount();
+    await startAppServerIfNeeded();
+  }, 180_000);
+
+  afterAll(() => {
+    stopAppServer();
+  });
 
   it(
-    "fix: flatten CSS + playback root class removes compositing from embed ancestors",
+    "Player applies the flatten class and leaves embed iframe ancestors compositor-flat on Tizen",
     async () => {
-      const flattenCss = readPlayerEmbedFlattenCss();
-      expect(flattenCss).toContain(PLAYER_EMBED_PLAYBACK_ROOT_CLASS);
-      const shell = tvShellMarkup({
-        flattenClass: true,
-        shellStyle:
-          "transform: scale(0.96) translateY(20px); filter: blur(0px); will-change: transform;",
+      const browser = await chromium.launch({
+        headless: true,
+        args: ["--no-sandbox", "--disable-gpu"],
       });
-      await withTizenPage(async (page) => {
-        await page.setContent(fixtureDocument(shell, flattenCss), {
-          waitUntil: "load",
+      try {
+        const loginContext = await browser.newContext({ viewport: TV_VIEWPORT });
+        await seedAuthBridge(loginContext);
+        const loginPage = await loginContext.newPage();
+        await login(loginPage);
+        const storageState = await loginContext.storageState();
+        await loginContext.close();
+
+        const context = await browser.newContext({
+          userAgent: TIZEN_SAMSUNG_BROWSER_UA,
+          viewport: TV_VIEWPORT,
+          deviceScaleFactor: 1,
+          storageState,
+        });
+        await mockCatalogAndIptv(context);
+        await seedAuthBridge(context);
+        const page = await context.newPage();
+        await configureEmbedSource(page);
+        await page.goto(`${origin}/app/movies/tt0137523`, {
+          waitUntil: "domcontentloaded",
+        });
+        await page
+          .getByRole("button", { name: /^play$/i })
+          .first()
+          .click({ timeout: 30_000 });
+        const rootShell = page.locator(`.${PLAYER_EMBED_PLAYBACK_ROOT_CLASS}`);
+        await rootShell.waitFor({ state: "visible", timeout: 30_000 });
+        await page.locator(`[${EMBED_STAGE_DATA_ATTR}] iframe`).waitFor({
+          timeout: 20_000,
         });
         const violations = await embedAncestorCompositingViolations(page);
         expect(violations).toEqual([]);
-      });
+        await context.close();
+      } finally {
+        await browser.close();
+      }
     },
-    60_000
+    120_000
   );
-
-  it("Player applies the flatten class for embed VOD paths", () => {
-    const player = readFileSync(
-      path.join(process.cwd(), "src/components/Player.tsx"),
-      "utf8"
-    );
-    expect(player).toContain("PLAYER_EMBED_PLAYBACK_ROOT_CLASS");
-    expect(player).toMatch(/isEmbedVod\s*&&\s*PLAYER_EMBED_PLAYBACK_ROOT_CLASS/);
-  });
 });
