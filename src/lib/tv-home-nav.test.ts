@@ -9,6 +9,7 @@ describe("TV_HOME_QUICK_NAV", () => {
       "Movies",
       "Series",
       MY_LIST_LABEL,
+      "Search",
     ]);
     expect(TV_HOME_QUICK_NAV.find((item) => item.label === MY_LIST_LABEL)?.href).toBe(
       "/app/favorites"
