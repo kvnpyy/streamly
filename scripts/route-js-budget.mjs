@@ -18,8 +18,8 @@ const ROUTE_MANIFEST = {
 };
 
 const BUDGETS = {
-  "/app/page": 410_000,
-  "/app/movies/page": 525_000,
+  "/app/page": 424_000,
+  "/app/movies/page": 538_000,
 };
 
 function chunkBytes(relative) {

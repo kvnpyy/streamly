@@ -21,6 +21,7 @@ import {
   usePrefs,
 } from "@/store/preferences";
 import type { PlayerSource } from "@/store/player";
+import { handleTvFreeGridKeyDown } from "@/lib/tv-living-room-spatial";
 import { TV_HOME_QUICK_NAV } from "@/lib/tv-home-nav";
 import { useMemo } from "react";
 
@@ -122,7 +123,12 @@ export function TvHomeLight({
             Hey <span>{greetingName}</span>
           </h1>
         )}
-        <TvHomeQuickNav items={[...TV_HOME_QUICK_NAV]} />
+        <TvHomeQuickNav
+          items={[...TV_HOME_QUICK_NAV]}
+          onGridKeyDown={(target, event) =>
+            handleTvFreeGridKeyDown(target, event.nativeEvent)
+          }
+        />
       </header>
 
       {recentSlice.length > 0 && (

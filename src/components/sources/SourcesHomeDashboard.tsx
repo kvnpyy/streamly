@@ -14,7 +14,9 @@ import {
 import { CONTINUE_PROGRESS_MIN_SEC } from "@/lib/continue-watching";
 import { vodResumeStorageKey } from "@/lib/player-vod-resume";
 import { browseAccountKey } from "@/store/preferences";
-import { handleTvCatalogSpatialKeyDown } from "@/lib/tv-catalog-spatial-keydown";
+import { SourcesTvHomeChrome } from "@/components/tv/SourcesTvHomeChrome";
+import { handleTvContentCatalogKeyDown } from "@/lib/tv-living-room-spatial";
+import { useLivingRoomHomeLayout } from "@/lib/use-living-room-home-layout";
 import { MY_LIST_LABEL } from "@/lib/my-list";
 import type {
   CatalogSourcesShelvesPayload,
@@ -140,6 +142,7 @@ export function SourcesHomeDashboard({
 }) {
   const focusRootRef = useRef<HTMLDivElement>(null);
   const tailReady = useDeferredMount(900, 6_000);
+  const livingRoomHome = useLivingRoomHomeLayout();
   const recents = usePrefs((s) => s.recents);
   const favorites = usePrefs((s) => s.favorites);
   const vodResumeSec = usePrefs((s) => s.vodResumeSec);
@@ -330,14 +333,16 @@ export function SourcesHomeDashboard({
 
   return (
     <TvFocusRoot>
-      <div
-        ref={focusRootRef}
-        className="space-y-8 pb-8"
-        onKeyDown={(e) => {
-          const root = focusRootRef.current;
-          if (root) handleTvCatalogSpatialKeyDown(root, e.nativeEvent);
-        }}
-      >
+      <div className="space-y-6 pb-8">
+        {livingRoomHome ? <SourcesTvHomeChrome /> : null}
+        <div
+          ref={focusRootRef}
+          className="space-y-8"
+          onKeyDown={(e) => {
+            const root = focusRootRef.current;
+            if (root) handleTvContentCatalogKeyDown(root, e.nativeEvent);
+          }}
+        >
         {heroSlides.length > 0 ? (
           <div className="relative z-0 mb-6">
             <CatalogBillboardHero
@@ -438,6 +443,7 @@ export function SourcesHomeDashboard({
             safe={safe}
           />
         ) : null}
+        </div>
       </div>
     </TvFocusRoot>
   );

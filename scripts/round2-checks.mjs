@@ -61,6 +61,7 @@ const playwrightSteps = [
   { name: "round2-search-results", script: "scripts/round2-search-results.mjs" },
   { name: "round2-genre-distinct", script: "scripts/round2-genre-distinct.mjs" },
   { name: "ui-audit-tv-navigation", script: "scripts/ui-audit-tv-navigation.mjs" },
+  { name: "round2-tv-search-nav", script: "scripts/round2-tv-search-nav.mjs" },
   { name: "round2-topbar-scroll", script: "scripts/round2-topbar-scroll.mjs" },
   { name: "round2-document-scroll", script: "scripts/round2-document-scroll.mjs" },
   { name: "round2-home-sections", script: "scripts/round2-home-sections.mjs" },

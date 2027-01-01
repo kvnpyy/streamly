@@ -9,6 +9,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { StreamlyOnboardingConnect } from "@/components/StreamlyOnboardingConnect";
 import { TopBar } from "@/components/TopBar";
 import { TvTopNav } from "@/components/TvTopNav";
+import { TvLivingRoomSpatialShell } from "@/components/tv/TvLivingRoomSpatialShell";
 import { TvSubNav } from "@/components/tv/TvSubNav";
 import { useAuthBootstrapReady } from "@/components/AuthSessionBootstrap";
 import dynamic from "next/dynamic";
@@ -184,6 +185,7 @@ export function AppShell({
         )}
       >
         <div
+          {...(tvSimple ? { "data-tv-content-root": "" } : {})}
           className={cn(
             "w-full mx-auto flex-1 flex flex-col",
             isTvHub
@@ -202,13 +204,15 @@ export function AppShell({
     return (
       <LiveSearchProvider>
         <div className="min-h-screen flex flex-col bg-(--bg-0)">
-          {tvSimple ? (
-            !isTvHub ? <TvSubNav /> : null
-          ) : (
-            <TvTopNav />
-          )}
-          <SiteAnnouncementBanner />
-          <CatalogBrowseSearchProvider>{mainInner}</CatalogBrowseSearchProvider>
+          <TvLivingRoomSpatialShell>
+            {tvSimple ? (
+              !isTvHub ? <TvSubNav key={pathname} /> : null
+            ) : (
+              <TvTopNav />
+            )}
+            <SiteAnnouncementBanner />
+            <CatalogBrowseSearchProvider>{mainInner}</CatalogBrowseSearchProvider>
+          </TvLivingRoomSpatialShell>
           {showPlayerShell ? <PlayerOverlay /> : null}
           {showPlayerShell && isLivePage ? <LiveCategoryOverlayHost /> : null}
           <AppVersionBadge />
