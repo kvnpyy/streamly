@@ -30,6 +30,7 @@ const vitestFiles = [
   "src/lib/catalog-sources-playback-recent.test.ts",
   "src/lib/vod-metadata/metadata-episodes-cache.shift-left.test.ts",
   "src/lib/stream-sources/embed-events.test.ts",
+  "src/lib/stream-sources/embed-fallback.test.ts",
   "src/components/player/player-embed-surface.shift-left.test.ts",
   "src/lib/sources-home-shift-left.test.ts",
   "src/lib/catalog-detail-tv-nav.shift-left.test.ts",

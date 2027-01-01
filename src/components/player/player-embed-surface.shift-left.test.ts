@@ -17,8 +17,11 @@ describe("PlayerEmbedSurface shift-left", () => {
   it("marks embed started only after trusted progress or ended messages", () => {
     expect(source).toContain("isTrustedEmbedMessage");
     expect(source).toMatch(
-      /if\s*\(\s*!started\s*&&\s*\(\s*sec\s*!=\s*null\s*\|\|\s*kind\s*===\s*"ended"\s*\)\s*\)/
+      /if\s*\(\s*sec\s*!=\s*null\s*\|\|\s*kind\s*===\s*"ended"\s*\)[\s\S]*?onEmbedStarted\?\.\(\)/
     );
-    expect(source).toContain("onEmbedStarted?.()");
+    expect(source).toContain("setProgressedSrc(src)");
+    expect(source).toContain("armStallTimer");
+    expect(source).toContain('data-embed-stall=""');
+    expect(source).toContain("data-embed-open-player");
   });
 });
