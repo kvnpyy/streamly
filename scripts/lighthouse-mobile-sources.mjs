@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import lighthouse from "lighthouse";
 import * as chromeLauncher from "chrome-launcher";
-import { applyRound2Mocks, seedRound2Browser } from "./round2-mock-routes.mjs";
+import {
+  applyRound2Mocks,
+  applyRound2SessionCookie,
+  seedRound2Browser,
+} from "./round2-mock-routes.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
@@ -86,6 +90,7 @@ async function main() {
     `http://127.0.0.1:${chrome.port}`
   );
   const context = await browser.newContext();
+  await applyRound2SessionCookie(context, BASE);
   await applyRound2Mocks(context);
   const page = await context.newPage();
   await seedRound2Browser(page);

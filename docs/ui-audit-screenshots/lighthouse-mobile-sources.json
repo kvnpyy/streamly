@@ -1,44 +1,44 @@
 {
-  "capturedAt": "2027-01-01T21:32:09.117Z",
+  "capturedAt": "2027-01-01T22:24:52.914Z",
   "rows": [
     {
       "route": "home",
       "preset": "mobile",
       "perfMedian": 96,
-      "lcpMs": 2708.9494999999997,
-      "fcpMs": 931.1697999999999,
+      "lcpMs": 2716.0593,
+      "fcpMs": 927.3063999999999,
       "tbtMs": 0,
-      "siMs": 931.1697999999999,
+      "siMs": 927.3063999999999,
       "cls": 0
     },
     {
       "route": "movies",
       "preset": "mobile",
-      "perfMedian": 99,
-      "lcpMs": 2111.989,
-      "fcpMs": 937.8779999999999,
+      "perfMedian": 97,
+      "lcpMs": 2558.3278,
+      "fcpMs": 929.3278,
       "tbtMs": 0,
-      "siMs": 937.8779999999999,
+      "siMs": 929.3278,
       "cls": 0
     },
     {
       "route": "home",
       "preset": "desktop",
       "perfMedian": 100,
-      "lcpMs": 692.6551,
-      "fcpMs": 263.6551,
+      "lcpMs": 651.7712000000001,
+      "fcpMs": 251.77120000000002,
       "tbtMs": 0,
-      "siMs": 263.6551,
+      "siMs": 251.77120000000002,
       "cls": 0
     },
     {
       "route": "movies",
       "preset": "desktop",
       "perfMedian": 100,
-      "lcpMs": 651.8491999999999,
-      "fcpMs": 261.8492,
+      "lcpMs": 689.9958999999999,
+      "fcpMs": 262.6787,
       "tbtMs": 0,
-      "siMs": 261.8492,
+      "siMs": 262.6787,
       "cls": 0
     }
   ]

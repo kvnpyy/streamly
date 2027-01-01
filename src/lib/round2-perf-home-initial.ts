@@ -1,10 +1,6 @@
 import "server-only";
 
-import {
-  buildHomeHeroSlidePool,
-  featuredHeroNonceForRequest,
-  pickFeaturedHeroIndex,
-} from "@/lib/catalog-hero-featured";
+import { buildHomeHeroSlidePool } from "@/lib/catalog-hero-featured";
 import { catalogHeroPreloadFromUrl } from "@/lib/catalog-hero-image";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
@@ -42,10 +38,7 @@ export function loadRound2PerfSourcesHomeInitial(): SourcesHomeInitialPayload {
   const movieShelves = shelves();
   const seriesShelves = shelves();
   const heroPool = buildHomeHeroSlidePool(movieShelves, seriesShelves);
-  const heroSlideIndex = pickFeaturedHeroIndex(
-    heroPool.length,
-    featuredHeroNonceForRequest()
-  );
+  const heroSlideIndex = 0;
   const featured = heroPool[heroSlideIndex];
   const heroPreload = catalogHeroPreloadFromUrl(
     featured?.backdrop ?? featured?.poster ?? ROUND2_HERO_BACKDROP
