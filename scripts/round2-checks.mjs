@@ -50,6 +50,9 @@ const vitestFiles = [
   "src/app/app/search/search-catalog-only-null-creds.test.tsx",
   "src/lib/creds-non-null-assertion.shift-left.test.ts",
   "src/app/app/home-tv-sources-ssr.shift-left.test.ts",
+  "src/app/app/home-no-provider-secrets.shift-left.test.ts",
+  "src/lib/no-css-has-selector.shift-left.test.ts",
+  "src/app/app/home-desktop-sources-first-paint.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
 ];
 
