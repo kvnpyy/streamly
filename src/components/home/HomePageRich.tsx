@@ -1,6 +1,8 @@
 "use client";
 
 import { HomeRegionalTrendingSection } from "@/components/home/HomeRegionalTrendingSection";
+import { SourcesHomeShelves } from "@/components/sources/SourcesHomeShelves";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { TvHomeHub } from "@/components/TvHomeHub";
 import { MediaCard } from "@/components/MediaCard";
 import { useTvHomeHubModel } from "@/hooks/use-tv-home-hub-model";
@@ -45,6 +47,7 @@ function sumCategoryCounts(map: Record<string, number> | undefined): number {
 
 export function HomePageRich() {
   const creds = useAuth((s) => s.creds)!;
+  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const account = useAuth((s) => s.account);
   const { data: streamSession } = useSession();
   const { play } = usePlayer();
@@ -238,6 +241,15 @@ export function HomePageRich() {
     play,
     addRecent,
   });
+
+  if (sourcesMode) {
+    return (
+      <div className="space-y-8">
+        {livingRoomHome ? <TvHomeHub {...tvHub} /> : null}
+        <SourcesHomeShelves />
+      </div>
+    );
+  }
 
   if (livingRoomHome) {
     return (

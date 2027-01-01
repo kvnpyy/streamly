@@ -73,13 +73,13 @@ afterEach(() => {
 });
 
 describe("sources mode", () => {
-  it("is off until admin enables it for a granted user", async () => {
+  it("is on for a granted non-admin with no separate mode choice", async () => {
     const off = await resolveStreamSourcesAccess({
       user: { id: "friend", email: "friend@streamly.test" },
       expires: "",
     });
     expect(off.canUse).toBe(true);
-    expect(off.sourcesMode).toBe(false);
+    expect(off.sourcesMode).toBe(true);
 
     await setSourcesModeForUser({
       userId: "friend",
@@ -107,5 +107,49 @@ describe("sources mode", () => {
     });
     expect(access.sourcesMode).toBe(true);
     expect(access.canUse).toBe(true);
+  });
+});
+describe("grants switch Sources mode", () => {
+  it("turns Sources mode on when a non-admin is granted a source", async () => {
+    const { grantSourceToUser } = await import("@/lib/stream-sources/grants");
+    await getDb().delete(streamSourceGrants);
+    await grantSourceToUser({ sourceId: "s1", userId: "friend", grantedByUserId: "owner" });
+    const { enableSourcesModeFromGrant } = await import("@/lib/stream-sources/mode");
+    await enableSourcesModeFromGrant("friend", "owner");
+    const access = await resolveStreamSourcesAccess({
+      user: { id: "friend", email: "friend@streamly.test" },
+      expires: "",
+    });
+    expect(access.sourcesMode).toBe(true);
+  });
+
+  it("turns Sources mode off when the last grant is revoked", async () => {
+    const { revokeSourceFromUser } = await import("@/lib/stream-sources/grants");
+    const { disableSourcesModeIfNoGrants, setSourcesModeForUser } = await import("@/lib/stream-sources/mode");
+    await setSourcesModeForUser({ userId: "friend", enabled: true, enabledByUserId: "owner" });
+    await revokeSourceFromUser("s1", "friend");
+    await disableSourcesModeIfNoGrants("friend", "owner");
+    const access = await resolveStreamSourcesAccess({
+      user: { id: "friend", email: "friend@streamly.test" },
+      expires: "",
+    });
+    expect(access.sourcesMode).toBe(false);
+  });
+
+  it("keeps IPTV VOD for a non-granted user", async () => {
+    sessionId = "stranger";
+    sessionEmail = "stranger@streamly.test";
+    await getDb().insert(users).values({
+      id: "stranger",
+      email: "stranger@streamly.test",
+      emailVerifiedAt: new Date(),
+      createdAt: new Date(),
+    });
+    const access = await resolveStreamSourcesAccess({
+      user: { id: "stranger", email: "stranger@streamly.test" },
+      expires: "",
+    });
+    expect(access.sourcesMode).toBe(false);
+    expect(access.canUse).toBe(false);
   });
 });

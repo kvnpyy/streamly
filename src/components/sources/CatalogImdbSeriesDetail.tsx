@@ -1,6 +1,8 @@
 "use client";
 
+import { airedEpisodes } from "@/lib/vod-metadata/episode-aired";
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
+import { playFromPickerSources } from "@/lib/stream-sources/play-from-visibility";
 import { GenreChips } from "@/components/GenreChips";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
@@ -32,7 +34,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
 
   const meta = catalogMeta.data;
   const seasons = useMemo(() => {
-    const eps = meta?.episodes ?? [];
+    const eps = airedEpisodes(meta?.episodes);
     const set = new Set(eps.map((e) => e.season));
     const sorted = [...set].sort((a, b) => a - b);
     const regular = sorted.filter((n) => n > 0);
@@ -42,7 +44,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   const activeSeason = season ?? seasons[0] ?? "1";
   const seasonEpisodes = useMemo(() => {
     const s = Number(activeSeason);
-    return (meta?.episodes ?? []).filter((e) => e.season === s);
+    return airedEpisodes(meta?.episodes).filter((e) => e.season === s);
   }, [meta?.episodes, activeSeason]);
 
   async function runPlay(episode: number, pick: PlayFromChoice) {
@@ -135,7 +137,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
             </div>
             <PlayFromSourceMenu
               disabled={!access.ready}
-              sources={access.grantedSources}
+              sources={playFromPickerSources(access.sourcesMode, access.grantedSources)}
               currentLabel={playingLabel}
               playLabel="Play"
               onPlay={(pick) => void runPlay(ep.episode, pick)}
