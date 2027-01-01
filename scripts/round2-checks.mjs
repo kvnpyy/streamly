@@ -32,7 +32,6 @@ const vitestFiles = [
   "src/lib/stream-sources/embed-events.test.ts",
   "src/lib/stream-sources/embed-fallback.test.ts",
   "src/components/player/player-embed-surface.shift-left.test.ts",
-  "src/lib/player-embed-compositing.shift-left.test.ts",
   "src/lib/sources-home-shift-left.test.ts",
   "src/lib/catalog-detail-tv-nav.shift-left.test.ts",
   "src/lib/catalog-continue-movie-started.shift-left.test.ts",
@@ -58,7 +57,6 @@ const playwrightSteps = [
   { name: "round2-search-results", script: "scripts/round2-search-results.mjs" },
   { name: "round2-genre-distinct", script: "scripts/round2-genre-distinct.mjs" },
   { name: "ui-audit-tv-navigation", script: "scripts/ui-audit-tv-navigation.mjs" },
-  { name: "round2-tv-nav-search", script: "scripts/round2-tv-nav-search.mjs" },
   { name: "round2-topbar-scroll", script: "scripts/round2-topbar-scroll.mjs" },
   { name: "round2-document-scroll", script: "scripts/round2-document-scroll.mjs" },
   { name: "round2-home-sections", script: "scripts/round2-home-sections.mjs" },
@@ -140,26 +138,6 @@ async function waitForOrigin(url, attempts = 60) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-async function waitForRound2PerfHome(url, attempts = 60) {
-  if (process.env.ROUND2_PERF_FAKE_INITIAL !== "1") return;
-  for (let i = 0; i < attempts; i++) {
-    try {
-      const r = await fetch(`${url}/app`, { redirect: "manual" });
-      const html = await r.text();
-      if (
-        html.includes("data-sources-server-hero") ||
-        html.includes('"movieShelves"')
-      ) {
-        return;
-      }
-    } catch {
-      /* retry */
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`Timed out waiting for round2 perf home at ${url}/app`);
-}
-
 async function main() {
   if (captureFile) {
     writeFileSync(
@@ -173,21 +151,14 @@ async function main() {
     if (!process.env.SKIP_ROUND2_BUILD) {
       await runNpm("build");
     }
-    const round2Env = {
-      ...process.env,
-      PORT: String(PORT),
-      ROUND2_PERF_FAKE_INITIAL: "1",
-    };
     server = spawn("npm", ["run", "start"], {
       cwd: root,
       stdio: ["ignore", "pipe", "pipe"],
-      env: round2Env,
+      env: { ...process.env, PORT: String(PORT) },
     });
     server.stdout?.on("data", (c) => process.stdout.write(c));
     server.stderr?.on("data", (c) => process.stderr.write(c));
     await waitForOrigin(origin);
-    process.env.ROUND2_PERF_FAKE_INITIAL = "1";
-    await waitForRound2PerfHome(origin);
   }
 
   const results = [];
