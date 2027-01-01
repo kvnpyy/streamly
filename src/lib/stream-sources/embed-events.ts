@@ -1,6 +1,7 @@
-export function embedOriginFromUrl(url: string): string | null {
+export function embedOriginFromUrl(url: string, baseOrigin?: string): string | null {
   try {
-    const parsed = new URL(url.replaceAll("{autoplay}", "1").replaceAll("{muted}", "0"));
+    const cleaned = url.replaceAll("{autoplay}", "1").replaceAll("{muted}", "0");
+    const parsed = baseOrigin ? new URL(cleaned, baseOrigin) : new URL(cleaned);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
     return parsed.origin;
   } catch {

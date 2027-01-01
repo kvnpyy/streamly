@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
-  BRAVE_MOBILE_HINT,
+  BRAVE_SETUP_TITLE,
   EMBED_STALL_TIMEOUT_MS,
   RELAXED_EMBED_SANDBOX,
   detectBraveMobile,
@@ -98,12 +98,11 @@ describe("Brave on mobile", () => {
     await expect(detectBraveMobile({} as never, () => true)).resolves.toBe(false);
   });
 
-  it("shows Open player and the hint right away for Brave mobile", () => {
-    expect(surface).toMatch(/\{braveMobile \? \([\s\S]*?data-embed-open-player="brave"[\s\S]*?Open player/);
-    expect(surface).toContain("{BRAVE_MOBILE_HINT}");
-    expect(BRAVE_MOBILE_HINT).toBe(
-      "Brave on iPhone can block embedded players. Tap Open player to watch."
-    );
+  it("renders the Brave one-time setup bottom sheet on stall", () => {
+    expect(surface).toContain("data-embed-brave-sheet=");
+    expect(surface).toContain("data-embed-brave-continue=");
+    expect(surface).toContain("{BRAVE_SETUP_TITLE}");
+    expect(BRAVE_SETUP_TITLE).toBe("Brave needs a one-time setup to play this");
     expect(surface).toContain("void detectBraveMobile().then");
   });
 

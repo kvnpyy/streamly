@@ -10,20 +10,22 @@ export const SITE_SETTING_STREAM_SOURCES_OPTIONS =
 
 export type StreamSourcesSiteOptions = {
   iptvFallbackEnabled: boolean;
+  braveEmbedProxyEnabled: boolean;
 };
 
 const DEFAULT_OPTIONS: StreamSourcesSiteOptions = {
   iptvFallbackEnabled: true,
+  braveEmbedProxyEnabled: true,
 };
 
 export async function readStreamSourcesSiteOptions(): Promise<StreamSourcesSiteOptions> {
-  const row = await getSiteSettingJson<StreamSourcesSiteOptions>(
+  const row = await getSiteSettingJson<Partial<StreamSourcesSiteOptions>>(
     SITE_SETTING_STREAM_SOURCES_OPTIONS,
     DEFAULT_OPTIONS
   );
   return {
-    iptvFallbackEnabled:
-      row.iptvFallbackEnabled !== false,
+    iptvFallbackEnabled: row.iptvFallbackEnabled !== false,
+    braveEmbedProxyEnabled: row.braveEmbedProxyEnabled !== false,
   };
 }
 
