@@ -165,14 +165,31 @@ export function mockLiveShelfBatch(limit = 6) {
   }));
 }
 
+export const MOCK_TMDB_CAST = [
+  {
+    id: 1,
+    name: "Audit Lead",
+    character: "Host",
+    profileUrl: "/audit-fixtures/poster-08.png",
+  },
+  {
+    id: 2,
+    name: "Audit Co-Star",
+    character: "Partner",
+    profileUrl: "/audit-fixtures/poster-09.png",
+  },
+];
+
 export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
   const isSeries = kind === "series";
+  const seriesName =
+    imdbId === "tt0903747" ? "90 Day: Florida" : "Audit Series Prime";
   return {
     kind,
     matched: true,
     imdbId,
     tmdbId: isSeries ? "1396" : "550",
-    name: isSeries ? "Audit Series Prime" : "Audit Film 1",
+    name: isSeries ? seriesName : "Audit Film 1",
     year: isSeries ? "2019" : "2024",
     poster: POSTER(isSeries ? 2 : 1),
     background: AUDIT_BACKDROP,
@@ -181,13 +198,33 @@ export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
     rating: "8.4",
     genres: ["Action", "Thriller", "Drama"],
     source: "tmdb",
+    director: isSeries ? null : "Audit Director",
+    creators: isSeries ? ["Audit Creator"] : undefined,
+    trailerYoutubeKey: "dQw4w9WgXcQ",
+    similar: [
+      {
+        imdbId: "tt0137523",
+        title: "Audit Similar A",
+        year: "2020",
+        poster: POSTER(10),
+        rating: "7.8",
+      },
+      {
+        imdbId: "tt0111161",
+        title: "Audit Similar B",
+        year: "2019",
+        poster: POSTER(11),
+        rating: "8.1",
+      },
+    ],
     episodes: isSeries
       ? [
           {
             season: 1,
             episode: 1,
             title: "Pilot",
-            overview: "Season one opens.",
+            overview: "Season one opens with a destination wedding and a long-distance twist.",
+            released: "2024-01-14",
             thumbnail: POSTER(3),
             runtimeMinutes: 52,
           },
@@ -196,7 +233,8 @@ export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
             episode: 2,
             title: "Aftermath",
             overview: "Fallout continues.",
-            thumbnail: POSTER(4),
+            released: "2024-01-21",
+            thumbnail: null,
             runtimeMinutes: 47,
           },
           {
@@ -222,6 +260,16 @@ export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
             overview: "Stakes rise.",
             thumbnail: POSTER(7),
             runtimeMinutes: 51,
+            released: "2025-03-01",
+          },
+          {
+            season: 2,
+            episode: 3,
+            title: "Unaired future",
+            overview: "Hidden from Sources detail until aired.",
+            released: "2099-12-31",
+            thumbnail: null,
+            runtimeMinutes: 45,
           },
         ]
       : undefined,

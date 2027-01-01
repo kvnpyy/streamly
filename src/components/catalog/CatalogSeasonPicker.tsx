@@ -15,7 +15,7 @@ export function CatalogSeasonPicker({
   onChange,
   className,
 }: CatalogSeasonPickerProps) {
-  if (seasons.length <= 1) return null;
+  if (seasons.length === 0) return null;
 
   return (
     <div

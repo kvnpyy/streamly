@@ -23,6 +23,7 @@ import {
   mockShortEpgListings,
   AUDIT_BACKDROP,
   MOCK_AUTH_SESSION,
+  MOCK_TMDB_CAST,
 } from "./ui-audit-fixtures.mjs";
 import { assertUiAuditPage } from "./ui-audit-assertions.mjs";
 
@@ -346,6 +347,14 @@ async function wireMocks(page, { sourcesMode = false } = {}) {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ ok: true }),
+    });
+  });
+
+  await page.route("**/api/tmdb/credits**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ cast: MOCK_TMDB_CAST }),
     });
   });
 

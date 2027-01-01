@@ -1,38 +1,30 @@
 "use client";
 
-import { CatalogDetailHero } from "@/components/catalog/CatalogDetailHero";
-import { CatalogSeasonPicker } from "@/components/catalog/CatalogSeasonPicker";
-import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
+import { CatalogImdbDetailLayout } from "@/components/sources/CatalogImdbDetailLayout";
+import { CatalogSourcesEpisodeList } from "@/components/sources/CatalogSourcesEpisodeList";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
-import {
-  resolveCatalogStreamPlayback,
-  type PlayFromChoice,
-} from "@/lib/stream-source-playback-client";
+import { catalogSeriesStreamId } from "@/lib/catalog-sources-resume";
+import { isEpisodeAired } from "@/lib/episode-air";
+import { lockedSeriesSeason } from "@/lib/series-episodes";
+import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
 import { useAuth } from "@/store/auth";
+import { usePrefs } from "@/store/preferences";
 import { usePlayer } from "@/store/player";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Play } from "lucide-react";
 import Link from "next/link";
-import { buildImageProxy } from "@/lib/xtream";
 import { useMemo, useState } from "react";
-
-function formatEpisodeRuntime(minutes?: number | null): string | null {
-  if (minutes == null || !Number.isFinite(minutes) || minutes <= 0) return null;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h > 0 && m > 0) return `${h}h ${m}m`;
-  if (h > 0) return `${h}h`;
-  return `${m}m`;
-}
 
 export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   const creds = useAuth((s) => s.creds);
   const { play } = usePlayer();
   const access = useSourcesAccessState();
   const useAdminResolveApi = useStreamlyAdmin().data === true;
+  const { isFavorite, toggleFavorite } = usePrefs();
   const [playError, setPlayError] = useState<string | null>(null);
   const [playingLabel, setPlayingLabel] = useState<string | null>(null);
+  const [playingEpisode, setPlayingEpisode] = useState<number | null>(null);
   const [season, setSeason] = useState<string | null>(null);
 
   const catalogMeta = useVodCatalogMetadata({
@@ -42,21 +34,31 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   });
 
   const meta = catalogMeta.data;
-  const seasons = useMemo(() => {
-    const eps = meta?.episodes ?? [];
-    const set = new Set(eps.map((e) => e.season));
-    return [...set].sort((a, b) => a - b).map(String);
-  }, [meta?.episodes]);
+  const favoriteId = Number(meta?.tmdbId) || 0;
+  const fav =
+    favoriteId > 0 && isFavorite("series", favoriteId);
 
-  const activeSeason = season ?? seasons[0] ?? "1";
+  const airedEpisodes = useMemo(
+    () => (meta?.episodes ?? []).filter((e) => isEpisodeAired(e.released)),
+    [meta?.episodes]
+  );
+
+  const seasons = useMemo(() => {
+    const set = new Set(airedEpisodes.map((e) => e.season));
+    return [...set].sort((a, b) => a - b).map(String);
+  }, [airedEpisodes]);
+
+  const activeSeason =
+    lockedSeriesSeason(seasons, season, seasons[0] ?? null) ?? seasons[0] ?? "1";
+
   const seasonEpisodes = useMemo(() => {
     const s = Number(activeSeason);
-    return (meta?.episodes ?? [])
+    return airedEpisodes
       .filter((e) => e.season === s)
       .sort((a, b) => a.episode - b.episode);
-  }, [meta?.episodes, activeSeason]);
+  }, [airedEpisodes, activeSeason]);
 
-  async function runPlay(episode: number, pick: PlayFromChoice) {
+  async function runPlay(episode: number) {
     setPlayError(null);
     if (!access.ready) return;
     if (!meta?.imdbId) return;
@@ -72,21 +74,23 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
         accessReady: access.ready,
         canUseSources: access.canUseSources,
         iptvFallbackEnabled: access.iptvFallbackEnabled,
-                      sourcesMode: access.sourcesMode,
+        sourcesMode: access.sourcesMode,
         useAdminResolveApi,
         creds,
-        pick,
+        pick: { type: "auto" },
       }
     );
     if (!result.ok) {
       setPlayError(result.message);
       return;
     }
+    setPlayingEpisode(episode);
     setPlayingLabel(result.source.sourceLabel ?? null);
+    const tmdbNum = Number(meta.tmdbId) || 0;
     play({
       kind: "series",
-      id: 0,
-      streamId: episode,
+      id: tmdbNum,
+      streamId: catalogSeriesStreamId(Number(activeSeason), episode),
       title: meta.name ?? "Series",
       subtitle: `S${activeSeason} · E${episode}`,
       poster: meta.poster ?? undefined,
@@ -100,7 +104,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
   if (catalogMeta.isLoading) {
     return <p className="text-sm text-(--text-dim)">Loading…</p>;
   }
-  if (!meta) {
+  if (!meta?.matched) {
     return (
       <div className="card p-8 text-center text-(--text-dim)">
         <p>Could not load this series from the catalog.</p>
@@ -114,16 +118,13 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
     );
   }
 
+  const firstEp = seasonEpisodes[0]?.episode;
+
   return (
-    <CatalogDetailHero
-      fullBleed
-      title={meta.name ?? "Series"}
-      backdrop={meta.background}
-      poster={meta.poster}
-      year={meta.year}
-      rating={meta.rating}
-      genres={meta.genres}
-      synopsis={meta.synopsis}
+    <CatalogImdbDetailLayout
+      meta={meta}
+      mediaType="tv"
+      listBackHref="/app/series"
       backLink={
         <Link
           href="/app/series"
@@ -132,66 +133,47 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
           <ArrowLeft className="size-4" /> TV Shows
         </Link>
       }
-      actions={
-        playError ? (
-          <p className="text-sm text-(--danger)" role="alert">
-            {playError}
-          </p>
-        ) : playingLabel ? (
-          <p className="text-xs text-(--text-muted)">Now playing: {playingLabel}</p>
+      myList={{ active: fav }}
+      onToggleMyList={() => {
+        if (!meta.name || favoriteId <= 0) return;
+        toggleFavorite({
+          kind: "series",
+          id: favoriteId,
+          name: meta.name,
+          icon: meta.poster ?? undefined,
+          meta: { imdbId: meta.imdbId ?? imdbId },
+        });
+      }}
+      playAction={
+        firstEp != null ? (
+          <button
+            type="button"
+            data-tv-card-root
+            disabled={!access.ready}
+            onClick={() => void runPlay(firstEp)}
+            className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-5 rounded-xl btn-brand font-medium text-sm"
+          >
+            <Play className="size-4 fill-white" aria-hidden />
+            Play S{activeSeason} E{firstEp}
+          </button>
         ) : null
       }
-      belowFold={
-        <div className="space-y-4" data-catalog-episodes>
-          <h2 className="text-lg font-semibold">Episodes</h2>
-          <CatalogSeasonPicker
-            seasons={seasons}
-            value={activeSeason}
-            onChange={setSeason}
-          />
-          <ul className="space-y-2">
-            {seasonEpisodes.map((ep) => {
-              const thumb =
-                buildImageProxy(ep.thumbnail || meta.poster) ?? undefined;
-              const runtime = formatEpisodeRuntime(ep.runtimeMinutes);
-              return (
-                <li
-                  key={`${ep.season}-${ep.episode}`}
-                  data-catalog-episode-row
-                  className="card p-3 sm:p-4 flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4"
-                >
-                  <div className="shrink-0 w-28 sm:w-36 aspect-video rounded-lg overflow-hidden bg-(--bg-3) border border-white/5">
-                    {thumb ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={thumb}
-                        alt=""
-                        className="size-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-sm sm:text-base">
-                      {ep.title ? ep.title : `Episode ${ep.episode}`}
-                    </p>
-                    <p className="text-xs text-(--text-dim) mt-0.5">
-                      S{activeSeason} · E{ep.episode}
-                      {runtime ? ` · ${runtime}` : ""}
-                    </p>
-                  </div>
-                  <PlayFromSourceMenu
-                    disabled={!access.ready}
-                    sources={access.grantedSources}
-                    currentLabel={playingLabel}
-                    playLabel="Play"
-                    onPlay={(pick) => void runPlay(ep.episode, pick)}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+      playError={playError}
+      playingLabel={playingLabel}
+      episodes={
+        <CatalogSourcesEpisodeList
+          imdbId={imdbId}
+          tmdbId={meta.tmdbId}
+          seriesBackdrop={meta.background}
+          seriesPoster={meta.poster}
+          seasons={seasons}
+          activeSeason={activeSeason}
+          onSeasonChange={setSeason}
+          episodes={seasonEpisodes}
+          onPlayEpisode={(ep) => void runPlay(ep)}
+          playDisabled={!access.ready}
+          playingEpisode={playingEpisode}
+        />
       }
     />
   );

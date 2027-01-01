@@ -43,6 +43,16 @@ export async function assertUiAuditPage(page, ctx) {
           backdropOk = img.naturalWidth > 0;
         }
       }
+      if (!backdropOk) {
+        const bg = getComputedStyle(section).backgroundImage;
+        if (
+          bg &&
+          bg !== "none" &&
+          (bg.includes("backdrop-hero") || bg.includes("audit-fixtures"))
+        ) {
+          backdropOk = true;
+        }
+      }
       const heightRatio = rect.height / window.innerHeight;
       return { ok: backdropOk && heightRatio >= 0.45, backdropOk, heightRatio };
     });
@@ -53,6 +63,24 @@ export async function assertUiAuditPage(page, ctx) {
       issues.push(
         `series-detail-sources: detail hero height ${(detailBackdrop.heightRatio * 100).toFixed(1)}% < 45% viewport`
       );
+    }
+    const castVisible = await page
+      .locator("[data-catalog-cast-row] figure, [data-catalog-cast-row] .chip")
+      .first()
+      .isVisible();
+    if (!castVisible) {
+      issues.push("series-detail-sources: cast row has no visible cast entry");
+    }
+    const moreVisible = await page
+      .locator("[data-catalog-more-like-this] a[href*='/app/series/tt']")
+      .first()
+      .isVisible();
+    if (!moreVisible) {
+      issues.push("series-detail-sources: More like this row has no linked item");
+    }
+    const unaired = await page.getByText(/Unaired future/i).count();
+    if (unaired > 0) {
+      issues.push("series-detail-sources: unaired episode still visible");
     }
   }
 
@@ -95,7 +123,9 @@ export async function assertUiAuditPage(page, ctx) {
         }
       }
       if (!backdropOk) {
-        const attr = section.getAttribute("data-catalog-billboard-backdrop-src");
+        const attr =
+          section.getAttribute("data-catalog-billboard-backdrop-src") ||
+          section.getAttribute("data-catalog-detail-backdrop-src");
         if (attr && attr.includes("audit-fixtures")) backdropOk = true;
       }
       const heightRatio = rect.height / vh;

@@ -96,18 +96,24 @@ async function loadTvEpisodes(
         name?: string;
         air_date?: string;
         still_path?: string | null;
+        overview?: string;
+        runtime?: number;
       }>;
     };
     for (const ep of body.episodes ?? []) {
       const num = ep.episode_number;
       const name = ep.name?.trim();
       if (num == null || !name) continue;
+      const runtimeMinutes =
+        ep.runtime != null && ep.runtime > 0 ? ep.runtime : undefined;
       out.push({
         season: s,
         episode: Math.floor(num),
         title: name.slice(0, 200),
         released: ep.air_date?.trim() || undefined,
         thumbnail: posterUrl(ep.still_path, "w342") ?? undefined,
+        overview: ep.overview?.trim() || undefined,
+        runtimeMinutes,
       });
     }
   }
@@ -285,6 +291,12 @@ export function mergeMetadataTmdbPrimary(
     runtime: tmdb.runtime || cinemeta.runtime,
     episodes: cinemeta.episodes?.length ? cinemeta.episodes : tmdb.episodes,
     nextEpisode: cinemeta.nextEpisode ?? tmdb.nextEpisode,
+    logo: tmdb.logo || cinemeta.logo,
+    director: tmdb.director || cinemeta.director,
+    creators: tmdb.creators?.length ? tmdb.creators : cinemeta.creators,
+    trailerYoutubeKey:
+      tmdb.trailerYoutubeKey || cinemeta.trailerYoutubeKey,
+    similar: tmdb.similar?.length ? tmdb.similar : cinemeta.similar,
     source: tmdb.source,
   };
 }

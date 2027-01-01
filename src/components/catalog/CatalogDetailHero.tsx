@@ -7,10 +7,12 @@ import type { ReactNode } from "react";
 
 type CatalogDetailHeroProps = {
   title: string;
+  logoUrl?: string | null;
   backdrop?: string | null;
   poster?: string | null;
   year?: string | null;
   rating?: string | null;
+  runtime?: string | null;
   genres?: string[];
   synopsis?: string | null;
   backLink: ReactNode;
@@ -34,10 +36,12 @@ function resolveDetailBackdropSrc(
 
 export function CatalogDetailHero({
   title,
+  logoUrl,
   backdrop,
   poster,
   year,
   rating,
+  runtime,
   genres,
   synopsis,
   backLink,
@@ -48,6 +52,7 @@ export function CatalogDetailHero({
 }: CatalogDetailHeroProps) {
   const backdropSrc = resolveDetailBackdropSrc(backdrop, poster);
   const posterSrc = poster ? buildImageProxy(poster) : undefined;
+  const logoSrc = logoUrl ? buildImageProxy(logoUrl) : undefined;
   const ratingNum = rating ? parseFloat(rating) : NaN;
 
   if (fullBleed) {
@@ -101,11 +106,21 @@ export function CatalogDetailHero({
                 </div>
               ) : null}
               <div className="min-w-0 space-y-3">
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance">
-                  {title}
-                </h1>
+                {logoSrc ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logoSrc}
+                    alt={title}
+                    className="max-h-16 sm:max-h-20 lg:max-h-24 w-auto object-contain object-left drop-shadow-lg"
+                  />
+                ) : (
+                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance">
+                    {title}
+                  </h1>
+                )}
                 <p className="flex flex-wrap items-center gap-2 text-sm text-(--text-dim)">
                   {year ? <span>{year}</span> : null}
+                  {runtime ? <span>{runtime}</span> : null}
                   {Number.isFinite(ratingNum) && ratingNum > 0 ? (
                     <span className="chip flex items-center gap-1.5 text-amber-300">
                       <Star className="size-3.5 fill-amber-300" />

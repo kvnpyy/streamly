@@ -12,6 +12,7 @@ import {
   writeMetadataCache,
 } from "@/lib/vod-metadata/cache";
 import { normalizeImdbId, normalizeTmdbId } from "@/lib/vod-metadata/match-id";
+import { enrichTmdbCatalogMetadata } from "@/lib/vod-metadata/tmdb-catalog-extras";
 import {
   mergeMetadataTmdbPrimary,
   resolveTmdbMetadata,
@@ -95,6 +96,9 @@ export async function resolveVodCatalogMetadata(
       meta = tmdbMeta;
     } else if (cinemetaMeta) {
       meta = cinemetaMeta;
+    }
+    if (meta?.matched && meta.tmdbId) {
+      meta = await enrichTmdbCatalogMetadata(meta, token, signal);
     }
   } else {
     meta = await resolveCinemetaLayer(
