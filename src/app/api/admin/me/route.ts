@@ -12,8 +12,5 @@ export async function GET() {
     return adminJson({ error: "Unauthorized" }, { status: 401 });
   }
   const admin = await resolveStreamlyAdminFromDb(session);
-  if (!admin) {
-    return adminJson({ error: "Not found" }, { status: 404 });
-  }
-  return adminJson({ ok: true, admin: true });
+  return adminJson({ ok: true, admin: Boolean(admin) });
 }

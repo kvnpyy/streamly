@@ -61,6 +61,10 @@ import type { Favorite, RecentItem } from "@/store/preferences";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
+/** Stable defaults — inline `[]` in param defaults breaks effect deps every render. */
+const EMPTY_PRIORITY_STREAM_IDS: number[] = [];
+const EMPTY_TMDB_TRENDING: TmdbTrendingItem[] = [];
+
 type UseLiveDiscoveryEpgOpts = {
   channels: LiveStream[];
   creds: XtreamCredentials;
@@ -104,8 +108,8 @@ export function useLiveDiscoveryEpg({
   maxScan: maxScanOverride,
   deferMs: deferMsOverride,
   livingRoom = false,
-  priorityStreamIds = [],
-  tmdbTrending = [],
+  priorityStreamIds = EMPTY_PRIORITY_STREAM_IDS,
+  tmdbTrending = EMPTY_TMDB_TRENDING,
 }: UseLiveDiscoveryEpgOpts) {
   const queryClient = useQueryClient();
   const discoveryOn = isDiscoveryShelvesEnabled();
@@ -162,9 +166,9 @@ export function useLiveDiscoveryEpg({
   useEffect(() => {
     if (!active || candidateIds.length === 0) {
       queueMicrotask(() => {
-        setSnapshots(new Map());
-        setLoading(false);
-        setExamined(0);
+        setSnapshots((prev) => (prev.size === 0 ? prev : new Map()));
+        setLoading((prev) => (prev ? false : prev));
+        setExamined((prev) => (prev === 0 ? prev : 0));
       });
       return;
     }

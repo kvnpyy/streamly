@@ -60,7 +60,13 @@ function routeTitle(pathname: string): string | undefined {
   return undefined;
 }
 
-function TopBarInner({ title, subtitle }: { title?: string; subtitle?: string }) {
+function TopBarInner({
+  title,
+  subtitle,
+}: {
+  title?: string;
+  subtitle?: string;
+}) {
   const tv = useTvBrowser();
   const router = useRouter();
   const pathname = usePathname();
@@ -132,10 +138,11 @@ function TopBarInner({ title, subtitle }: { title?: string; subtitle?: string })
   }, []);
 
   return (
-    <div className="sticky top-0 z-30 pt-[env(safe-area-inset-top,0px)]">
+    <div className="sticky top-0 z-30 shrink-0 pt-[env(safe-area-inset-top,0px)]">
       <div
+        data-app-topbar
         className={cn(
-          "glass border-b border-(--line) flex items-center gap-2 sm:gap-4",
+          "bg-(--bg-0) border-b border-(--line) shadow-sm flex items-center gap-2 sm:gap-4",
           tv ? "px-4 py-2" : "px-3 sm:px-6 py-2.5 sm:py-3"
         )}
       >
@@ -267,7 +274,13 @@ function TopBarInner({ title, subtitle }: { title?: string; subtitle?: string })
   );
 }
 
-export function TopBar({ title, subtitle }: { title?: string; subtitle?: string }) {
+export function TopBar({
+  title,
+  subtitle,
+}: {
+  title?: string;
+  subtitle?: string;
+}) {
   return (
     <Suspense fallback={<TopBarSearchSkeleton />}>
       <TopBarInner title={title} subtitle={subtitle} />

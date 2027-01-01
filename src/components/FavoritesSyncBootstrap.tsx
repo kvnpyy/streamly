@@ -1,5 +1,6 @@
 "use client";
 
+import { setCloudPrefsReady } from "@/lib/cloud-prefs-ready";
 import { mergeFavorites } from "@/lib/favorites-sync";
 import {
   onPrefsFinishHydration,
@@ -339,8 +340,16 @@ export function FavoritesSyncBootstrap({ children }: { children: ReactNode }) {
     } finally {
       watchPullingRef.current = false;
       if (activePullKeyRef.current === key) activePullKeyRef.current = null;
+      setCloudPrefsReady(true);
     }
   }, [onStaleCloudSession, prefsHydrated, streamSignedIn]);
+
+  useEffect(() => {
+    if (!prefsHydrated) return;
+    if (!streamSignedIn || !accountKey) {
+      setCloudPrefsReady(true);
+    }
+  }, [prefsHydrated, streamSignedIn, accountKey]);
 
   useEffect(() => {
     pullCloudRef.current = pullCloud;

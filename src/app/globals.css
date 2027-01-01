@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: dark;
+  --app-topbar-height: 61px;
   --bg-0: #06070b;
   --bg-1: #0b0d14;
   --bg-2: #11141c;
@@ -71,6 +72,18 @@ html[data-native-tv="true"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.08s !important;
   scroll-behavior: auto !important;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --app-topbar-height: 65px;
+  }
+}
+
+html {
+  scroll-padding-top: calc(
+    var(--app-topbar-height) + env(safe-area-inset-top, 0px)
+  );
 }
 
 html,
@@ -261,7 +274,7 @@ html.stream-silk-hint .guide-no-epg-play {
   100% { background-position: 400px 0; }
 }
 .skeleton {
-  background: linear-gradient(90deg, #161a24 0%, #1f2532 50%, #161a24 100%);
+  background: linear-gradient(90deg, #1f2230 0%, #2a2e3d 50%, #1f2230 100%);
   background-size: 800px 100%;
   animation: shimmer 1.4s linear infinite;
   border-radius: 0.5rem;

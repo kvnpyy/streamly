@@ -26,6 +26,7 @@ import { LIVE_PAGE_PATH } from "@/lib/use-live-page-search";
 import { usePlayerDocumentOpen } from "@/lib/use-player-open";
 import { usePlayer } from "@/store/player";
 import { useGeoDefaultsBootstrap } from "@/hooks/use-geo-defaults-bootstrap";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 
 const PlayerOverlay = dynamic(
   () => import("@/components/Player").then((m) => ({ default: m.PlayerOverlay })),
@@ -66,6 +67,13 @@ export function AppShell({
   const sessionKnown = sessionStatus !== "loading";
   const isSearchPage = pathname === "/app/search";
   const isLivePage = pathname === LIVE_PAGE_PATH;
+  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
+  const hideCommunityStrip =
+    sourcesMode &&
+    (pathname === "/app" ||
+      pathname === "/app/search" ||
+      pathname.startsWith("/app/movies") ||
+      pathname.startsWith("/app/series"));
 
   useGeoDefaultsBootstrap();
 
@@ -156,7 +164,7 @@ export function AppShell({
     const mainInner = (
       <main
         className={cn(
-          "flex-1 min-h-0 min-w-0 overflow-y-auto",
+          "flex-1 min-h-0 min-w-0 overflow-y-auto scroll-pt-20",
           isTvHub && "flex flex-col"
         )}
       >
@@ -197,7 +205,7 @@ export function AppShell({
   const mainColumn = (
     <main
       className={cn(
-        "flex-1 min-w-0 min-h-screen flex flex-col",
+        "flex-1 min-w-0 flex flex-col min-h-screen",
         "pb-[var(--mobile-bottom-nav-clearance)] lg:pb-0"
       )}
       style={
@@ -210,12 +218,17 @@ export function AppShell({
       <TopBar />
       <SiteAnnouncementBanner />
       <div
+        data-app-main-content
         className={cn(
-          "flex-1 px-3 sm:px-6 lg:px-8",
+          "app-main-content px-3 sm:px-6 lg:px-8",
           isSearchPage ? "pt-1 pb-4 sm:pt-3 sm:pb-6" : "py-4 sm:py-6"
         )}
       >
-        <CommunityDiscordStrip className="mb-4" />
+        {hideCommunityStrip ? (
+          <div className="h-0 mb-0" aria-hidden />
+        ) : (
+          <CommunityDiscordStrip className="mb-4" />
+        )}
         <BrowseMountGate frozen={playerOpen}>{children}</BrowseMountGate>
         {footer}
       </div>

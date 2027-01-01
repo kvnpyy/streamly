@@ -1,0 +1,21 @@
+CLS 0.148 on desktop exceeds 0.1 [
+  { value: 0.03332843042695473, hint: 'FORM.flex-1.max-w-2xl' },
+  { value: 0.03332843042695473, hint: 'DIV.space-y-10' },
+  {
+    value: 0.03332843042695473,
+    hint: 'HEADER.relative.overflow-hidden'
+  },
+  { value: 0.03332843042695473, hint: 'DIV.fixed.right-2' },
+  { value: 0.03209129050925926, hint: 'DIV.space-y-10' },
+  {
+    value: 0.03209129050925926,
+    hint: 'HEADER.relative.overflow-hidden'
+  },
+  { value: 0.03209129050925926, hint: 'DIV.absolute.-top-20' },
+  { value: 0.016652606310013716, hint: 'FOOTER.mt-auto.pt-6' },
+  {
+    value: 0.06625925925925925,
+    hint: 'SECTION[trending-movies].min-h-[340px]'
+  },
+  { value: 0.06625925925925925, hint: 'DIV.relative.group/shelf' }
+]

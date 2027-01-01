@@ -44,7 +44,13 @@
     "app:logs": "bash scripts/run.sh logs",
     "app:install": "bash scripts/run.sh install",
     "app:autostart": "bash scripts/run.sh autostart",
-    "test:e2e-embed": "node scripts/e2e-embed-playback.mjs"
+    "test:e2e-embed": "node scripts/run-e2e-embed.mjs",
+    "test:ui-audit-tv": "node scripts/ui-audit-tv-navigation.mjs",
+    "test:round2-home-sections": "node scripts/round2-home-sections.mjs",
+    "test:round2-checks": "node scripts/round2-checks.mjs",
+    "test:round2-lighthouse": "node scripts/round2-lighthouse.mjs",
+    "test:ui-audit-screenshots": "node scripts/run-ui-audit-screenshots.mjs",
+    "generate:audit-fixtures": "node scripts/generate-audit-fixture-images.mjs"
   },
   "dependencies": {
     "@marsidev/react-turnstile": "^1.5.2",

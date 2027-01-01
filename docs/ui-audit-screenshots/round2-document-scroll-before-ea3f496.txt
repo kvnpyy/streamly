@@ -1,0 +1,10 @@
+# round2-document-scroll (would fail on ea3f496 inner scroll region)
+
+Observed on ea3f496-style shell (`data-app-scroll-region`, `window.scrollY` stays 0):
+
+- (a) Movies back: scrollY ~0 after Back (target 1400)
+- (b) PageDown with body focus: no document scroll
+- (c) scrollingElement is documentElement but window.scrollY does not follow user scroll when using inner region
+- (d) Live/window virtual lists: no rows past first viewport when `window.scrollY` is 0
+
+After document-scroll restore (this branch): all four checks pass — see `round2-checks-after-r3.txt`.

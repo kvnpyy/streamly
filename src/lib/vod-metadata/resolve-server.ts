@@ -8,11 +8,16 @@ import {
 } from "@/lib/vod-metadata/cinemeta";
 import {
   metadataCacheKey,
+  metadataEpisodesMissingTmdbFields,
   readMetadataCache,
   writeMetadataCache,
 } from "@/lib/vod-metadata/cache";
 import { normalizeImdbId, normalizeTmdbId } from "@/lib/vod-metadata/match-id";
-import { mergeMetadata, resolveTmdbMetadata } from "@/lib/vod-metadata/tmdb-enrich";
+import { enrichTmdbCatalogMetadata } from "@/lib/vod-metadata/tmdb-catalog-extras";
+import {
+  mergeMetadataTmdbPrimary,
+  resolveTmdbMetadata,
+} from "@/lib/vod-metadata/tmdb-enrich";
 import type {
   VodCatalogKind,
   VodCatalogMetadata,
@@ -36,6 +41,27 @@ function emptyMetadata(kind: VodCatalogKind): VodCatalogMetadata {
   };
 }
 
+async function resolveCinemetaLayer(
+  kind: VodCatalogKind,
+  lookup: { title: string; year: string | null; imdbId: string | null },
+  signal?: AbortSignal
+): Promise<VodCatalogMetadata | null> {
+  let meta: VodCatalogMetadata | null = null;
+  if (lookup.imdbId) {
+    const raw = await fetchCinemetaMeta(kind, lookup.imdbId, signal);
+    meta = cinemetaMetaToCatalog(kind, raw);
+  }
+  if (!meta?.matched && lookup.title) {
+    meta = await resolveCinemetaByTitle(
+      kind,
+      lookup.title,
+      lookup.year,
+      signal
+    );
+  }
+  return meta?.matched ? meta : null;
+}
+
 export async function resolveVodCatalogMetadata(
   lookup: VodMetadataLookup,
   signal?: AbortSignal
@@ -48,45 +74,41 @@ export async function resolveVodCatalogMetadata(
 
   const cacheKey = metadataCacheKey({ kind, imdbId, tmdbId, title, year });
   const cached = await readMetadataCache(cacheKey);
-  if (cached) {
+  if (cached && !metadataEpisodesMissingTmdbFields(cached)) {
     return applyNextEpisode(cached, lookup);
   }
 
+  const token = process.env.TMDB_API_TOKEN?.trim();
   let meta: VodCatalogMetadata | null = null;
 
-  if (imdbId) {
-    const raw = await fetchCinemetaMeta(kind, imdbId, signal);
-    meta = cinemetaMetaToCatalog(kind, raw);
-  }
-
-  if (!meta?.matched && title) {
-    meta = await resolveCinemetaByTitle(kind, title, year, signal);
-  }
-
-  const token = process.env.TMDB_API_TOKEN?.trim();
   if (token) {
-    const shouldTmdb =
-      !meta?.matched ||
-      !meta.poster ||
-      !meta.synopsis ||
-      (kind === "series" && !(meta.episodes?.length ?? 0));
-    if (shouldTmdb) {
-      const tmdbMeta = await resolveTmdbMetadata(
+    const [tmdbMeta, cinemetaMeta] = await Promise.all([
+      resolveTmdbMetadata(
         kind,
         { title, year, imdbId, tmdbId },
         token,
         signal
-      );
-      if (meta?.matched) meta = mergeMetadata(meta, tmdbMeta);
-      else if (tmdbMeta?.matched) meta = tmdbMeta;
-    } else if (meta?.matched && tmdbId && !meta.tmdbId) {
-      const tmdbMeta = await resolveTmdbMetadata(
-        kind,
-        { title, year, imdbId, tmdbId },
-        token,
-        signal
-      );
-      meta = mergeMetadata(meta, tmdbMeta);
+      ),
+      resolveCinemetaLayer(kind, { title, year, imdbId }, signal),
+    ]);
+    if (tmdbMeta?.matched && cinemetaMeta) {
+      meta = mergeMetadataTmdbPrimary(tmdbMeta, cinemetaMeta);
+    } else if (tmdbMeta?.matched) {
+      meta = tmdbMeta;
+    } else if (cinemetaMeta) {
+      meta = cinemetaMeta;
+    }
+    if (meta?.matched && meta.tmdbId) {
+      meta = await enrichTmdbCatalogMetadata(meta, token, signal);
+    }
+  } else {
+    meta = await resolveCinemetaLayer(
+      kind,
+      { title, year, imdbId },
+      signal
+    );
+    if (meta && tmdbId && !meta.tmdbId) {
+      meta = { ...meta, tmdbId };
     }
   }
 

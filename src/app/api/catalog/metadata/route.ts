@@ -12,7 +12,7 @@ function parseKind(raw: string | null): VodCatalogKind | null {
 }
 
 /**
- * Enrich a playlist VOD row with open catalog metadata (Cinemeta + optional TMDB).
+ * Enrich a playlist VOD row with catalog metadata (TMDB when TMDB_API_TOKEN is set, else Cinemeta).
  * GET /api/catalog/metadata?kind=movie&title=&year=&imdbId=&tmdbId=&resumeSeason=&resumeEpisode=
  */
 export async function GET(req: NextRequest) {

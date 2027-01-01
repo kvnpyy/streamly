@@ -11,6 +11,7 @@ import { LiveGuidePanel } from "@/components/live/LiveGuidePanel";
 import { OnAirSearchResults } from "@/components/OnAirSearchResults";
 import { useOnAirSearch } from "@/hooks/use-on-air-search";
 import { LiveChannelGridTile } from "@/components/live/LiveChannelGridTile";
+import { LiveSpotlightHero } from "@/components/live/LiveSpotlightHero";
 import {
   LIVE_GUIDE_MAX_CHANNELS,
   LIVE_LIST_MAX_CHANNELS,
@@ -77,6 +78,7 @@ import {
   isLiveTrendingShelfEnabled,
 } from "@/lib/live-epg-policy";
 import { usePlayerOpen } from "@/lib/use-player-open";
+import { useLiveBrowseChannelZap } from "@/hooks/use-live-browse-channel-zap";
 import type { LivePageShell } from "@/hooks/use-live-page-shell";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -142,6 +144,7 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
   } = shell;
 
   const playerOpen = usePlayerOpen();
+  useLiveBrowseChannelZap(true);
   const { play } = usePlayer();
   const isFavorite = usePrefs((s) => s.isFavorite);
   const toggleFavorite = usePrefs((s) => s.toggleFavorite);
@@ -729,6 +732,30 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
     );
   }, [selected, categoryNameById, filteredCats]);
 
+  const liveSpotlight = useMemo(() => {
+    if (qTrim || selected !== "all" || view === "guide") return null;
+    const recent = liveRecentStreams[0];
+    if (recent) {
+      return {
+        stream: recent.stream,
+        nowPlaying: nowPlayingMap.get(recent.stream.stream_id),
+      };
+    }
+    const first = displayVisible[0];
+    if (!first) return null;
+    return {
+      stream: first,
+      nowPlaying: nowPlayingMap.get(first.stream_id),
+    };
+  }, [
+    qTrim,
+    selected,
+    view,
+    liveRecentStreams,
+    displayVisible,
+    nowPlayingMap,
+  ]);
+
   const categoryListEpgOn =
     selected !== "all" &&
     !qTrim &&
@@ -781,6 +808,18 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
   if (tvBrowser) {
     return (
       <div className="space-y-6">
+        {liveSpotlight ? (
+          <LiveSpotlightHero
+            stream={liveSpotlight.stream}
+            nowPlaying={liveSpotlight.nowPlaying}
+            categoryLine={categoryNameById[String(liveSpotlight.stream.category_id)]}
+            isFavorite={isFavorite("live", liveSpotlight.stream.stream_id)}
+            onToggleFavorite={() => toggleLiveStreamFavorite(liveSpotlight.stream)}
+            onPlay={() => openChannel(liveSpotlight.stream)}
+            compact={tvLivingRoom}
+            className="-mx-4 sm:mx-0"
+          />
+        ) : null}
         <SectionHeader
           hideDescriptionOnMobile
           titleHidden
@@ -901,6 +940,17 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
       className={cn("space-y-5", categorySwitchPending && "opacity-70")}
       aria-busy={categorySwitchPending || undefined}
     >
+      {liveSpotlight ? (
+        <LiveSpotlightHero
+          stream={liveSpotlight.stream}
+          nowPlaying={liveSpotlight.nowPlaying}
+          categoryLine={categoryNameById[String(liveSpotlight.stream.category_id)]}
+          isFavorite={isFavorite("live", liveSpotlight.stream.stream_id)}
+          onToggleFavorite={() => toggleLiveStreamFavorite(liveSpotlight.stream)}
+          onPlay={() => openChannel(liveSpotlight.stream)}
+          className="-mx-4 sm:mx-0"
+        />
+      ) : null}
       <SectionHeader
         hideDescriptionOnMobile
         eyebrow="Watch live"

@@ -96,18 +96,24 @@ async function loadTvEpisodes(
         name?: string;
         air_date?: string;
         still_path?: string | null;
+        overview?: string;
+        runtime?: number;
       }>;
     };
     for (const ep of body.episodes ?? []) {
       const num = ep.episode_number;
       const name = ep.name?.trim();
       if (num == null || !name) continue;
+      const runtimeMinutes =
+        ep.runtime != null && ep.runtime > 0 ? ep.runtime : undefined;
       out.push({
         season: s,
         episode: Math.floor(num),
         title: name.slice(0, 200),
         released: ep.air_date?.trim() || undefined,
         thumbnail: posterUrl(ep.still_path, "w342") ?? undefined,
+        overview: ep.overview?.trim() || undefined,
+        runtimeMinutes,
       });
     }
   }
@@ -260,5 +266,75 @@ export function mergeMetadata(
     runtime: extra.runtime || base.runtime,
     episodes: extra.episodes?.length ? extra.episodes : base.episodes,
     source: extra.source !== "none" ? extra.source : base.source,
+  };
+}
+
+export function mergeEpisodesTmdbRich(
+  cinemetaEps: EnrichedEpisode[] | undefined,
+  tmdbEps: EnrichedEpisode[] | undefined
+): EnrichedEpisode[] | undefined {
+  const tmdb = tmdbEps ?? [];
+  const cine = cinemetaEps ?? [];
+  if (tmdb.length === 0) return cine.length ? cine : undefined;
+  const byKey = new Map<string, EnrichedEpisode>();
+  for (const ep of tmdb) {
+    byKey.set(`${ep.season}:${ep.episode}`, ep);
+  }
+  const out: EnrichedEpisode[] = [];
+  const keys = new Set<string>();
+  for (const ep of cine) {
+    const key = `${ep.season}:${ep.episode}`;
+    keys.add(key);
+    const rich = byKey.get(key);
+    out.push(
+      rich
+        ? {
+            ...ep,
+            title: rich.title || ep.title,
+            released: rich.released || ep.released,
+            thumbnail: rich.thumbnail || ep.thumbnail,
+            overview: rich.overview || ep.overview,
+            runtimeMinutes: rich.runtimeMinutes ?? ep.runtimeMinutes,
+          }
+        : ep
+    );
+  }
+  for (const ep of tmdb) {
+    const key = `${ep.season}:${ep.episode}`;
+    if (!keys.has(key)) out.push(ep);
+  }
+  return out.length ? out : undefined;
+}
+
+/** TMDB art and copy win; Cinemeta fills ids and episode lists when TMDB is thin. */
+export function mergeMetadataTmdbPrimary(
+  tmdb: VodCatalogMetadata,
+  cinemeta: VodCatalogMetadata | null
+): VodCatalogMetadata {
+  if (!cinemeta?.matched) return tmdb;
+  return {
+    ...cinemeta,
+    ...tmdb,
+    matched: true,
+    imdbId: tmdb.imdbId || cinemeta.imdbId,
+    tmdbId: tmdb.tmdbId || cinemeta.tmdbId,
+    name: tmdb.name || cinemeta.name,
+    year: tmdb.year || cinemeta.year,
+    poster: tmdb.poster || cinemeta.poster,
+    background: tmdb.background || cinemeta.background,
+    synopsis: tmdb.synopsis || cinemeta.synopsis,
+    rating: tmdb.rating || cinemeta.rating,
+    genres: tmdb.genres.length ? tmdb.genres : cinemeta.genres,
+    runtime: tmdb.runtime || cinemeta.runtime,
+    episodes:
+      mergeEpisodesTmdbRich(cinemeta.episodes, tmdb.episodes) ?? tmdb.episodes,
+    nextEpisode: cinemeta.nextEpisode ?? tmdb.nextEpisode,
+    logo: tmdb.logo || cinemeta.logo,
+    director: tmdb.director || cinemeta.director,
+    creators: tmdb.creators?.length ? tmdb.creators : cinemeta.creators,
+    trailerYoutubeKey:
+      tmdb.trailerYoutubeKey || cinemeta.trailerYoutubeKey,
+    similar: tmdb.similar?.length ? tmdb.similar : cinemeta.similar,
+    source: tmdb.source,
   };
 }

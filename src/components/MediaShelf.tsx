@@ -1,5 +1,6 @@
 "use client";
 
+import { CatalogHoverShelfWrap } from "@/components/catalog/CatalogHoverShelfWrap";
 import { HorizontalShelfScroll } from "@/components/HorizontalShelfScroll";
 import { MediaCard } from "@/components/MediaCard";
 import { TvShelf } from "@/components/TvShelf";
@@ -32,26 +33,22 @@ type MediaShelfProps = {
   items: MediaShelfItem[];
   /** Optional "See all" link */
   seeAllHref?: string;
+  hoverPreview?: boolean;
 };
 
 function ShelfCards({
   items,
   tv = false,
+  hoverPreview = false,
 }: {
   items: MediaShelfItem[];
   tv?: boolean;
+  hoverPreview?: boolean;
 }) {
   return (
     <>
-      {items.map((item) => (
-        <div
-          key={item.id}
-          className={
-            tv
-              ? "tv-home-shelf-card shrink-0"
-              : "shrink-0 w-32 sm:w-36 md:w-40 snap-start"
-          }
-        >
+      {items.map((item) => {
+        const card = (
           <MediaCard
             href={item.onClick ? undefined : item.href}
             onClick={item.onClick}
@@ -65,8 +62,30 @@ function ShelfCards({
             onToggleFavorite={item.onToggleFavorite}
             onRemove={item.onRemove}
           />
-        </div>
-      ))}
+        );
+        if (tv) {
+          return (
+            <div key={item.id} className="tv-home-shelf-card shrink-0">
+              {card}
+            </div>
+          );
+        }
+        if (hoverPreview && (item.href || item.detailHref)) {
+          return (
+            <CatalogHoverShelfWrap key={item.id} item={item}>
+              {card}
+            </CatalogHoverShelfWrap>
+          );
+        }
+        return (
+          <div
+            key={item.id}
+            className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] max-sm:w-[30vw] max-sm:min-w-[6.5rem] max-sm:max-w-[7.25rem] snap-start snap-always"
+          >
+            {card}
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -80,6 +99,7 @@ export function MediaShelf({
   eyebrow,
   items,
   seeAllHref,
+  hoverPreview = false,
 }: MediaShelfProps) {
   const tvPresentation = useTvPresentation();
 
@@ -130,7 +150,7 @@ export function MediaShelf({
     <section>
       {header}
       <HorizontalShelfScroll>
-        <ShelfCards items={items} />
+        <ShelfCards items={items} hoverPreview={hoverPreview} />
       </HorizontalShelfScroll>
     </section>
   );

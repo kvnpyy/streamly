@@ -1,7 +1,7 @@
 "use client";
 
 import { HomeRegionalTrendingSection } from "@/components/home/HomeRegionalTrendingSection";
-import { SourcesHomeShelves } from "@/components/sources/SourcesHomeShelves";
+import { SourcesHomeDashboard } from "@/components/sources/SourcesHomeDashboard";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { TvHomeHub } from "@/components/TvHomeHub";
 import { MediaCard } from "@/components/MediaCard";
@@ -243,12 +243,7 @@ export function HomePageRich() {
   });
 
   if (sourcesMode) {
-    return (
-      <div className="space-y-8">
-        {livingRoomHome ? <TvHomeHub {...tvHub} /> : null}
-        <SourcesHomeShelves />
-      </div>
-    );
+    return <SourcesHomeDashboard creds={creds} />;
   }
 
   if (livingRoomHome) {

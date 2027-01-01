@@ -3,10 +3,25 @@ import "server-only";
 import { getDb } from "@/db";
 import { vodMetadataCache } from "@/db/schema";
 import type { VodCatalogMetadata } from "@/lib/vod-metadata/types";
+
+export function metadataEpisodesMissingTmdbFields(
+  meta: VodCatalogMetadata
+): boolean {
+  if (meta.kind !== "series") return false;
+  const episodes = meta.episodes ?? [];
+  if (episodes.length === 0) return false;
+  return episodes.some(
+    (ep) =>
+      !(ep.overview?.trim()) ||
+      ep.runtimeMinutes == null ||
+      ep.runtimeMinutes <= 0
+  );
+}
 import { eq } from "drizzle-orm";
 
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const CINEMETA_MAPPING_FIXED_AT_MS = Date.UTC(2026, 11, 31, 22, 30);
+/** Entries cached before this instant are ignored (episode TMDB merge, runtime/overview). */
+export const CINEMETA_MAPPING_FIXED_AT_MS = Date.UTC(2027, 0, 1, 0, 0);
 
 export function metadataCacheKey(parts: {
   kind: string;

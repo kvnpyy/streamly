@@ -49,6 +49,8 @@ import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { SourcesCatalogBrowse } from "@/components/sources/SourcesCatalogBrowse";
 import { vodLanguageLabel } from "@/lib/vod-language";
 import { scheduleWhenIdle } from "@/lib/defer-idle";
+import { pickCatalogBillboardSlides } from "@/lib/catalog-billboard";
+import { CatalogBillboardHero } from "@/components/catalog/CatalogBillboardHero";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
@@ -472,8 +474,36 @@ function SeriesPageInner({
   const sortLabel = catalogSortLabel(sort);
   const hideAdultGenres = hideAdult && !parentalUnlocked;
 
+  const billboardSlides = useMemo(
+    () =>
+      pickCatalogBillboardSlides([
+        filteredRecentSeriesItems,
+        trendingSeriesItems,
+        topRatedSeriesItems,
+        newlyAddedSeriesItems,
+        forYouSeriesItems,
+      ]),
+    [
+      filteredRecentSeriesItems,
+      trendingSeriesItems,
+      topRatedSeriesItems,
+      newlyAddedSeriesItems,
+      forYouSeriesItems,
+    ]
+  );
+
+  const showBillboard =
+    showDiscovery && !hasActiveBrowseFilter && billboardSlides.length > 0;
+
   return (
     <div className="space-y-4">
+      {showBillboard ? (
+        <CatalogBillboardHero
+          slides={billboardSlides}
+          kind="series"
+          feature
+        />
+      ) : null}
       <header className="space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 space-y-3">

@@ -1,7 +1,7 @@
 "use client";
 
 import { HomeRecentTile } from "@/components/home/HomeRecentTile";
-import { SourcesHomeShelves } from "@/components/sources/SourcesHomeShelves";
+import { SourcesHomeDashboard } from "@/components/sources/SourcesHomeDashboard";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { LibraryDiscordNudge } from "@/components/LibraryDiscordNudge";
 import { TvHomeLight } from "@/components/home/TvHomeLight";
@@ -16,6 +16,7 @@ import { MY_LIST_LABEL } from "@/lib/my-list";
 import { browseAccountKey } from "@/store/preferences";
 import { welcomeDisplayName } from "@/lib/welcome-display-name";
 import { useLivingRoomHomeLayout } from "@/lib/use-living-room-home-layout";
+import type { CatalogSourcesShelvesPayload } from "@/lib/sources-home-initial";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useAuth } from "@/store/auth";
 import { usePlayer } from "@/store/player";
@@ -36,12 +37,14 @@ type HomePageLightProps = {
   creds: XtreamCredentials;
   showRichPrompt: boolean;
   onLoadRich: () => void;
+  initialMovieShelves?: CatalogSourcesShelvesPayload;
 };
 
 export function HomePageLight({
   creds,
   showRichPrompt,
   onLoadRich,
+  initialMovieShelves,
 }: HomePageLightProps) {
   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const { data: streamSession } = useSession();
@@ -86,9 +89,10 @@ export function HomePageLight({
 
   if (sourcesMode) {
     return (
-      <div className="space-y-8">
-        <SourcesHomeShelves />
-      </div>
+      <SourcesHomeDashboard
+        creds={creds}
+        initialMovieShelves={initialMovieShelves}
+      />
     );
   }
 

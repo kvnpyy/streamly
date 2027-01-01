@@ -7,6 +7,7 @@ import { fetchCinemetaCatalog, searchCinemeta } from "@/lib/vod-metadata/cinemet
 import { normalizeImdbId } from "@/lib/vod-metadata/match-id";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
+import { genreShelfCatalogSlug } from "@/lib/stream-sources/genre-shelf-catalog";
 
 const MOVIE_GENRES = [
   "Action",
@@ -145,7 +146,7 @@ export async function buildCatalogSourcesShelves(
     genres.map(async (genre) => {
       const metas = await fetchCinemetaCatalog(
         catalogKind,
-        `genre=${encodeURIComponent(genre)}`
+        genreShelfCatalogSlug(genre)
       );
       return { genre, items: mapMetaRows(metas).slice(0, 18) };
     })

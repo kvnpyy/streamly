@@ -43,6 +43,8 @@ import { usePrefs } from "@/store/preferences";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { pickCatalogBillboardSlides } from "@/lib/catalog-billboard";
+import { CatalogBillboardHero } from "@/components/catalog/CatalogBillboardHero";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type VodKind = "movie" | "series";
@@ -443,6 +445,24 @@ export function TvSimpleVodBrowse({
   const showDiscovery =
     discoveryReady && discoveryOn && activeCategoryId == null && !slimQuery.isLoading;
 
+  const billboardSlides = useMemo(
+    () =>
+      pickCatalogBillboardSlides([
+        playableRecentItems,
+        trendingItems,
+        topRatedItems,
+        newlyAddedItems,
+        forYouItems,
+      ]),
+    [
+      playableRecentItems,
+      trendingItems,
+      topRatedItems,
+      newlyAddedItems,
+      forYouItems,
+    ]
+  );
+
   const shelfMeta =
     kind === "movie"
       ? {
@@ -471,7 +491,15 @@ export function TvSimpleVodBrowse({
 
   if (activeCategoryId == null) {
     return (
-      <TvFocusRoot className="tv-simple-browse">
+      <TvFocusRoot className="tv-simple-browse" autoFocus>
+        {billboardSlides.length > 0 ? (
+          <CatalogBillboardHero
+            slides={billboardSlides}
+            kind={kind}
+            feature
+            className="mb-4"
+          />
+        ) : null}
         {showDiscovery && (
           <div className="tv-simple-browse__discovery">
             {playableRecentItems.length > 0 && (

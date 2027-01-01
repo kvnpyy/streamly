@@ -1,7 +1,7 @@
 "use client";
 
 import { cn, safeStr } from "@/lib/utils";
-import { proxiedCssBackground } from "@/lib/image-proxy";
+import { isAppPublicMediaPath, proxiedCssBackground } from "@/lib/image-proxy";
 import { Heart, Info, Play, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -51,6 +51,8 @@ export type MediaCardProps = {
   posterFit?: "cover" | "contain";
   /** Xtream panel base URL — required for relative provider logos. */
   panelServer?: string;
+  /** LCP hero / first row — eager load and high priority. */
+  priority?: boolean;
 };
 
 export function MediaCard({
@@ -68,6 +70,7 @@ export function MediaCard({
   className,
   posterFit = "cover",
   panelServer,
+  priority = false,
 }: MediaCardProps) {
   const ratingNum =
     typeof rating === "number"
@@ -77,6 +80,8 @@ export function MediaCard({
         : undefined;
 
   const posterBg = proxiedCssBackground(poster, panelServer);
+  const directPoster =
+    poster && isAppPublicMediaPath(poster) ? poster : undefined;
   const hue = titleHue(title);
   const initials = titleInitials(title);
   const infoHref = detailHref ?? (onClick ? href : undefined);
@@ -106,7 +111,7 @@ export function MediaCard({
   const inner = (
     <div
       className={cn(
-        "group relative card overflow-hidden hover:border-(--line-2) transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.6)]",
+        "group relative card overflow-hidden transition-all hover:border-(--line-2) hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.6)] focus-within:border-(--line-2) focus-within:-translate-y-0.5 focus-within:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.45)] [@media(hover:hover)]:hover:scale-[1.02] focus-within:scale-[1.02]",
         className
       )}
     >
@@ -127,7 +132,20 @@ export function MediaCard({
           </span>
         </div>
 
-        {posterBg && (
+        {directPoster ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={directPoster}
+            alt=""
+            width={320}
+            height={480}
+            sizes="(max-width: 640px) 30vw, 160px"
+            loading={priority ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={priority ? "high" : "auto"}
+            className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          />
+        ) : posterBg ? (
           <div
             className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.04]"
             style={{
@@ -137,7 +155,7 @@ export function MediaCard({
               backgroundRepeat: "no-repeat",
             }}
           />
-        )}
+        ) : null}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/0 to-black/0 opacity-90" />
 
@@ -164,7 +182,7 @@ export function MediaCard({
               onToggleFavorite();
             }}
             className={cn(
-              "absolute top-2 right-2 size-8 grid place-items-center rounded-lg backdrop-blur transition-colors z-10",
+              "absolute top-2 right-2 min-h-11 min-w-11 grid place-items-center rounded-lg backdrop-blur transition-colors z-10",
               isFavorite
                 ? "bg-(--danger)/90 text-white"
                 : "bg-black/45 text-white/80 hover:bg-black/70"
@@ -181,7 +199,7 @@ export function MediaCard({
             href={infoHref}
             aria-label={`More info about ${title}`}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-2 right-12 size-8 grid place-items-center rounded-lg bg-black/45 text-white/90 hover:bg-black/60 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+            className="absolute top-2 right-12 min-h-11 min-w-11 grid place-items-center rounded-lg bg-black/45 text-white/90 hover:bg-black/60 z-10 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
           >
             <Info className="size-4" />
           </Link>

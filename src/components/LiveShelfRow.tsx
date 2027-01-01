@@ -36,7 +36,7 @@ export const LiveShelfRow = memo(function LiveShelfRow({
         shelf.total > maxPerShelf ? shelf.total - maxPerShelf : undefined
       }
     >
-      {shelf.preview.slice(0, maxPerShelf).map((c) => (
+      {(shelf.preview ?? []).slice(0, maxPerShelf).map((c) => (
         <ShelfStreamCard
           key={c.stream_id}
           stream={c}

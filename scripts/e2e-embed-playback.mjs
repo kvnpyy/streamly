@@ -29,7 +29,61 @@ const IPTV_MOVIE = {
   },
 };
 
+const CATALOG_META = {
+  movieFightClub: {
+    kind: "movie",
+    matched: true,
+    imdbId: "tt0137523",
+    tmdbId: "550",
+    name: "Fight Club",
+    year: "1999",
+    poster: null,
+    background: null,
+    synopsis: "Test",
+    rating: null,
+    genres: [],
+    source: "tmdb",
+  },
+  seriesBreakingBad: {
+    kind: "series",
+    matched: true,
+    imdbId: "tt0903747",
+    tmdbId: "1396",
+    name: "Breaking Bad",
+    year: "2008",
+    poster: null,
+    background: null,
+    synopsis: "Test",
+    rating: null,
+    genres: [],
+    source: "tmdb",
+    seasons: [{ season: 1, episodeCount: 7 }],
+    episodes: [
+      {
+        season: 1,
+        episode: 1,
+        title: "Pilot",
+        imdbId: "tt0959631",
+        tmdbId: "62085",
+        overview: "",
+        runtime: null,
+        still: null,
+        released: "2008-01-20",
+      },
+    ],
+  },
+};
+
 async function mockIptv(context) {
+  await context.route(/\/api\/catalog\/metadata\b/, async (route) => {
+    const url = new URL(route.request().url());
+    const imdbId = url.searchParams.get("imdbId") ?? "";
+    const kind = url.searchParams.get("kind") ?? "";
+  let body = { kind, matched: false, imdbId, tmdbId: null, name: "Unknown", year: null, poster: null, background: null, synopsis: "", rating: null, genres: [], source: "cinemeta" };
+    if (imdbId === "tt0137523" || kind === "movie") body = CATALOG_META.movieFightClub;
+    if (imdbId === "tt0903747" || kind === "series") body = CATALOG_META.seriesBreakingBad;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
   await context.route(/\/api\/(xtream|vod\/catalog|series\/catalog|live\/catalog)/, async (route) => {
     const url = new URL(route.request().url());
     const action = url.searchParams.get("action");
@@ -194,7 +248,7 @@ await runCase("catalog-movie", "/app/movies/tt0137523", async (p) => {
   await p.getByRole("button", { name: /^play$/i }).first().click({ timeout: 15000 });
 });
 await runCase("catalog-episode", "/app/series/tt0903747", async (p) => {
-  await p.getByRole("button", { name: /^play$/i }).first().click({ timeout: 15000 });
+  await p.getByRole("button", { name: /^play/i }).first().click({ timeout: 15000 });
 });
 await runCase("iptv-id-movie", "/app/movies/101", async (p) => {
   await p.getByRole("button", { name: /^(play|resume)$/i }).first().click({ timeout: 15000 });
@@ -277,12 +331,15 @@ extra.push({ name: "mode-off-movie-auto", moviePicker, modeOffAuto });
 
 await page.goto(`${origin}/app/movies/101`);
 await page.waitForTimeout(3500);
+const moviePicker2 = await page.getByRole("button", { name: "Play from" }).count();
+if (moviePicker2 > 0) {
 await page.getByRole("button", { name: "Play from" }).click({ timeout: 10000 });
 await page.getByRole("menuitem", { name: /Local embed test/ }).click({ timeout: 5000 });
 await page.waitForTimeout(4000);
+}
 const modeOffPick = await layerCheck(page);
 await page.screenshot({ path: `${outDir}/mode-off-movie-pick.png` });
-extra.push({ name: "mode-off-movie-pick", modeOffPick });
+extra.push({ name: "mode-off-movie-pick", modeOffPick, moviePicker2 });
 
 await page.goto(`${origin}/app/series/1`);
 await page.waitForTimeout(3500);

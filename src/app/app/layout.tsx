@@ -1,3 +1,4 @@
+import { AppScrollRestore } from "@/components/AppScrollRestore";
 import { AppShell } from "@/components/AppShell";
 import { PoweredByStreamlyLink } from "@/components/PoweredByStreamlyLink";
 import type { Metadata } from "next";
@@ -18,6 +19,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </footer>
       }
     >
+      <AppScrollRestore />
       {children}
     </AppShell>
   );

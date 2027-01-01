@@ -53,7 +53,9 @@ export function CastGallery({
           {cast.map((person) => (
             <figure
               key={person.id}
-              className="flex-shrink-0 w-[88px] sm:w-[96px] snap-start text-center"
+              data-tv-card-root
+              tabIndex={0}
+              className="flex-shrink-0 w-[88px] sm:w-[96px] snap-start text-center rounded-2xl focus-ring outline-none"
             >
               <div className="size-[88px] sm:size-[96px] rounded-2xl overflow-hidden bg-(--bg-3) ring-1 ring-white/10 mx-auto">
                 {person.profileUrl ? (

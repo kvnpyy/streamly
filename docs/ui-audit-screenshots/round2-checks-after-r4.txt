@@ -1,0 +1,18 @@
+# round2-checks capture
+# cwd: /agent/repos/streamly
+# date: 2027-01-01T11:19:35.784Z
+# origin: http://127.0.0.1:3014
+
+[PASS] vitest-round2-unit
+[PASS] round2-search-results
+[PASS] round2-genre-distinct
+[PASS] ui-audit-tv-navigation
+[PASS] round2-topbar-scroll
+[PASS] round2-document-scroll
+[PASS] round2-home-sections
+[PASS] round2-home-navigation
+[PASS] round2-admin-console
+[PASS] round2-cls
+
+Summary: 10 passed, 0 failed (10 steps)
+All round2 checks passed

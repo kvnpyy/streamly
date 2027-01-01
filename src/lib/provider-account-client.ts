@@ -2,6 +2,10 @@
  * Browser client for `/api/provider-accounts` saved Xtream identities.
  */
 
+import {
+  clearInflightJsonFetchCache,
+  dedupeInflightJsonFetch,
+} from "@/lib/inflight-json-fetch";
 import { fetchIptvSessionCredsFromApi } from "@/lib/restore-saved-providers";
 import type { AuthResponse, XtreamCredentials } from "@/lib/xtream-types";
 
@@ -27,25 +31,28 @@ const origin =
   typeof window !== "undefined" ? window.location.origin : "";
 
 export async function fetchSavedProviderAccounts(): Promise<SavedProviderAccountsResult> {
-  const r = await fetch(`${origin}/api/provider-accounts`, {
-    credentials: "include",
-    cache: "no-store",
+  const key = `provider-accounts:${origin || "server"}`;
+  return dedupeInflightJsonFetch(key, async () => {
+    const r = await fetch(`${origin}/api/provider-accounts`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    const data = (await r.json().catch(() => ({}))) as {
+      accounts?: SavedProviderAccountRow[];
+      activeAccountId?: string | null;
+      error?: string;
+    };
+    if (!r.ok) {
+      throw new Error(data.error || `Could not load accounts (${r.status}).`);
+    }
+    return {
+      accounts: data.accounts ?? [],
+      activeAccountId:
+        typeof data.activeAccountId === "string" && data.activeAccountId
+          ? data.activeAccountId
+          : null,
+    };
   });
-  const data = (await r.json().catch(() => ({}))) as {
-    accounts?: SavedProviderAccountRow[];
-    activeAccountId?: string | null;
-    error?: string;
-  };
-  if (!r.ok) {
-    throw new Error(data.error || `Could not load accounts (${r.status}).`);
-  }
-  return {
-    accounts: data.accounts ?? [],
-    activeAccountId:
-      typeof data.activeAccountId === "string" && data.activeAccountId
-        ? data.activeAccountId
-        : null,
-  };
 }
 
 export async function fetchSavedProviderAccount(
@@ -105,6 +112,7 @@ export async function activateSavedProviderAccount(
     throw new Error(data.error || `Activate failed (${r.status}).`);
   }
 
+  clearInflightJsonFetchCache(`iptv-session:${origin}`);
   const creds = await fetchIptvSessionCredsFromApi(origin);
   if (!creds) {
     throw new Error("Cookie session missing after activate.");
