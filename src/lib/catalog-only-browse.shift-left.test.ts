@@ -52,10 +52,9 @@ describe("catalog-only browse shift-left", () => {
     ).toBe(false);
   });
 
-  it("AppShell skips provider onboarding when catalog-only browse is active", () => {
-    expect(appShell).toContain("useCatalogOnlyBrowse");
+  it("AppShell routes no-creds users through resolveAppShellNoCredsGate", () => {
+    expect(appShell).toContain("resolveAppShellNoCredsGate");
     expect(appShell).toContain("catalogOnlyBrowse");
-    expect(appShell).toContain("streamlySignedIn && !catalogOnlyBrowse");
   });
 
   it("Home and Movies render catalog UI without provider creds in Sources mode", () => {

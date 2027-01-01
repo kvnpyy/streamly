@@ -35,7 +35,7 @@ function orderShelfEpgChannels(channels: ShelfEpgChannel[]): ShelfEpgChannel[] {
  * Cache-first "now playing" titles for shelf preview rows (web + TV browse).
  */
 export function useShelfNowPlayingMap(
-  creds: XtreamCredentials,
+  creds: XtreamCredentials | null,
   channels: ShelfEpgChannel[],
   categoryNameById: Record<string, string>,
   enabled = true,
@@ -43,7 +43,7 @@ export function useShelfNowPlayingMap(
 ): Map<number, string> {
   const [map, setMap] = useState<Map<number, string>>(() => new Map());
   const active =
-    enabled && isLiveShelfEpgEnabled() && channels.length > 0;
+    enabled && isLiveShelfEpgEnabled() && channels.length > 0 && Boolean(creds);
 
   const ordered = useMemo(
     () => orderShelfEpgChannels(channels).slice(0, maxScan),
@@ -52,7 +52,7 @@ export function useShelfNowPlayingMap(
   const streamKey = ordered.map((c) => c.stream_id).join(",");
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || !creds) return;
 
     let cancelled = false;
 

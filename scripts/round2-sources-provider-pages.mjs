@@ -21,6 +21,30 @@ async function assertProviderPage(page, path, label, { expectLivePrompt = false 
     console.error(`round2-sources-provider-pages ${label} error boundary`);
     process.exit(1);
   }
+  const deviceSignIn = await page.getByText("Not signed in on this device").count();
+  if (deviceSignIn > 0) {
+    console.error(`round2-sources-provider-pages ${label} showed guest sign-in (catalog-only bug)`);
+    process.exit(1);
+  }
+  if (path === "/app") {
+    const homeVisible =
+      (await page.getByText("Trending Movies").count()) > 0 ||
+      (await page.getByText("Trending Shows").count()) > 0 ||
+      (await page.locator('[data-home-section="trending-movies"]').count()) > 0;
+    if (!homeVisible) {
+      console.error(`round2-sources-provider-pages ${label} missing catalog home content`);
+      process.exit(1);
+    }
+  }
+  if (path === "/app/movies") {
+    const moviesVisible =
+      (await page.getByText("Trending this week").count()) > 0 ||
+      (await page.getByRole("heading", { name: "Movies" }).count()) > 0;
+    if (!moviesVisible) {
+      console.error(`round2-sources-provider-pages ${label} missing catalog movies browse`);
+      process.exit(1);
+    }
+  }
   if (expectLivePrompt) {
     const prompt = await page.getByRole("button", { name: "Add your provider" }).count();
     if (prompt < 1) {
