@@ -180,6 +180,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
         sourceLabel: next.sourceLabel,
         containerExt: next.containerExt ?? current.containerExt,
         embedPlayback: next.embedPlayback ?? false,
+        embedProxyUrl: next.embedProxyUrl,
         playbackFallbacks: rest,
       },
     });

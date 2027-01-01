@@ -2,7 +2,6 @@
  * WebKit iPhone: cookie-gated cross-origin embed stalls direct; same-site proxy progresses; sandbox blocks popups.
  */
 import { webkit } from "playwright";
-import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";

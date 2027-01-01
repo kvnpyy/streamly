@@ -100,6 +100,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
       catalogEpisode: episode,
       sourceLabel: result.source.sourceLabel,
       embedPlayback: result.source.embedPlayback,
+      embedProxyUrl: result.source.embedProxyUrl,
       playbackFallbacks: result.source.playbackFallbacks,
     };
     play(source);

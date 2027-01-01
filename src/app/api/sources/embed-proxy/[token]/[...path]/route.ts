@@ -48,7 +48,6 @@ function proxyResponseHeaders(req: NextRequest): Headers {
   const out = new Headers();
   if (isEmbedProxyRequestHost(req.headers.get("host"))) {
     out.set("Content-Security-Policy", embedProxyFrameAncestorsCsp());
-    out.set("X-Frame-Options", "DENY");
   }
   return out;
 }

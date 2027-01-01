@@ -1,30 +1,13 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { webkit } from "playwright";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const script = path.join(process.cwd(), "scripts/e2e-embed-webkit-proxy.mjs");
-
-let webkitAvailable = false;
-
-beforeAll(async () => {
-  try {
-    const browser = await webkit.launch({ headless: true });
-    await browser.close();
-    webkitAvailable = true;
-  } catch {
-    webkitAvailable = false;
-  }
-});
 
 describe("webkit iphone embed proxy e2e", () => {
   it(
     "proxied gated embed progresses and sandbox blocks popups",
-    async (ctx) => {
-      if (!webkitAvailable) {
-        ctx.skip();
-        return;
-      }
+    () => {
       const result = spawnSync(process.execPath, [script], {
         cwd: process.cwd(),
         env: {
@@ -36,8 +19,12 @@ describe("webkit iphone embed proxy e2e", () => {
         timeout: 180_000,
       });
       if (result.status !== 0) {
-        // eslint-disable-next-line no-console -- test failure diagnostics
-        console.error(result.stdout, result.stderr);
+        const msg = [result.stdout, result.stderr].filter(Boolean).join("\n");
+        throw new Error(
+          msg.includes("Host system is missing dependencies")
+            ? `WebKit e2e requires Playwright browser deps. Install with: npx playwright install webkit && sudo npx playwright install-deps webkit\n${msg}`
+            : msg || `e2e exited ${result.status}`
+        );
       }
       expect(result.status).toBe(0);
     },

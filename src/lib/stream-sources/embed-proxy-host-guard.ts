@@ -27,6 +27,5 @@ export function maybeBlockEmbedProxyHostRequest(
   }
   const response = NextResponse.next();
   response.headers.set("Content-Security-Policy", embedProxyFrameAncestorsCsp());
-  response.headers.set("X-Frame-Options", "DENY");
   return response;
 }

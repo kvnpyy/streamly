@@ -33,6 +33,7 @@ describe("embed proxy dedicated host", () => {
     expect(res?.headers.get("content-security-policy")).toContain(
       "frame-ancestors https://iptvwebplayer.org"
     );
+    expect(res?.headers.get("x-frame-options")).toBeNull();
   });
 
   it("ignores requests on the main app host", () => {

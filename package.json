@@ -75,6 +75,8 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20",
@@ -83,8 +85,9 @@
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "^16.5.1",
+    "happy-dom": "^21.0.4",
     "local-ssl-proxy": "^2.0.5",
-    "playwright": "^1.52.0",
+    "playwright": "^1.55.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.5"

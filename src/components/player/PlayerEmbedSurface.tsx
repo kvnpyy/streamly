@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, Maximize2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import {
   applyEmbedPreferencePlaceholders,
@@ -105,21 +105,10 @@ export function PlayerEmbedSurface({
     stallRetryCount,
   });
 
-  const observeStage = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    setTestRequested(syncEmbedTestSessionFlag(window.location.search));
-    if (typeof IntersectionObserver === "undefined") {
-      setInView(true);
-      return;
-    }
-    const observer = new IntersectionObserver((entries) => {
-      setInView(entries.some((entry) => entry.isIntersecting));
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  };
-
   const stallTimerRef = useRef<number | null>(null);
+  const stallRetryCountRef = useRef(0);
+  const progressedForSrcRef = useRef(false);
+  const messageCleanupRef = useRef<(() => void) | null>(null);
 
   const clearStallTimer = () => {
     if (stallTimerRef.current != null) {
@@ -130,36 +119,46 @@ export function PlayerEmbedSurface({
 
   const remountEmbed = () => {
     clearStallTimer();
+    progressedForSrcRef.current = false;
     setStallSrc(null);
     setLoadedSrc(null);
     setProgressedSrc(null);
     setEmbedRetryNonce((n) => n + 1);
   };
 
-  const onStallTimeout = () => {
-    if (progressedSrc === src) return;
-    if (
-      embedStallShouldAutoRetry({
-        stallElapsed: true,
-        progressed: progressedSrc === src,
-        stallRetryCount,
-      })
-    ) {
-      setStallRetryCount(1);
-      remountEmbed();
-      return;
-    }
-    setStallSrc(src);
-  };
-
   const armStallTimer = () => {
     clearStallTimer();
-    stallTimerRef.current = window.setTimeout(onStallTimeout, EMBED_STALL_TIMEOUT_MS);
+    stallTimerRef.current = window.setTimeout(() => {
+      if (progressedForSrcRef.current) return;
+      if (
+        embedStallShouldAutoRetry({
+          stallElapsed: true,
+          progressed: false,
+          stallRetryCount: stallRetryCountRef.current,
+        })
+      ) {
+        stallRetryCountRef.current = 1;
+        setStallRetryCount(1);
+        remountEmbed();
+        return;
+      }
+      setStallSrc(src);
+    }, EMBED_STALL_TIMEOUT_MS);
   };
 
-  const watchMessages = (node: HTMLIFrameElement | null) => {
-    frameRef.current = node;
-    if (!node) return;
+  const bindFrame = useMemo(
+    () => (node: HTMLIFrameElement | null) => {
+      frameRef.current = node;
+      if (!node) {
+        messageCleanupRef.current?.();
+        messageCleanupRef.current = null;
+      }
+    },
+    []
+  );
+
+  const attachFrameListeners = (node: HTMLIFrameElement) => {
+    messageCleanupRef.current?.();
     const baseOrigin =
       typeof window !== "undefined" ? window.location.origin : undefined;
     const origin = embedOriginFromUrl(frameSrc, baseOrigin);
@@ -182,6 +181,7 @@ export function PlayerEmbedSurface({
         }
       }
       if (sec != null || kind === "ended") {
+        progressedForSrcRef.current = true;
         clearStallTimer();
         setProgressedSrc(src);
         if (!started) {
@@ -191,7 +191,7 @@ export function PlayerEmbedSurface({
       }
     };
     window.addEventListener("message", onMessage);
-    const timer = window.setTimeout(() => {
+    const loadTimer = window.setTimeout(() => {
       setLoadedSrc((current) => {
         if (current !== src) {
           setFailedSrc(src);
@@ -200,11 +200,24 @@ export function PlayerEmbedSurface({
         return current;
       });
     }, LOAD_TIMEOUT_MS);
-    return () => {
+    messageCleanupRef.current = () => {
       window.removeEventListener("message", onMessage);
-      window.clearTimeout(timer);
-      clearStallTimer();
+      window.clearTimeout(loadTimer);
     };
+  };
+
+  const observeStage = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    setTestRequested(syncEmbedTestSessionFlag(window.location.search));
+    if (typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      setInView(entries.some((entry) => entry.isIntersecting));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
   };
 
   const showFrame = !mixedBlocked && inView;
@@ -278,7 +291,7 @@ export function PlayerEmbedSurface({
         {showFrame ? (
           <iframe
             key={`${activeVariant}:${selected.usingProxy ? "proxy" : "direct"}:${embedRetryNonce}`}
-            ref={watchMessages}
+            ref={bindFrame}
             src={frameSrc}
             title="Embed playback"
             loading="lazy"
@@ -294,6 +307,9 @@ export function PlayerEmbedSurface({
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
             onLoad={() => {
+              progressedForSrcRef.current = false;
+              const node = frameRef.current;
+              if (node) attachFrameListeners(node);
               setLoadedSrc(src);
               armStallTimer();
             }}
@@ -346,6 +362,7 @@ export function PlayerEmbedSurface({
                   type="button"
                   data-embed-stall-retry=""
                   onClick={() => {
+                    stallRetryCountRef.current = 0;
                     setStallRetryCount(0);
                     remountEmbed();
                   }}
