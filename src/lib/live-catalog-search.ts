@@ -1,3 +1,4 @@
+import { catalogQueryOptionsWithoutCreds } from "@/lib/catalog-query-null-creds";
 import { catalogKeys } from "@/lib/catalog-queries";
 import type { TvRegion } from "@/lib/geo-continent";
 import type {
@@ -70,8 +71,14 @@ export async function fetchLiveChannelSearch(
   };
 }
 
+const EMPTY_LIVE_CATALOG_SEARCH: LiveCatalogSearchResult = {
+  matches: [],
+  scanPool: [],
+  totalInScope: 0,
+};
+
 export function liveChannelSearchQueryOptions(
-  creds: XtreamCredentials,
+  creds: XtreamCredentials | null,
   q: string,
   categoryId: string | "all",
   tvRegion: TvRegion | undefined,
@@ -80,6 +87,12 @@ export function liveChannelSearchQueryOptions(
   ignoreVisibility = false
 ): UseQueryOptions<LiveCatalogSearchResult, Error> {
   const needle = q.trim().toLowerCase();
+  if (!creds) {
+    return catalogQueryOptionsWithoutCreds(
+      "live-channel-search",
+      EMPTY_LIVE_CATALOG_SEARCH
+    );
+  }
   const regionKey = tvRegion && tvRegion !== "All" ? tvRegion : "";
   return {
     queryKey: [

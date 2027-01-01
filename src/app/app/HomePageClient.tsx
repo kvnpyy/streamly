@@ -68,9 +68,11 @@ export default function HomePageClient({
   }, [tvSimple, showRich, interactiveReady]);
 
   if (tvSimple) {
-    if (showSourcesHome && (hasProvider || creds)) {
-      if (!creds) {
-        return null;
+    if (showSourcesHome) {
+      if (hasProvider) {
+        if (!creds) {
+          return null;
+        }
       }
       return (
         <div data-sources-home-client-ready>
@@ -90,6 +92,16 @@ export default function HomePageClient({
   }
 
   if (!creds) {
+    if (showSourcesHome) {
+      return (
+        <HomePageLight
+          creds={null}
+          showRichPrompt={false}
+          onLoadRich={() => {}}
+          initial={initial ?? undefined}
+        />
+      );
+    }
     return <HomeStaticShell />;
   }
 

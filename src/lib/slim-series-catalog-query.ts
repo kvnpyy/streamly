@@ -1,3 +1,4 @@
+import { catalogQueryOptionsWithoutCreds } from "@/lib/catalog-query-null-creds";
 import { catalogKeys, CATALOG_STALE_MS } from "@/lib/catalog-queries";
 import { parseSlimCatalogResponse, type SlimSeriesCatalog } from "@/lib/slim-vod-catalog";
 import type { SeriesCatalogBundle } from "@/lib/vod-catalog-bundle";
@@ -30,10 +31,19 @@ async function fetchSlimSeriesCatalog(
 }
 
 /** Categories + counts only — series rows load per page from `/api/series/items`. */
+const EMPTY_SLIM_SERIES: SlimSeriesCatalog = {
+  categories: [],
+  countByCategoryId: {},
+  languages: [],
+};
+
 export function slimSeriesCatalogQueryOptions(
-  creds: XtreamCredentials,
+  creds: XtreamCredentials | null,
   enabled = true
 ): UseQueryOptions<SlimSeriesCatalog, Error> {
+  if (!creds) {
+    return catalogQueryOptionsWithoutCreds("series-slim", EMPTY_SLIM_SERIES);
+  }
   return {
     queryKey: [...catalogKeys.seriesCatalog(creds), "slim"] as const,
     queryFn: ({ signal }) => fetchSlimSeriesCatalog(creds, signal),
