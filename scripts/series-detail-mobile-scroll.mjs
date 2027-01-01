@@ -163,12 +163,20 @@ async function assertMobileOpenAtTop(page, selectors) {
   );
 }
 
-async function assertWideLayoutUnchanged(page, path) {
+const MAIN_PAGE_HEIGHT_PX = {
+  desktop1440: 2435,
+  tv1920: 3082,
+};
+
+async function assertWideLayoutUnchanged(page, path, label) {
   await page.goto(`${BASE}${path}`, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   });
   await page.waitForTimeout(2800);
+  await page
+    .getByRole("heading", { level: 1, name: /Audit Harbor Line/i })
+    .waitFor({ timeout: 25_000 });
   const layout = await page.evaluate(() => ({
     poster: Boolean(
       document.querySelector("[data-iptv-series-poster]")?.offsetParent
@@ -176,13 +184,28 @@ async function assertWideLayoutUnchanged(page, path) {
     mobileHero: Boolean(
       document.querySelector("[data-iptv-series-mobile-hero]")?.offsetParent
     ),
+    pageHeight: Math.max(
+      document.documentElement.scrollHeight,
+      document.body?.scrollHeight ?? 0
+    ),
   }));
   if (!layout.poster || layout.mobileHero) {
     throw new Error(
-      `desktop layout regression at ${path}: ${JSON.stringify(layout)}`
+      `wide layout regression at ${path}: ${JSON.stringify(layout)}`
     );
   }
-  console.log(`series-detail-mobile-scroll OK wide layout ${path}`);
+  const mainHeight = MAIN_PAGE_HEIGHT_PX[label];
+  if (
+    mainHeight != null &&
+    Math.abs(layout.pageHeight - mainHeight) > 96
+  ) {
+    throw new Error(
+      `page height ${layout.pageHeight}px differs from main ${mainHeight}px (${label})`
+    );
+  }
+  console.log(
+    `series-detail-mobile-scroll OK ${label} pageHeight=${layout.pageHeight}px (main ref ${mainHeight}px) ${path}`
+  );
 }
 
 async function runNpm(script) {
@@ -239,6 +262,8 @@ async function main() {
     });
     const iptvPage = await iptvContext.newPage();
     await applyRound2Mocks(iptvPage, { sourcesMode: false });
+    await iptvPage.unroute("**/api/xtream**");
+    await wireIptvSeriesDetail(iptvPage);
     await seedRound2Browser(iptvPage);
     await iptvPage.addInitScript((prefs) => {
       try {
@@ -260,7 +285,6 @@ async function main() {
         /* noop */
       }
     }, resumePrefs);
-    await wireIptvSeriesDetail(iptvPage);
     await iptvPage.goto(`${BASE}/app/series/${IPTV_SERIES_ID}`, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
@@ -304,11 +328,13 @@ async function main() {
     });
     const desktopPage = await desktopContext.newPage();
     await applyRound2Mocks(desktopPage, { sourcesMode: false });
-    await seedRound2Browser(desktopPage);
+    await desktopPage.unroute("**/api/xtream**");
     await wireIptvSeriesDetail(desktopPage);
+    await seedRound2Browser(desktopPage);
     await assertWideLayoutUnchanged(
       desktopPage,
-      `/app/series/${IPTV_SERIES_ID}`
+      `/app/series/${IPTV_SERIES_ID}`,
+      "desktop1440"
     );
     await desktopContext.close();
 
@@ -318,9 +344,14 @@ async function main() {
     });
     const tvPage = await tvContext.newPage();
     await applyRound2Mocks(tvPage, { sourcesMode: false });
-    await seedRound2Browser(tvPage, { tv: true });
+    await tvPage.unroute("**/api/xtream**");
     await wireIptvSeriesDetail(tvPage);
-    await assertWideLayoutUnchanged(tvPage, `/app/series/${IPTV_SERIES_ID}`);
+    await seedRound2Browser(tvPage, { tv: true });
+    await assertWideLayoutUnchanged(
+      tvPage,
+      `/app/series/${IPTV_SERIES_ID}`,
+      "tv1920"
+    );
     await tvContext.close();
   } finally {
     await browser.close();

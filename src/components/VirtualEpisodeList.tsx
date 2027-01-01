@@ -5,13 +5,14 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 const ROW_EST_PX = 108;
 const VIRTUALIZE_MIN = 24;
+const EPISODE_LIST_MAX_HEIGHT =
+  "min(70dvh, calc(100vh - 14rem))" as const;
 
 export type VirtualEpisodeListProps<T> = {
   items: T[];
   itemKey: (item: T) => string | number;
   renderItem: (item: T) => ReactNode;
   scrollToIndex?: number;
-  /** Living-room TV: scroll focused episode with element scrollIntoView. */
   scrollFocusIntoView?: boolean;
 };
 
@@ -45,9 +46,6 @@ export function VirtualEpisodeList<T>({
   );
 }
 
-const EPISODE_LIST_MAX_HEIGHT =
-  "min(70dvh, calc(100vh - 14rem))" as const;
-
 function ShortEpisodeList<T>({
   items,
   itemKey,
@@ -59,9 +57,7 @@ function ShortEpisodeList<T>({
 
   useLayoutEffect(() => {
     if (scrollToIndex < 0) return;
-    const container = scrollRef.current;
-    if (!container) return;
-    const row = container.querySelector<HTMLElement>(
+    const row = scrollRef.current?.querySelector<HTMLElement>(
       `[data-episode-index="${scrollToIndex}"]`
     );
     if (!row) return;
@@ -69,6 +65,8 @@ function ShortEpisodeList<T>({
       row.scrollIntoView({ block: "nearest" });
       return;
     }
+    const container = scrollRef.current;
+    if (!container) return;
     const target =
       row.offsetTop -
       container.clientHeight / 2 +
@@ -79,11 +77,8 @@ function ShortEpisodeList<T>({
   return (
     <div
       ref={scrollRef}
-      className="w-full overflow-y-auto overscroll-y-contain rounded-xl border border-(--line) bg-(--bg-1)/20 space-y-2 p-2"
-      style={{
-        maxHeight: EPISODE_LIST_MAX_HEIGHT,
-        WebkitOverflowScrolling: "touch",
-      }}
+      className="w-full space-y-2 max-md:overflow-y-auto max-md:overscroll-y-contain max-md:rounded-xl max-md:border max-md:border-(--line) max-md:bg-(--bg-1)/20 max-md:p-2 max-md:max-h-[min(70dvh,calc(100vh-14rem))]"
+      style={{ WebkitOverflowScrolling: "touch" }}
     >
       {items.map((item, index) => (
         <div key={itemKey(item)} data-episode-index={index}>

@@ -67,7 +67,12 @@ import {
   lookupEpisodeTitle,
   type EpisodeTitleCatalog,
 } from "@/lib/tmdb-episode-titles";
-import { useCallback, useMemo, useState } from "react";
+import {
+  isSeriesDetailMobileViewport,
+  seriesDetailMobileViewportServerSnapshot,
+  subscribeSeriesDetailMobile,
+} from "@/lib/series-detail-viewport";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 function SeriesDetailSkeleton() {
   return (
@@ -352,6 +357,19 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
     return null;
   }, [activeSeason, storedFocus, recentMeta, resumeTarget]);
 
+  const seriesDetailMobile = useSyncExternalStore(
+    subscribeSeriesDetailMobile,
+    isSeriesDetailMobileViewport,
+    seriesDetailMobileViewportServerSnapshot
+  );
+
+  useEffect(() => {
+    if (!activeSeason || seriesDetailMobile) return;
+    document
+      .querySelector(`[data-season-tab="${CSS.escape(activeSeason)}"]`)
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [activeSeason, seriesDetailMobile]);
+
   const rememberFocus = useCallback(
     (season: string, episodeId = "") => {
       if (!focusKey) return;
@@ -370,6 +388,13 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
       .filter(({ season }) => season === activeSeason)
       .map(({ ep }) => ep);
   }, [activeSeason, orderedEpisodes]);
+
+  const resumeEpisodeIndex = useMemo(() => {
+    if (seriesDetailMobile || !focusEpisodeId) return -1;
+    return activeSeasonEpisodes.findIndex(
+      (item) => String(item.id) === focusEpisodeId
+    );
+  }, [seriesDetailMobile, focusEpisodeId, activeSeasonEpisodes]);
 
   const episodePlaylist = useMemo((): PlayerPlaylist | null => {
     if (!creds || seriesId == null) return null;
@@ -703,13 +728,6 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
       ? enriched.rating
       : meta.rating;
 
-  const resumeEpisodeIndex =
-    tvBrowser && focusEpisodeId
-      ? activeSeasonEpisodes.findIndex(
-          (item) => String(item.id) === focusEpisodeId
-        )
-      : -1;
-
   return (
     <div data-iptv-series-detail>
       {backdrop && (
@@ -1006,7 +1024,7 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
           items={activeSeasonEpisodes}
           itemKey={(ep) => `${ep.id}-${ep.episode_num}`}
           scrollToIndex={resumeEpisodeIndex}
-          scrollFocusIntoView={tvBrowser}
+          scrollFocusIntoView={!seriesDetailMobile}
           renderItem={(ep) => {
             const extHint = vodContainerUiHint(ep.container_extension);
             const extLabel = normalizeContainerExt(ep.container_extension);

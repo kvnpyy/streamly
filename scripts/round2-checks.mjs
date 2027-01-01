@@ -73,6 +73,10 @@ const playwrightSteps = [
   },
   { name: "round2-hero-preload", script: "scripts/round2-hero-preload.mjs" },
   {
+    name: "home-sources-no-duplicate-featured",
+    script: "scripts/home-sources-no-duplicate-featured.mjs",
+  },
+  {
     name: "series-detail-mobile-scroll",
     script: "scripts/series-detail-mobile-scroll.mjs",
   },
