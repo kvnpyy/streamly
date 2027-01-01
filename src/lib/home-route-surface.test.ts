@@ -40,6 +40,16 @@ describe("home route surface", () => {
       })
     ).toBe("tv-main-hub");
   });
+
+  it("routes desktop Sources users to sources-home", () => {
+    expect(
+      resolveHomeRouteSurface({
+        tvLivingRoom: false,
+        sourcesHomeActive: true,
+        hasSessionCreds: true,
+      })
+    ).toBe("sources-home");
+  });
 });
 
 describe("assertTvSourcesHomeServerHtml", () => {
