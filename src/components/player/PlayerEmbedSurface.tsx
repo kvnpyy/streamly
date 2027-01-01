@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowLeft, Maximize2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Maximize2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import {
   applyEmbedPreferencePlaceholders,
 } from "@/lib/stream-sources/embed-template";
@@ -11,6 +12,17 @@ import {
   embedPlaybackProgressSec,
   isTrustedEmbedMessage,
 } from "@/lib/stream-sources/embed-events";
+import {
+  BRAVE_MOBILE_HINT,
+  EMBED_STALL_TIMEOUT_MS,
+  detectBraveMobile,
+  embedFrameAttrs,
+  embedStallOverlayVisible,
+  embedTestPanelVisible,
+  embedTestRequested,
+  openEmbedTopLevel,
+  type EmbedFrameVariant,
+} from "@/lib/stream-sources/embed-fallback";
 
 type PlayerEmbedSurfaceProps = {
   src: string;
@@ -33,6 +45,13 @@ export function embedMixedContentBlocked(
 
 const LOAD_TIMEOUT_MS = 15_000;
 
+const VARIANT_LABELS: Record<EmbedFrameVariant | "top-level", string> = {
+  default: "Default embed",
+  "no-sandbox": "Variant A: sandbox removed",
+  "relaxed-sandbox": "Variant B: relaxed sandbox, referrer sent",
+  "top-level": "Variant C: top-level open",
+};
+
 export function PlayerEmbedSurface({
   src,
   sourceName,
@@ -47,24 +66,60 @@ export function PlayerEmbedSurface({
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [progressedSrc, setProgressedSrc] = useState<string | null>(null);
+  const [stallSrc, setStallSrc] = useState<string | null>(null);
   const [inView, setInView] = useState(false);
+  const [braveMobile, setBraveMobile] = useState(false);
+  const [testRequested, setTestRequested] = useState(false);
+  const [variant, setVariant] = useState<EmbedFrameVariant>("default");
+  const [variantNote, setVariantNote] = useState<string | null>(null);
+  const isAdmin = useStreamlyAdmin().data === true;
   const mixedBlocked =
     typeof window !== "undefined" &&
     embedMixedContentBlocked(src, window.location.protocol);
   const loaded = loadedSrc === src;
   const failed = failedSrc === src;
   const frameSrc = applyEmbedPreferencePlaceholders(src, { autoplay, muted });
+  const testPanel = embedTestPanelVisible({ requested: testRequested, isAdmin });
+  const activeVariant: EmbedFrameVariant = testPanel ? variant : "default";
+  const frameAttrs = embedFrameAttrs(activeVariant);
+  const stallVisible = embedStallOverlayVisible({
+    loaded,
+    progressed: progressedSrc === src,
+    stallElapsed: stallSrc === src,
+    mixedBlocked,
+  });
 
   const observeStage = (node: HTMLDivElement | null) => {
-    if (!node || typeof IntersectionObserver === "undefined") {
-      if (node) setInView(true);
-      return;
+    if (!node) return;
+    setTestRequested(embedTestRequested(window.location.search));
+    let cancelled = false;
+    void detectBraveMobile().then((yes) => {
+      if (!cancelled && yes) setBraveMobile(true);
+    });
+    if (typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return () => {
+        cancelled = true;
+      };
     }
     const observer = new IntersectionObserver((entries) => {
       setInView(entries.some((entry) => entry.isIntersecting));
     });
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  };
+
+  const stallTimerRef = useRef<number | null>(null);
+
+  const armStallTimer = () => {
+    if (stallTimerRef.current != null) window.clearTimeout(stallTimerRef.current);
+    stallTimerRef.current = window.setTimeout(() => {
+      setStallSrc(src);
+    }, EMBED_STALL_TIMEOUT_MS);
   };
 
   const watchMessages = (node: HTMLIFrameElement | null) => {
@@ -89,9 +144,12 @@ export function PlayerEmbedSurface({
           onEmbedProgress(sec);
         }
       }
-      if (!started && (sec != null || kind === "ended")) {
-        started = true;
-        onEmbedStarted?.();
+      if (sec != null || kind === "ended") {
+        setProgressedSrc(src);
+        if (!started) {
+          started = true;
+          onEmbedStarted?.();
+        }
       }
     };
     window.addEventListener("message", onMessage);
@@ -110,6 +168,8 @@ export function PlayerEmbedSurface({
     };
   };
 
+  const openTopLevel = () => openEmbedTopLevel(frameSrc);
+
   const showFrame = !mixedBlocked && inView;
 
   return (
@@ -118,7 +178,7 @@ export function PlayerEmbedSurface({
       data-embed-stage=""
       className="absolute inset-0 z-[20] flex h-full w-full flex-col bg-black"
     >
-      <div className="flex shrink-0 items-center gap-2 px-3 py-2 pointer-events-auto">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 pointer-events-auto">
         <button
           type="button"
           onClick={onBack}
@@ -144,10 +204,73 @@ export function PlayerEmbedSurface({
             Playing via {sourceName}
           </span>
         ) : null}
+        {braveMobile ? (
+          <button
+            type="button"
+            data-embed-open-player="brave"
+            onClick={openTopLevel}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-black hover:bg-white/90"
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            Open player
+          </button>
+        ) : null}
       </div>
+      {braveMobile ? (
+        <p
+          data-embed-brave-hint=""
+          className="shrink-0 px-3 pb-2 text-xs text-white/80"
+        >
+          {BRAVE_MOBILE_HINT}
+        </p>
+      ) : null}
+      {testPanel ? (
+        <div
+          data-embed-test-panel=""
+          className="flex shrink-0 flex-wrap items-center gap-2 px-3 pb-2 pointer-events-auto"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setVariant("no-sandbox");
+              setVariantNote(VARIANT_LABELS["no-sandbox"]);
+            }}
+            className="rounded-lg border border-amber-300/40 bg-amber-950/70 px-2.5 py-1.5 text-xs text-amber-50"
+          >
+            A: No sandbox
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setVariant("relaxed-sandbox");
+              setVariantNote(VARIANT_LABELS["relaxed-sandbox"]);
+            }}
+            className="rounded-lg border border-amber-300/40 bg-amber-950/70 px-2.5 py-1.5 text-xs text-amber-50"
+          >
+            B: Relaxed sandbox
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setVariantNote(
+                `${VARIANT_LABELS["top-level"]}: ${openTopLevel() === "tab" ? "opened new tab" : "opened same window"}`
+              );
+            }}
+            className="rounded-lg border border-amber-300/40 bg-amber-950/70 px-2.5 py-1.5 text-xs text-amber-50"
+          >
+            C: Top-level open
+          </button>
+          {variantNote ? (
+            <span data-embed-test-note="" className="text-xs text-amber-100">
+              {variantNote}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <div className="relative min-h-0 w-full flex-1">
         {showFrame ? (
           <iframe
+            key={activeVariant}
             ref={watchMessages}
             src={frameSrc}
             title="Embed playback"
@@ -155,11 +278,17 @@ export function PlayerEmbedSurface({
             className="absolute inset-0 z-[20] h-full w-full border-0 bg-black"
             sandbox="allow-scripts allow-same-origin allow-presentation"
             referrerPolicy="no-referrer"
+            {...(activeVariant === "default"
+              ? {}
+              : {
+                  sandbox: frameAttrs.sandbox,
+                  referrerPolicy: frameAttrs.referrerPolicy,
+                })}
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
             onLoad={() => {
               setLoadedSrc(src);
-              onEmbedStarted?.();
+              armStallTimer();
             }}
           />
         ) : null}
@@ -192,6 +321,40 @@ export function PlayerEmbedSurface({
             >
               Back
             </button>
+          </div>
+        ) : null}
+        {stallVisible && !failed ? (
+          <div
+            role="status"
+            data-embed-stall=""
+            className="absolute inset-x-3 bottom-4 z-[23] mx-auto flex max-w-md flex-col gap-2 rounded-2xl border border-white/15 bg-black/85 px-4 py-3 text-sm text-white shadow-lg"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-embed-open-player="stall"
+                onClick={openTopLevel}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-black hover:bg-white/90"
+              >
+                <ExternalLink className="size-4" aria-hidden />
+                Having trouble? Open player
+              </button>
+              <button
+                type="button"
+                onClick={onBack}
+                className="rounded-xl bg-white/10 px-3 py-2 text-sm font-medium hover:bg-white/15"
+              >
+                Back
+              </button>
+            </div>
+            <a
+              href={frameSrc}
+              referrerPolicy="no-referrer"
+              data-embed-open-same=""
+              className="text-xs text-white/70 underline"
+            >
+              Or open it in this tab (use your browser&apos;s Back to return)
+            </a>
           </div>
         ) : null}
       </div>
