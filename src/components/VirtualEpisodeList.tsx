@@ -10,8 +10,9 @@ export type VirtualEpisodeListProps<T> = {
   items: T[];
   itemKey: (item: T) => string | number;
   renderItem: (item: T) => ReactNode;
-  /** Scroll this row into view when the season opens. */
   scrollToIndex?: number;
+  /** Living-room TV: scroll focused episode with element scrollIntoView. */
+  scrollFocusIntoView?: boolean;
 };
 
 /** Single-column episode list; virtualizes long seasons. */
@@ -20,6 +21,7 @@ export function VirtualEpisodeList<T>({
   itemKey,
   renderItem,
   scrollToIndex = -1,
+  scrollFocusIntoView = false,
 }: VirtualEpisodeListProps<T>) {
   if (items.length < VIRTUALIZE_MIN) {
     return (
@@ -28,6 +30,7 @@ export function VirtualEpisodeList<T>({
         itemKey={itemKey}
         renderItem={renderItem}
         scrollToIndex={scrollToIndex}
+        scrollFocusIntoView={scrollFocusIntoView}
       />
     );
   }
@@ -50,6 +53,7 @@ function ShortEpisodeList<T>({
   itemKey,
   renderItem,
   scrollToIndex = -1,
+  scrollFocusIntoView = false,
 }: VirtualEpisodeListProps<T>) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -61,12 +65,16 @@ function ShortEpisodeList<T>({
       `[data-episode-index="${scrollToIndex}"]`
     );
     if (!row) return;
+    if (scrollFocusIntoView) {
+      row.scrollIntoView({ block: "nearest" });
+      return;
+    }
     const target =
       row.offsetTop -
       container.clientHeight / 2 +
       row.offsetHeight / 2;
     container.scrollTop = Math.max(0, target);
-  }, [scrollToIndex]);
+  }, [scrollToIndex, scrollFocusIntoView]);
 
   return (
     <div

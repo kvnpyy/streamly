@@ -85,4 +85,31 @@ describe("VirtualEpisodeList document scroll", () => {
     expect(descRect.top).toBeGreaterThanOrEqual(0);
     expect(descRect.top).toBeLessThan(VIEWPORT_H);
   });
+
+  it("uses scrollIntoView only when scrollFocusIntoView is enabled (TV)", async () => {
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      id: `ep-${i + 1}`,
+      label: `Episode ${i + 1}`,
+    }));
+    await act(async () => {
+      root.render(
+        <VirtualEpisodeList
+          items={items}
+          itemKey={(item) => item.id}
+          scrollToIndex={items.length - 1}
+          scrollFocusIntoView
+          renderItem={(item) => (
+            <div className="card p-3" style={{ minHeight: 96 }}>
+              {item.label}
+            </div>
+          )}
+        />
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(scrollIntoViewSpy).toHaveBeenCalled();
+    expect(window.scrollY).toBe(0);
+  });
 });

@@ -703,10 +703,17 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
       ? enriched.rating
       : meta.rating;
 
+  const resumeEpisodeIndex =
+    tvBrowser && focusEpisodeId
+      ? activeSeasonEpisodes.findIndex(
+          (item) => String(item.id) === focusEpisodeId
+        )
+      : -1;
+
   return (
-    <div>
+    <div data-iptv-series-detail>
       {backdrop && (
-        <div className="absolute inset-x-0 top-[60px] -z-10 h-[420px] overflow-hidden pointer-events-none">
+        <div className="absolute inset-x-0 top-[60px] -z-10 h-[420px] overflow-hidden pointer-events-none hidden md:block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={buildImageProxy(backdrop)}
@@ -725,7 +732,10 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
       </Link>
 
       <div className="grid grid-cols-12 gap-6">
-        <div className="col-span-12 md:col-span-4 lg:col-span-3">
+        <div
+          className="hidden md:block col-span-12 md:col-span-4 lg:col-span-3"
+          data-iptv-series-poster
+        >
           <div className="card overflow-hidden">
             <div className="aspect-[2/3] bg-(--bg-3) relative">
               {!imgErr && coverArt ? (
@@ -746,7 +756,26 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
         </div>
 
         <div className="col-span-12 md:col-span-8 lg:col-span-9 min-w-0">
-          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">
+          {backdrop && coverArt ? (
+            <div
+              className="md:hidden relative mb-4 -mx-4 sm:mx-0 rounded-2xl overflow-hidden border border-(--line)"
+              data-iptv-series-mobile-hero
+            >
+              <div className="relative h-32 bg-(--bg-3)">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={buildImageProxy(backdrop || coverArt)}
+                  alt=""
+                  className="absolute inset-0 size-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-(--bg-0) via-(--bg-0)/55 to-black/25" />
+              </div>
+            </div>
+          ) : null}
+          <h1
+            data-series-detail-title
+            className="max-md:text-2xl text-3xl sm:text-4xl font-semibold tracking-tight"
+          >
             {meta.name}
           </h1>
 
@@ -777,7 +806,10 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
           />
 
           {displayPlot ? (
-            <p className="text-(--text) mt-5 leading-relaxed max-w-3xl">
+            <p
+              data-series-detail-description
+              className="text-(--text) mt-5 leading-relaxed max-w-3xl max-md:line-clamp-3 max-md:mt-3"
+            >
               {displayPlot}
             </p>
           ) : null}
@@ -797,19 +829,21 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
             />
           ) : null}
 
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 mt-6 text-sm max-w-xl">
+          <dl className="hidden md:grid grid-cols-2 gap-x-6 gap-y-2 mt-6 text-sm max-w-xl">
             {meta.director && <Row label="Director" value={meta.director} />}
           </dl>
 
-          <CastGallery
-            tmdbId={enriched?.tmdbId ?? externalIds.tmdbId}
-            title={meta.name}
-            year={(meta.releaseDate || meta.release_date)?.slice(0, 4)}
-            mediaType="tv"
-            fallbackNames={meta.cast}
-          />
+          <div className="hidden md:block">
+            <CastGallery
+              tmdbId={enriched?.tmdbId ?? externalIds.tmdbId}
+              title={meta.name}
+              year={(meta.releaseDate || meta.release_date)?.slice(0, 4)}
+              mediaType="tv"
+              fallbackNames={meta.cast}
+            />
+          </div>
 
-          <div className="mt-7 flex flex-wrap items-center gap-2">
+          <div className="mt-4 md:mt-7 flex flex-wrap items-center gap-2">
             {orderedEpisodes.length > 0 && (
               <PlayFromSourceMenu
                 disabled={!access.ready}
@@ -864,8 +898,11 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
       </div>
 
       {/* Seasons + Episodes */}
-      <div className="mt-10">
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-3">
+      <div className="mt-4 md:mt-10">
+        <div
+          data-iptv-series-season-picker
+          className="flex items-center gap-2 overflow-x-auto pb-2 mb-3"
+        >
           {seasons.map((s) => {
             const seasonDone =
               accountKey &&
@@ -968,6 +1005,8 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
         <VirtualEpisodeList
           items={activeSeasonEpisodes}
           itemKey={(ep) => `${ep.id}-${ep.episode_num}`}
+          scrollToIndex={resumeEpisodeIndex}
+          scrollFocusIntoView={tvBrowser}
           renderItem={(ep) => {
             const extHint = vodContainerUiHint(ep.container_extension);
             const extLabel = normalizeContainerExt(ep.container_extension);
@@ -1202,6 +1241,21 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
               </div>
             );
           }}
+        />
+      </div>
+
+      <div className="md:hidden mt-8 space-y-6">
+        {meta.director ? (
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm max-w-xl">
+            <Row label="Director" value={meta.director} />
+          </dl>
+        ) : null}
+        <CastGallery
+          tmdbId={enriched?.tmdbId ?? externalIds.tmdbId}
+          title={meta.name}
+          year={(meta.releaseDate || meta.release_date)?.slice(0, 4)}
+          mediaType="tv"
+          fallbackNames={meta.cast}
         />
       </div>
 

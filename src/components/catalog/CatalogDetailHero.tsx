@@ -22,6 +22,8 @@ type CatalogDetailHeroProps = {
   className?: string;
   /** Netflix-style full-bleed backdrop hero (catalog / Sources detail). */
   fullBleed?: boolean;
+  /** Shorter hero on phone so season tabs stay in the first screen. */
+  compactMobile?: boolean;
 };
 
 function resolveDetailBackdropSrc(
@@ -52,6 +54,7 @@ export function CatalogDetailHero({
   belowFold,
   className,
   fullBleed = false,
+  compactMobile = false,
 }: CatalogDetailHeroProps) {
   const backdropSrc = resolveDetailBackdropSrc(backdrop, poster);
   const posterSrc = poster ? buildImageProxy(poster) : undefined;
@@ -73,7 +76,10 @@ export function CatalogDetailHero({
                 }
               : undefined
           }
-          className="relative min-h-[48vh] sm:min-h-[52vh] overflow-hidden"
+          className={cn(
+            "relative min-h-[48vh] sm:min-h-[52vh] overflow-hidden",
+            compactMobile && "max-md:min-h-[34vh]"
+          )}
           aria-label={title}
         >
           {backdropSrc ? (
@@ -117,7 +123,10 @@ export function CatalogDetailHero({
                     className="max-h-16 sm:max-h-20 lg:max-h-24 w-auto object-contain object-left drop-shadow-lg"
                   />
                 ) : (
-                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance">
+                  <h1
+                    data-series-detail-title
+                    className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance"
+                  >
                     {title}
                   </h1>
                 )}
@@ -137,7 +146,10 @@ export function CatalogDetailHero({
                   ) : null}
                 </p>
                 {synopsis ? (
-                  <p className="text-sm sm:text-base text-(--text) leading-relaxed max-w-3xl line-clamp-4 sm:line-clamp-5">
+                  <p
+                    data-series-detail-description
+                    className="text-sm sm:text-base text-(--text) leading-relaxed max-w-3xl line-clamp-4 sm:line-clamp-5"
+                  >
                     {synopsis}
                   </p>
                 ) : null}

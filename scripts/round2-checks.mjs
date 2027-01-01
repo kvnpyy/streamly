@@ -72,6 +72,10 @@ const playwrightSteps = [
     script: "scripts/round2-empty-personal-rows.mjs",
   },
   { name: "round2-hero-preload", script: "scripts/round2-hero-preload.mjs" },
+  {
+    name: "series-detail-mobile-scroll",
+    script: "scripts/series-detail-mobile-scroll.mjs",
+  },
 ];
 
 function log(line) {
