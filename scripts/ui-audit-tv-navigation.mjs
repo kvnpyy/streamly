@@ -151,38 +151,39 @@ async function main() {
   await page.goto(`${BASE}/app/movies`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3200);
 
-  await page.evaluate(() => {
-    const first = document.querySelector(
-      '[data-tv-card-root]:not([disabled])'
-    );
-    first?.focus();
+  const heroFocused = await page.waitForFunction(
+    () => {
+      const el = document.activeElement;
+      const label = el?.textContent ?? "";
+      return /Play/i.test(label);
+    },
+    { timeout: 8000 }
+  ).then(() => true).catch(() => false);
+
+  const trail = [heroFocused ? "hero-play" : "hero-miss"];
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(250);
+  const row1 = await page.evaluate(() => {
+    const el = document.activeElement;
+    return Boolean(el?.closest("[data-tv-shelf-row]") && el?.closest("[data-tv-card-root]"));
   });
-
-  const trail = [];
-  for (let i = 0; i < 3; i++) {
-    trail.push(
-      await page.evaluate(() => document.activeElement?.textContent?.slice(0, 24) ?? "")
-    );
-    await page.keyboard.press("ArrowRight");
-    await page.waitForTimeout(120);
-  }
+  trail.push(row1 ? "row1" : "no-row1");
   await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(250);
+  const row2 = await page.evaluate(() => {
+    const el = document.activeElement;
+    return Boolean(el?.closest("[data-tv-shelf-row]") && el?.closest("[data-tv-card-root]"));
+  });
+  trail.push(row2 ? "row2" : "no-row2");
+  await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(200);
-  const afterDown = await page.evaluate(() =>
-    document.activeElement?.closest("[data-tv-card-root]") != null
-  );
-  trail.push(afterDown ? "row2" : "no-row2");
-  await page.keyboard.press("ArrowDown");
-  await page.waitForTimeout(200);
-  const row3 = await page.evaluate(() =>
-    document.activeElement?.closest("[data-tv-card-root]") != null
-  );
-  trail.push(row3 ? "row3" : "no-row3");
+  const movedAlong = await page.evaluate(() => {
+    const el = document.activeElement;
+    return Boolean(el?.closest("[data-tv-card-root]"));
+  });
+  trail.push(movedAlong ? "along-row" : "no-along");
 
-  const ok =
-    afterDown &&
-    row3 &&
-    trail.filter((t) => t && t !== "no-row2" && t !== "no-row3").length >= 2;
+  const ok = heroFocused && row1 && row2 && movedAlong;
   if (!ok) {
     console.error("TV navigation failed:", trail);
     process.exit(1);

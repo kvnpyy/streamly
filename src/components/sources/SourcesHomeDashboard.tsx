@@ -228,10 +228,11 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
           </div>
         ) : null}
 
-        {continueItems.length > 0 ? (
-          <section data-home-section="continue-watching" data-tv-shelf-row>
+        <section data-home-section="continue-watching" data-tv-shelf-row>
+          {continueItems.length > 0 ? (
             <MediaShelf
               title="Continue Watching"
+              hoverPreview
               items={continueItems.map((item, i) => ({
                 id: i,
                 href: item.href,
@@ -240,8 +241,10 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
                 subtitle: item.kind === "movie" ? "Movie" : "TV Show",
               }))}
             />
-          </section>
-        ) : null}
+          ) : (
+            <h2 className="sr-only">Continue Watching</h2>
+          )}
+        </section>
 
         {myListItems.length > 0 ? (
           <section data-home-section="my-list" data-tv-shelf-row>
@@ -294,8 +297,8 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
           />
         </section>
 
-        {liveChannels.length > 0 ? (
-          <section data-home-section="live-tv" data-tv-shelf-row>
+        <section data-home-section="live-tv" data-tv-shelf-row>
+          {liveChannels.length > 0 ? (
             <LiveTvHomeRow
               creds={creds}
               channels={liveChannels}
@@ -305,8 +308,10 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
               isFavorite={isFavorite}
               toggleFavorite={toggleFavorite}
             />
-          </section>
-        ) : null}
+          ) : (
+            <LiveTvHomePlaceholder />
+          )}
+        </section>
 
         {genreRows.map((row) => (
           <section
@@ -382,6 +387,28 @@ function LiveTvHomeRow({
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function LiveTvHomePlaceholder() {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold">Live TV</h2>
+        <Link href="/app/live" className="text-sm text-(--text-dim) hover:text-(--text)">
+          Open guide →
+        </Link>
+      </div>
+      <p className="text-sm text-(--text-dim)">
+        Watch a live channel or open the guide to pin favorites here.
+      </p>
+      <Link
+        href="/app/live"
+        className="inline-flex text-sm text-(--brand-2) hover:underline"
+      >
+        Browse Live TV →
+      </Link>
     </div>
   );
 }

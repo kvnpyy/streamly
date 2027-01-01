@@ -276,4 +276,23 @@ export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
   };
 }
 
+export function mockCatalogSourcesShelves(kind = "movie") {
+  const label = kind === "series" ? "Show" : "Film";
+  const mk = (i, genrePrefix) => ({
+    imdbId: `tt${kind === "series" ? "9" : "0"}${String(i).padStart(6, "0")}`,
+    title: `${genrePrefix ?? "Audit"} ${label} ${i}`,
+    year: String(2018 + (i % 5)),
+    poster: POSTER((i % 12) + 1),
+    rating: "8.1",
+  });
+  return {
+    trending: Array.from({ length: 10 }, (_, i) => mk(i + 1)),
+    top: Array.from({ length: 8 }, (_, i) => mk(i + 20)),
+    genreShelves: [
+      { genre: "Action", items: [mk(1, "Action"), mk(2, "Action")] },
+      { genre: "Comedy", items: [mk(3, "Comedy"), mk(4, "Comedy")] },
+    ],
+  };
+}
+
 export { LIVE_COUNT_BY_CAT };

@@ -10,6 +10,8 @@ import { handleTvCatalogSpatialKeyDown } from "@/lib/tv-catalog-spatial-keydown"
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
 import { useQuery } from "@tanstack/react-query";
+import { CONTINUE_PROGRESS_MIN_SEC } from "@/lib/continue-watching";
+import { usePrefs } from "@/store/preferences";
 import { useMemo, useRef } from "react";
 import type { MediaShelfItem } from "@/components/MediaShelf";
 
@@ -37,6 +39,17 @@ async function searchCatalog(kind: VodCatalogKind, q: string) {
 
 function itemHref(kind: VodCatalogKind, imdbId: string) {
   return kind === "movie" ? `/app/movies/${imdbId}` : `/app/series/${imdbId}`;
+}
+
+function toShelfItems(kind: VodCatalogKind, items: CatalogSourcesBrowseItem[]) {
+  return items.map((item) => ({
+    id: item.imdbId as unknown as number,
+    href: itemHref(kind, item.imdbId),
+    poster: item.poster,
+    title: item.title,
+    subtitle: item.year,
+    rating: item.rating,
+  }));
 }
 
 function BrowseSkeleton({ title }: { title: string }) {
@@ -75,6 +88,8 @@ function RowSkeleton() {
 
 export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
   const focusRootRef = useRef<HTMLDivElement>(null);
+  const recents = usePrefs((s) => s.recents);
+  const vodResumeSec = usePrefs((s) => s.vodResumeSec);
   const { qFilter } = useCatalogBrowseSearch();
   const shelves = useQuery({
     queryKey: ["catalog-sources-shelves", kind],
@@ -119,6 +134,28 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
     () => pickCatalogBillboardSlides([shelfItems]),
     [shelfItems]
   );
+
+  const continueItems = useMemo(() => {
+    const out: MediaShelfItem[] = [];
+    for (const r of recents) {
+      if (r.kind !== kind) continue;
+      const imdbId = (r.meta as { imdbId?: string } | undefined)?.imdbId;
+      if (!imdbId?.startsWith("tt")) continue;
+      if (kind === "movie") {
+        const sec = vodResumeSec[`movie:${r.id}`] ?? 0;
+        if (sec < CONTINUE_PROGRESS_MIN_SEC) continue;
+      }
+      out.push({
+        id: r.id,
+        href: itemHref(kind, imdbId),
+        poster: r.icon,
+        title: r.name,
+        subtitle: kind === "movie" ? "Resume" : "TV Show",
+      });
+      if (out.length >= 12) break;
+    }
+    return out;
+  }, [recents, kind, vodResumeSec]);
 
   if (shelves.isLoading && !searching) {
     return <BrowseSkeleton title={title} />;
@@ -172,9 +209,26 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
             <p className="text-sm text-(--danger)">Could not load catalog shelves.</p>
           ) : (
             <>
+              {continueItems.length > 0 ? (
+                <section data-tv-shelf-row>
+                  <MediaShelf title="Continue Watching" items={continueItems} hoverPreview />
+                </section>
+              ) : null}
+              <section data-tv-shelf-row>
+                <MediaShelf
+                  eyebrow="Today"
+                  title="Top 10"
+                  hoverPreview
+                  items={toShelfItems(
+                    kind,
+                    (shelves.data?.trending ?? []).slice(0, 10)
+                  ).map((item, i) => ({ ...item, badge: String(i + 1) }))}
+                />
+              </section>
               <section data-tv-shelf-row>
                 <MediaShelf
                   title="Trending this week"
+                  hoverPreview
                   items={(shelves.data?.trending ?? []).map((item) => ({
                     id: item.imdbId as unknown as number,
                     href: itemHref(kind, item.imdbId),
@@ -188,6 +242,7 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
               <section data-tv-shelf-row>
                 <MediaShelf
                   title="Top rated"
+                  hoverPreview
                   items={(shelves.data?.top ?? []).map((item) => ({
                     id: item.imdbId as unknown as number,
                     href: itemHref(kind, item.imdbId),
@@ -202,6 +257,7 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
                 <section key={row.genre} data-tv-shelf-row>
                   <MediaShelf
                     title={row.genre}
+                    hoverPreview
                     items={row.items.map((item) => ({
                       id: item.imdbId as unknown as number,
                       href: itemHref(kind, item.imdbId),

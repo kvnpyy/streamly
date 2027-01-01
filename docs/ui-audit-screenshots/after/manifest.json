@@ -1,7 +1,7 @@
 {
   "phase": "after",
-  "base": "http://127.0.0.1:3022",
-  "capturedAt": "2027-01-01T02:20:18.303Z",
+  "base": "http://127.0.0.1:3099",
+  "capturedAt": "2027-01-01T07:08:23.947Z",
   "viewportOnly": true,
   "viewports": [
     "desktop-1440",
@@ -9,6 +9,10 @@
     "tv-1920"
   ],
   "pages": [
+    "home-sources",
+    "movies-sources",
+    "series-sources",
+    "search-sources",
     "movies",
     "series",
     "live",

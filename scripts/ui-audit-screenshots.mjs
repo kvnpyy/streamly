@@ -20,6 +20,7 @@ import {
   mockVodDiscoveryShelves,
   mockLiveShelfBatch,
   mockCatalogMetadata,
+  mockCatalogSourcesShelves,
   mockShortEpgListings,
   AUDIT_BACKDROP,
   MOCK_AUTH_SESSION,
@@ -368,9 +369,63 @@ async function wireMocks(page, { sourcesMode = false } = {}) {
       body: JSON.stringify(mockCatalogMetadata(kind, imdbId)),
     });
   });
+
+  await page.route("**/api/admin/me**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, admin: false }),
+    });
+  });
+
+  if (sourcesMode) {
+    await page.route("**/api/catalog-sources/shelves**", async (route) => {
+      const kind = new URL(route.request().url()).searchParams.get("kind") ?? "movie";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(mockCatalogSourcesShelves(kind)),
+      });
+    });
+    await page.route("**/api/catalog-sources/search**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [
+            {
+              imdbId: "tt0468569",
+              title: "Audit Search Batman",
+              year: "2008",
+              poster: "/audit-fixtures/poster-01.png",
+            },
+          ],
+        }),
+      });
+    });
+  }
 }
 
 const PAGES = [
+  { name: "home-sources", path: "/app", liveView: "list", sourcesMode: true },
+  {
+    name: "movies-sources",
+    path: "/app/movies",
+    liveView: "list",
+    sourcesMode: true,
+  },
+  {
+    name: "series-sources",
+    path: "/app/series",
+    liveView: "list",
+    sourcesMode: true,
+  },
+  {
+    name: "search-sources",
+    path: "/app/search?q=batman",
+    liveView: "list",
+    sourcesMode: true,
+  },
   { name: "movies", path: "/app/movies", liveView: "list", sourcesMode: false },
   { name: "series", path: "/app/series", liveView: "list", sourcesMode: false },
   { name: "live", path: "/app/live", liveView: "list", sourcesMode: false },
@@ -473,6 +528,9 @@ async function main() {
         [
           "movies",
           "series",
+          "movies-sources",
+          "series-sources",
+          "home-sources",
           "live",
           "movie-detail",
           "series-detail-sources",
