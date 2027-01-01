@@ -53,12 +53,43 @@ async function userEligibleForSourcesMode(session: Session | null): Promise<bool
   return userHasAnyStreamSourceGrant(session.user.id);
 }
 
+async function readSourcesModeRow(
+  userId: string
+): Promise<boolean | null> {
+  const row = await getDb()
+    .select({ enabled: streamSourcesUserMode.enabled })
+    .from(streamSourcesUserMode)
+    .where(eq(streamSourcesUserMode.userId, userId))
+    .get();
+  if (!row) return null;
+  return Boolean(row.enabled);
+}
+
 export async function resolveSourcesModeActive(
   session: Session | null
 ): Promise<boolean> {
   if (!session?.user?.id) return false;
   if (!(await userEligibleForSourcesMode(session))) return false;
-  return readSourcesModeEnabled(session.user.id);
+  const stored = await readSourcesModeRow(session.user.id);
+  if (stored != null) return stored;
+  const admin = await resolveStreamlyAdminFromDb(session);
+  if (admin) return false;
+  return userHasAnyStreamSourceGrant(session.user.id);
+}
+
+export async function enableSourcesModeFromGrant(
+  userId: string,
+  grantedByUserId: string
+): Promise<void> {
+  await setSourcesModeForUser({ userId, enabled: true, enabledByUserId: grantedByUserId });
+}
+
+export async function disableSourcesModeIfNoGrants(
+  userId: string,
+  actorUserId: string
+): Promise<void> {
+  if (await userHasAnyStreamSourceGrant(userId)) return;
+  await setSourcesModeForUser({ userId, enabled: false, enabledByUserId: actorUserId });
 }
 
 export type GrantedSourceLabel = {

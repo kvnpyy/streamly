@@ -22,6 +22,7 @@ import { useParams } from "next/navigation";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
 import { CatalogImdbMovieDetail } from "@/components/sources/CatalogImdbMovieDetail";
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
+import { playFromPickerSources } from "@/lib/stream-sources/play-from-visibility";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
@@ -321,7 +322,7 @@ function IptvMovieDetail({ routeId }: { routeId: string }) {
           <div className="mt-7 flex flex-wrap items-center gap-2">
             <PlayFromSourceMenu
               disabled={!access.ready}
-              sources={canUseSources ? access.grantedSources : []}
+              sources={playFromPickerSources(access.sourcesMode, canUseSources ? access.grantedSources : [])}
               playLabel={hasResume ? "Resume" : "Play"}
               onPlay={(pick) => {
                 void (async () => {

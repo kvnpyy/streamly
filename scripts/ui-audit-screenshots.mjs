@@ -481,6 +481,13 @@ async function main() {
       ) {
         await waitForHeroArt(page);
       }
+      if (p.name === "movie-detail-sources" || p.name === "series-detail-sources") {
+        await page
+          .locator("[data-catalog-cast-row] figure, [data-catalog-cast-row] .chip")
+          .first()
+          .waitFor({ state: "attached", timeout: 20_000 })
+          .catch(() => undefined);
+      }
       if (p.name === "movie-detail-sources") {
         await page
           .locator("[data-catalog-cast-row]")

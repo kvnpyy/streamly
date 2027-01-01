@@ -5,7 +5,7 @@ import { CatalogSourcesEpisodeList } from "@/components/sources/CatalogSourcesEp
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { catalogSeriesStreamId } from "@/lib/catalog-sources-resume";
-import { isEpisodeAired } from "@/lib/episode-air";
+import { airedEpisodes } from "@/lib/vod-metadata/episode-aired";
 import { lockedSeriesSeason } from "@/lib/series-episodes";
 import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
@@ -35,28 +35,25 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
 
   const meta = catalogMeta.data;
   const favoriteId = Number(meta?.tmdbId) || 0;
-  const fav =
-    favoriteId > 0 && isFavorite("series", favoriteId);
-
-  const airedEpisodes = useMemo(
-    () => (meta?.episodes ?? []).filter((e) => isEpisodeAired(e.released)),
-    [meta?.episodes]
-  );
+  const fav = favoriteId > 0 && isFavorite("series", favoriteId);
 
   const seasons = useMemo(() => {
-    const set = new Set(airedEpisodes.map((e) => e.season));
-    return [...set].sort((a, b) => a - b).map(String);
-  }, [airedEpisodes]);
+    const eps = airedEpisodes(meta?.episodes);
+    const set = new Set(eps.map((e) => e.season));
+    const sorted = [...set].sort((a, b) => a - b);
+    const regular = sorted.filter((n) => n > 0);
+    return (regular.length ? regular : sorted).map(String);
+  }, [meta?.episodes]);
 
   const activeSeason =
     lockedSeriesSeason(seasons, season, seasons[0] ?? null) ?? seasons[0] ?? "1";
 
   const seasonEpisodes = useMemo(() => {
     const s = Number(activeSeason);
-    return airedEpisodes
+    return airedEpisodes(meta?.episodes)
       .filter((e) => e.season === s)
       .sort((a, b) => a.episode - b.episode);
-  }, [airedEpisodes, activeSeason]);
+  }, [meta?.episodes, activeSeason]);
 
   async function runPlay(episode: number) {
     setPlayError(null);

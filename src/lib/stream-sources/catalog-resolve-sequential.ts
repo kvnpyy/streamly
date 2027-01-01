@@ -12,6 +12,7 @@ import {
   fillEmbedPlayerTemplate,
   pickEmbedTemplate,
 } from "@/lib/stream-sources/embed-template";
+import { isEpisodeAired } from "@/lib/vod-metadata/episode-aired";
 import { logSourceResolve } from "@/lib/stream-sources/redact";
 import type {
   AdminStreamSource,
@@ -33,6 +34,14 @@ async function resolveEmbedSource(
   if (!template) return { row: null, reason: "missing_embed_template" };
   const metaRaw = await fetchCinemetaMeta(ref.kind, ref.imdbId);
   const meta = cinemetaMetaToCatalog(ref.kind, metaRaw);
+  if (ref.kind === "series" && ref.season != null && ref.episode != null) {
+    const match = meta?.episodes?.find(
+      (ep) => ep.season === ref.season && ep.episode === ref.episode
+    );
+    if (match && !isEpisodeAired(match)) {
+      return { row: null, reason: "episode_not_aired" };
+    }
+  }
   const filled = fillEmbedPlayerTemplate(template, {
     imdbId: ref.imdbId,
     tmdbId: meta?.tmdbId ?? null,
@@ -58,6 +67,22 @@ export async function resolveSourcesSequential(
   fetchFn: FetchFn = defaultFetchWithTimeout,
   log: ResolveLogContext = { userId: null }
 ): Promise<ResolvedPlaybackStream[]> {
+  if (ref.kind === "series" && ref.season != null && ref.episode != null) {
+    const metaRaw = await fetchCinemetaMeta("series", ref.imdbId);
+    const meta = cinemetaMetaToCatalog("series", metaRaw);
+    const match = meta?.episodes?.find(
+      (ep) => ep.season === ref.season && ep.episode === ref.episode
+    );
+    if (match && !isEpisodeAired(match)) {
+      logSourceResolve({
+        userId: log.userId,
+        sourceId: null,
+        outcome: "skipped",
+        reason: "episode_not_aired",
+      });
+      return [];
+    }
+  }
   if (!sources.length) {
     logSourceResolve({
       userId: log.userId,

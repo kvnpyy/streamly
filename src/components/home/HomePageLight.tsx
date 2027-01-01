@@ -1,6 +1,8 @@
 "use client";
 
 import { HomeRecentTile } from "@/components/home/HomeRecentTile";
+import { SourcesHomeShelves } from "@/components/sources/SourcesHomeShelves";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { LibraryDiscordNudge } from "@/components/LibraryDiscordNudge";
 import { TvHomeLight } from "@/components/home/TvHomeLight";
 import { useContinueRecentPlay } from "@/hooks/use-continue-recent-play";
@@ -41,6 +43,7 @@ export function HomePageLight({
   showRichPrompt,
   onLoadRich,
 }: HomePageLightProps) {
+  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const { data: streamSession } = useSession();
   const account = useAuth((s) => s.account);
   const greetingName = welcomeDisplayName({
@@ -80,6 +83,14 @@ export function HomePageLight({
     play,
     addRecent
   );
+
+  if (sourcesMode) {
+    return (
+      <div className="space-y-8">
+        <SourcesHomeShelves />
+      </div>
+    );
+  }
 
   if (livingRoomHome) {
     return (

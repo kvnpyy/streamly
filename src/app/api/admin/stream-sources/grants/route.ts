@@ -1,5 +1,9 @@
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
+import {
+  disableSourcesModeIfNoGrants,
+  enableSourcesModeFromGrant,
+} from "@/lib/stream-sources/mode";
 import { adminJson } from "@/lib/admin-http";
 import {
   grantSourceToUser,
@@ -78,6 +82,7 @@ export async function POST(req: NextRequest) {
     userId: targetUserId,
     grantedByUserId: gate.userId,
   });
+  await enableSourcesModeFromGrant(targetUserId, gate.userId);
   const grants = await listGrantsForSource(sourceId);
   return adminJson({ ok: true, grants });
 }
@@ -102,6 +107,7 @@ export async function DELETE(req: NextRequest) {
   if (!revoked) {
     return adminJson({ error: "Grant not found" }, { status: 404 });
   }
+  await disableSourcesModeIfNoGrants(userId, gate.userId);
   const grants = await listGrantsForSource(sourceId);
   return adminJson({ ok: true, grants });
 }
