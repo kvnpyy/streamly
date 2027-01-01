@@ -45,6 +45,21 @@ async function assertProviderPage(page, path, label, { expectLivePrompt = false 
       process.exit(1);
     }
   }
+  if (path.startsWith("/app/search")) {
+    const crashed =
+      (await page.getByText("Something went wrong").count()) > 0;
+    if (crashed) {
+      console.error(`round2-sources-provider-pages ${label} search error boundary`);
+      process.exit(1);
+    }
+    const hasCatalogSection =
+      (await page.getByText(/^Movies \(/).count()) > 0 ||
+      (await page.getByText("IPTV provider").count()) > 0;
+    if (!hasCatalogSection) {
+      console.error(`round2-sources-provider-pages ${label} search missing catalog UI`);
+      process.exit(1);
+    }
+  }
   if (expectLivePrompt) {
     const prompt = await page.getByRole("button", { name: "Add your provider" }).count();
     if (prompt < 1) {
@@ -71,6 +86,7 @@ async function main() {
   const paths = [
     { path: "/app", key: "home" },
     { path: "/app/movies", key: "movies" },
+    { path: "/app/search?q=audit", key: "search" },
     { path: "/app/live", key: "live", expectLivePrompt: true },
   ];
 

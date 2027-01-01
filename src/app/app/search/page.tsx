@@ -26,6 +26,7 @@ import {
   buildLiveFlipPlaylist,
   liveStreamToPlayerSource,
 } from "@/lib/live-flip-playlist";
+import { useCatalogOnlyBrowse } from "@/hooks/use-catalog-only-browse";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import { useAuth } from "@/store/auth";
@@ -34,6 +35,7 @@ import { usePrefs } from "@/store/preferences";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { searchResultsTotal } from "@/lib/search-sources-total";
+import { SearchCatalogOnlyLiveHint } from "@/app/app/search/SearchCatalogOnlyLiveHint";
 import { Suspense, useDeferredValue, useMemo, useRef } from "react";
 
 const MAX_PER_SECTION = 48;
@@ -46,7 +48,9 @@ function SearchInner() {
   useSlashFocusSearch(slashRef);
 
   const creds = useAuth((s) => s.creds);
+  const catalogOnly = useCatalogOnlyBrowse().active;
   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
+  const iptvSearchEnabled = Boolean(creds);
   const { play } = usePlayer();
   const { playMovie, movieDetailHref, seriesDetailHref } = useCatalogPlay();
   const { isFavorite, toggleFavorite, addRecent, hideAdult, parentalUnlocked } =
@@ -58,27 +62,27 @@ function SearchInner() {
 
   const liveSearch = useQuery(
     liveChannelSearchQueryOptions(
-      creds!,
+      creds,
       f,
       "all",
       undefined,
-      searchEnabled && Boolean(creds),
+      searchEnabled && iptvSearchEnabled,
       safe,
       true
     )
   );
   const vodSearch = useQuery(
     vodCatalogSearchQueryOptions(
-      creds!,
+      creds,
       f,
-      searchEnabled && !sourcesMode && Boolean(creds)
+      searchEnabled && !sourcesMode && iptvSearchEnabled
     )
   );
   const seriesSearch = useQuery(
     seriesCatalogSearchQueryOptions(
-      creds!,
+      creds,
       f,
-      searchEnabled && !sourcesMode && Boolean(creds)
+      searchEnabled && !sourcesMode && iptvSearchEnabled
     )
   );
 
@@ -128,10 +132,16 @@ function SearchInner() {
       f,
       filteredLiveByName,
       liveChannelIndex,
-      searchEnabled && Boolean(creds) && isLiveProgrammeSearchEnabled()
+      searchEnabled && iptvSearchEnabled && isLiveProgrammeSearchEnabled()
     );
 
-  const onAir = useOnAirSearch(creds, f, "all", undefined, safe);
+  const onAir = useOnAirSearch(
+    creds,
+    f,
+    "all",
+    undefined,
+    safe
+  );
   const onAirIds = useMemo(() => {
     const ids = new Set<number>();
     for (const match of onAir.data?.matches ?? []) ids.add(match.stream.stream_id);
@@ -184,9 +194,10 @@ function SearchInner() {
 
   const catalogLoading =
     searchEnabled &&
-    (liveSearch.isFetching ||
-      vodSearch.isFetching ||
-      seriesSearch.isFetching ||
+    ((iptvSearchEnabled &&
+      (liveSearch.isFetching ||
+        vodSearch.isFetching ||
+        seriesSearch.isFetching)) ||
       (sourcesMode &&
         (catalogMovieSearch.isFetching || catalogSeriesSearch.isFetching)));
 
@@ -200,7 +211,7 @@ function SearchInner() {
       0;
 
   const onAirCount = onAir.data?.matches.length ?? 0;
-  const guidePending = searchEnabled && onAir.isLoading;
+  const guidePending = searchEnabled && iptvSearchEnabled && onAir.isLoading;
 
   const total = searchResultsTotal({
     sourcesMode,
@@ -222,8 +233,8 @@ function SearchInner() {
         description={
           sourcesMode
             ? tv
-              ? "Search catalog movies and series. Live channels still use your IPTV guide."
-              : "Search catalog titles from your granted sources. Use Live TV for channel lineups."
+              ? "Search catalog movies and series. Live channel search needs a linked provider."
+              : "Search catalog titles from your granted sources. Live TV search needs an IPTV provider."
             : tv
               ? "Type a show, event, or channel. Matches appear as you search."
               : "Search a show or event to see which channel has it on. Movies and series are here too."
@@ -231,6 +242,10 @@ function SearchInner() {
       />
 
       {tv ? <TvSearchPanel className="scroll-mt-4" /> : null}
+
+      {catalogOnly && f.length >= MIN_SEARCH_QUERY_LEN ? (
+        <SearchCatalogOnlyLiveHint />
+      ) : null}
 
       {!f ? (
         <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 sm:py-8 text-center text-sm text-(--text-muted)">
@@ -242,9 +257,8 @@ function SearchInner() {
         <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 text-center text-sm text-(--text-muted)">
           Type at least {MIN_SEARCH_QUERY_LEN} characters to search the catalog.
         </div>
-      ) : liveSearch.isError ||
-        vodSearch.isError ||
-        seriesSearch.isError ||
+      ) : (iptvSearchEnabled &&
+          (liveSearch.isError || vodSearch.isError || seriesSearch.isError)) ||
         (sourcesMode &&
           (catalogMovieSearch.isError || catalogSeriesSearch.isError)) ? (
         <div className="space-y-6">

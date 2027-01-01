@@ -73,15 +73,15 @@ export function CategoryVisibilitySection() {
   const searchId = useId();
 
   const liveCatalog = useQuery({
-    ...slimLiveCatalogQueryOptions(creds!),
+    ...slimLiveCatalogQueryOptions(creds),
     enabled: !!creds && tab === "live",
   });
   const moviesCatalog = useQuery({
-    ...slimVodCatalogQueryOptions(creds!),
+    ...slimVodCatalogQueryOptions(creds),
     enabled: !!creds && tab === "movies",
   });
   const seriesCatalog = useQuery({
-    ...slimSeriesCatalogQueryOptions(creds!),
+    ...slimSeriesCatalogQueryOptions(creds),
     enabled: !!creds && tab === "series",
   });
 

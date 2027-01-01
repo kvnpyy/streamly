@@ -52,7 +52,7 @@ export function LiveCategorySortSection() {
   const setBrowsePref = usePrefs((s) => s.setBrowsePref);
 
   const catalog = useQuery({
-    ...slimLiveCatalogQueryOptions(creds!),
+    ...slimLiveCatalogQueryOptions(creds),
     enabled: !!creds,
   });
 
