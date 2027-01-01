@@ -30,6 +30,8 @@ const vitestFiles = [
   "src/lib/catalog-sources-playback-recent.test.ts",
   "src/lib/vod-metadata/metadata-episodes-cache.shift-left.test.ts",
   "src/lib/stream-sources/embed-events.test.ts",
+  "src/lib/stream-sources/embed-fallback.test.ts",
+  "src/components/player/player-embed-surface.shift-left.test.ts",
   "src/lib/sources-home-shift-left.test.ts",
   "src/lib/catalog-detail-tv-nav.shift-left.test.ts",
   "src/lib/catalog-continue-movie-started.shift-left.test.ts",
@@ -38,6 +40,12 @@ const vitestFiles = [
   "src/lib/app-scroll-restore.shift-left.test.ts",
   "src/hooks/use-live-discovery-epg.stable-deps.shift-left.test.ts",
   "src/lib/catalog-hero-image.preload.shift-left.test.ts",
+  "src/lib/cloud-prefs-ready.shift-left.test.ts",
+  "src/lib/favorites-sync-bootstrap.shift-left.test.ts",
+  "src/lib/catalog-personal-rows.test.ts",
+  "src/lib/server-only-no-store-import.shift-left.test.ts",
+  "src/lib/sources-home-initial.integration.shift-left.test.ts",
+  "src/lib/browse-account-key.test.ts",
 ];
 
 const playwrightSteps = [
@@ -47,9 +55,17 @@ const playwrightSteps = [
   { name: "round2-topbar-scroll", script: "scripts/round2-topbar-scroll.mjs" },
   { name: "round2-document-scroll", script: "scripts/round2-document-scroll.mjs" },
   { name: "round2-home-sections", script: "scripts/round2-home-sections.mjs" },
+  {
+    name: "round2-sources-provider-pages",
+    script: "scripts/round2-sources-provider-pages.mjs",
+  },
   { name: "round2-home-navigation", script: "scripts/round2-home-navigation.mjs" },
   { name: "round2-admin-console", script: "scripts/round2-admin-console.mjs" },
   { name: "round2-cls", script: "scripts/round2-cls.mjs" },
+  {
+    name: "round2-empty-personal-rows",
+    script: "scripts/round2-empty-personal-rows.mjs",
+  },
   { name: "round2-hero-preload", script: "scripts/round2-hero-preload.mjs" },
 ];
 
@@ -153,6 +169,7 @@ async function main() {
     for (const step of playwrightSteps) {
       const r = await runCapture(step.name, "node", [step.script], {
         P0_TEST_BASE_URL: origin,
+        ...(step.env ?? {}),
       });
       results.push(r.ok);
     }

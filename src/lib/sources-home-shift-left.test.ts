@@ -52,11 +52,15 @@ describe("Sources home round2 shift-left", () => {
     expect(appPage).toContain("return <TvMainHub />");
   });
 
-  it("preloads hero and passes server movie shelves to the client home", () => {
-    expect(homePage).toContain('rel="preload"');
+  it("preloads hero only when signed-in Sources initial payload exists", () => {
+    expect(homePage).toContain("const heroPreload = initial?.heroPreload");
+    expect(homePage).toContain("heroPreload ?");
+    expect(homePage).not.toMatch(/rel="preload"[\s\S]*loadSourcesHomeInitial/);
     expect(homePage).toContain("loadSourcesHomeInitial");
-    expect(homePage).toContain("initialMovieShelves");
-    expect(home).toContain("initialMovieShelves");
+    expect(homePage).toContain("initial={initial}");
+    expect(home).toContain("initial?: SourcesHomeInitialPayload");
+    expect(home).toContain("syncServerPersonalPrefsResolved");
+    expect(home).toContain("featuredIndex={initial?.heroSlideIndex}");
     expect(home).toContain("TrendingMoviesShelfPlaceholder");
     expect(home).toContain("CONTINUE_WATCHING_SECTION_MIN_H");
     expect(home).toContain("subscribeCloudPrefsReady");

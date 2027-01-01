@@ -3,17 +3,17 @@ import {
   catalogHeroImageSrcSet,
   catalogHeroPreloadFromUrl,
 } from "@/lib/catalog-hero-image";
-import { catalogHeroPreloadFromHomeShelves } from "@/lib/catalog-hero-preload";
+import { buildHomeHeroSlidePool } from "@/lib/catalog-hero-featured";
 
 describe("catalog hero preload alignment", () => {
   const raw = "https://image.tmdb.org/t/p/w780/backdrop.jpg";
 
   it("emits matched w780 and w1280 srcset for preload", () => {
     const preload = catalogHeroPreloadFromUrl(raw);
-    expect(preload?.href).toContain("w1280");
+    expect(preload?.href).toContain("w780");
     expect(preload?.imageSrcSet).toContain("780w");
     expect(preload?.imageSrcSet).toContain("1280w");
-    expect(preload?.imageSizes).toBe("100vw");
+    expect(preload?.imageSizes).toBe("(max-width: 640px) 100vw, 100vw");
   });
 
   it("matches billboard img srcset", () => {
@@ -22,7 +22,7 @@ describe("catalog hero preload alignment", () => {
     expect(srcSet).toBe(preload.imageSrcSet);
   });
 
-  it("uses the same first slide pools as the Sources home hero", () => {
+  it("uses the featured slide from the home hero pool", () => {
     const shelves = {
       trending: [
         {
@@ -35,8 +35,10 @@ describe("catalog hero preload alignment", () => {
       top: [],
       genreShelves: [],
     };
-    const preload = catalogHeroPreloadFromHomeShelves(shelves, shelves);
-    expect(preload?.href).toContain("w1280");
-    expect(preload?.imageSrcSet).toBe(catalogHeroImageSrcSet(raw));
+    const pool = buildHomeHeroSlidePool(shelves, shelves);
+    const slide = pool[0]!;
+    const preload = catalogHeroPreloadFromUrl(slide.backdrop ?? slide.poster)!;
+    expect(preload.href).toContain("w780");
+    expect(preload.imageSrcSet).toBe(catalogHeroImageSrcSet(raw));
   });
 });

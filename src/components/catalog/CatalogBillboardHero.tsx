@@ -3,6 +3,7 @@
 import type { CatalogBillboardSlide } from "@/lib/catalog-billboard";
 import { useRotatingIndex } from "@/lib/use-rotating-index";
 import {
+  catalogHeroBillboardImgSizes,
   catalogHeroImageProxy,
   catalogHeroImageSrcSet,
 } from "@/lib/catalog-hero-image";
@@ -18,8 +19,8 @@ type CatalogBillboardHeroProps = {
   slides: CatalogBillboardSlide[];
   kind: VodCatalogKind;
   compact?: boolean;
-  /** Desktop/TV feature height (~70vh) and Netflix-style mobile layout (~60vh). */
   feature?: boolean;
+  featuredIndex?: number;
   className?: string;
 };
 
@@ -103,7 +104,7 @@ function CatalogBillboardSlideView({
             src={backdropSrc}
             srcSet={backdropSrcSet}
             alt=""
-            sizes="(max-width: 640px) 100vw, 100vw"
+            sizes={catalogHeroBillboardImgSizes()}
             loading="eager"
             decoding="async"
             className="absolute inset-0 size-full object-cover"
@@ -274,11 +275,20 @@ export function CatalogBillboardHero({
   kind,
   compact = false,
   feature = false,
+  featuredIndex,
   className,
 }: CatalogBillboardHeroProps) {
-  const index = useRotatingIndex(Math.max(slides.length, 1), 10_000, feature);
+  const rotate = useRotatingIndex(
+    Math.max(slides.length, 1),
+    10_000,
+    feature || featuredIndex != null
+  );
   if (slides.length === 0) return null;
-  const slide = slides[index % slides.length]!;
+  const index =
+    featuredIndex != null
+      ? ((featuredIndex % slides.length) + slides.length) % slides.length
+      : rotate % slides.length;
+  const slide = slides[index]!;
 
   return (
     <CatalogBillboardSlideWithMeta

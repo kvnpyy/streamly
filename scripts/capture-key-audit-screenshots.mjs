@@ -2,7 +2,10 @@
 import { chromium } from "playwright";
 import path from "node:path";
 import { applyRound2Mocks, seedRound2Browser } from "./round2-mock-routes.mjs";
-import { mockCatalogMetadata } from "./ui-audit-fixtures.mjs";
+import {
+  mockCatalogMetadata,
+  mockCatalogSourcesShelvesForScreenshot,
+} from "./ui-audit-fixtures.mjs";
 
 const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 const OUT = path.join(process.cwd(), "docs/ui-audit-screenshots/after");
@@ -33,6 +36,14 @@ async function main() {
       const page = await context.newPage();
       await seedRound2Browser(page);
       await applyRound2Mocks(page);
+      await page.route("**/api/catalog-sources/shelves**", async (route) => {
+        const kind = new URL(route.request().url()).searchParams.get("kind") ?? "movie";
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(mockCatalogSourcesShelvesForScreenshot(kind)),
+        });
+      });
       await page.route("**/api/catalog/metadata**", async (route) => {
         const url = new URL(route.request().url());
         const kind = url.searchParams.get("kind") === "series" ? "series" : "movie";
@@ -71,6 +82,24 @@ async function main() {
         .first()
         .waitFor({ timeout: 20_000 })
         .catch(() => undefined);
+      if (p.name === "home-sources" && vp.tv) {
+        await page
+          .locator("[data-catalog-billboard-backdrop]")
+          .first()
+          .waitFor({ state: "visible", timeout: 25_000 })
+          .catch(() => undefined);
+        const fixtureTitles = await page
+          .locator('[data-home-section="trending-movies"], [data-catalog-billboard-hero]')
+          .getByText(/\bAudit (Film|Series) [34]\b/i)
+          .count();
+        if (fixtureTitles > 0) {
+          console.error(
+            "capture-key-audit-screenshots: fixture billboard titles on TV home",
+            { fixtureTitles }
+          );
+          process.exit(1);
+        }
+      }
       await page.screenshot({
         path: path.join(OUT, `${p.name}-${vp.name}.png`),
       });

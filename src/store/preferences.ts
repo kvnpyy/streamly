@@ -13,31 +13,17 @@ import {
 } from "@/lib/watch-state-sync";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { browseAccountKey } from "@/lib/browse-account-key";
+import type {
+  Favorite,
+  FavoriteKind,
+  RecentItem,
+} from "@/lib/prefs-item-types";
 import { safeLocalStorage } from "@/lib/safe-web-storage";
 import type { TvRegion } from "@/lib/geo-continent";
 
-/** Same rules as `normalizeServer` in `@/lib/utils` — inlined here so this
- *  store never imports `clsx` / `tailwind-merge` (avoids heavy deps + odd
- *  chunk interactions with some browser extensions). */
-function normalizeServerUrl(url: string): string {
-  let u = url.trim();
-  if (!u) return u;
-  if (!/^https?:\/\//i.test(u)) u = "http://" + u;
-  return u.replace(/\/+$/, "");
-}
-
-export type FavoriteKind = "live" | "movie" | "series";
-
-export type Favorite = {
-  kind: FavoriteKind;
-  id: number;
-  name: string;
-  icon?: string;
-  meta?: Record<string, string | number | undefined>;
-  addedAt: number;
-};
-
-export type RecentItem = Favorite & { lastAt: number };
+export type { Favorite, FavoriteKind, RecentItem } from "@/lib/prefs-item-types";
+export { browseAccountKey } from "@/lib/browse-account-key";
 
 /** Last-used category / view per Xtream account (`server|username`). */
 export type BrowsePrefs = {
@@ -68,15 +54,6 @@ export type SeriesBrowseFocus = {
   episodeId: string;
   at: number;
 };
-
-/** Stable per-account key; must match whatever login stores on `creds`. */
-export function browseAccountKey(creds: {
-  server: string;
-  username: string;
-}): string {
-  const server = normalizeServerUrl(creds.server).toLowerCase();
-  return `${server}|${creds.username.trim()}`;
-}
 
 /** Shape written to localStorage (see `partialize`). */
 type PersistedPrefsV8 = Pick<

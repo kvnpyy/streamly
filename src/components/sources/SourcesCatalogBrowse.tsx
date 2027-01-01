@@ -15,9 +15,12 @@ import { vodResumeStorageKey } from "@/lib/player-vod-resume";
 import { useAuth } from "@/store/auth";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
 import {
+  getClientHomePersonalFlags,
   getCloudPrefsReady,
   subscribeCloudPrefsReady,
+  syncServerPersonalPrefsResolved,
 } from "@/lib/cloud-prefs-ready";
+import type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-types";
 import { CONTINUE_WATCHING_SECTION_MIN_H } from "@/lib/sources-shelf-layout";
 import { SourcesPersonalRowPlaceholder } from "@/components/sources/SourcesPersonalRowPlaceholder";
 import { useMemo, useRef, useSyncExternalStore } from "react";
@@ -94,7 +97,13 @@ function RowSkeleton() {
   );
 }
 
-export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
+export function SourcesCatalogBrowse({
+  kind,
+  initialPersonal,
+}: {
+  kind: VodCatalogKind;
+  initialPersonal?: SourcesHomePersonalPayload;
+}) {
   const focusRootRef = useRef<HTMLDivElement>(null);
   const creds = useAuth((s) => s.creds);
   const recents = usePrefs((s) => s.recents);
@@ -108,6 +117,17 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
     getCloudPrefsReady,
     () => false
   );
+  const clientPersonal = useSyncExternalStore(
+    subscribeCloudPrefsReady,
+    getClientHomePersonalFlags,
+    getClientHomePersonalFlags
+  );
+  const serverPersonal = initialPersonal;
+  if (serverPersonal?.resolved) {
+    syncServerPersonalPrefsResolved(true);
+  }
+  const personalKnown =
+    (serverPersonal?.resolved === true) || cloudPrefsReady;
   const { qFilter } = useCatalogBrowseSearch();
   const shelves = useQuery({
     queryKey: ["catalog-sources-shelves", kind],
@@ -153,9 +173,22 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
     [shelfItems]
   );
 
+  const effectiveRecents = useMemo(() => {
+    if (recents.length > 0) return recents;
+    if (serverPersonal?.resolved) return serverPersonal.recents;
+    return recents;
+  }, [recents, serverPersonal]);
+
+  const effectiveVodResume = useMemo(() => {
+    const localKeys = Object.keys(vodResumeSec);
+    if (localKeys.length > 0) return vodResumeSec;
+    if (serverPersonal?.resolved) return serverPersonal.vodResumeSec;
+    return vodResumeSec;
+  }, [vodResumeSec, serverPersonal]);
+
   const continueItems = useMemo(() => {
     const out: MediaShelfItem[] = [];
-    for (const r of recents) {
+    for (const r of effectiveRecents) {
       if (r.kind !== kind) continue;
       const rMeta = r.meta as
         | { imdbId?: string; catalogPlaybackStarted?: number }
@@ -171,7 +204,7 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
               url: "",
             })
           : null;
-        const sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
+        const sec = resumeKey ? (effectiveVodResume[resumeKey] ?? 0) : 0;
         if (
           !rMeta?.catalogPlaybackStarted &&
           sec < CONTINUE_PROGRESS_MIN_SEC
@@ -189,7 +222,17 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
       if (out.length >= 12) break;
     }
     return out;
-  }, [recents, kind, vodResumeSec, accountKey]);
+  }, [effectiveRecents, kind, effectiveVodResume, accountKey]);
+
+  const continueMovieRowDenied =
+    kind === "movie" &&
+    ((serverPersonal?.resolved === true &&
+      !serverPersonal.hasContinueMovieRow) ||
+      (clientPersonal.resolved && !clientPersonal.hasContinueMovieRow));
+
+  const showContinueSection = continueMovieRowDenied
+    ? false
+    : continueItems.length > 0 || !personalKnown;
 
   if (shelves.isLoading && !searching) {
     return <BrowseSkeleton title={title} />;
@@ -243,27 +286,27 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
             <p className="text-sm text-(--danger)">Could not load catalog shelves.</p>
           ) : (
             <>
-              {cloudPrefsReady && continueItems.length === 0 ? null : (
+              {showContinueSection ? (
                 <section
                   data-home-section="continue-watching"
                   data-tv-shelf-row
                   className={
-                    !cloudPrefsReady || continueItems.length > 0
+                    continueItems.length > 0 || !personalKnown
                       ? CONTINUE_WATCHING_SECTION_MIN_H
                       : undefined
                   }
                 >
-                  {cloudPrefsReady && continueItems.length > 0 ? (
+                  {continueItems.length > 0 ? (
                     <MediaShelf
                       title="Continue Watching"
                       items={continueItems}
                       hoverPreview
                     />
-                  ) : !cloudPrefsReady ? (
+                  ) : (
                     <SourcesPersonalRowPlaceholder />
-                  ) : null}
+                  )}
                 </section>
-              )}
+              ) : null}
               <section data-tv-shelf-row data-home-section="top-10">
                 <MediaShelf
                   eyebrow="Today"

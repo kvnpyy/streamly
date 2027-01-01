@@ -1,0 +1,12 @@
+# round2 checks BEFORE (945b178 / main at PR #52 merge)
+
+Vitest (new shift-left tests applied to 945b178 tree): see round2-vitest-before-r8.txt
+- 8 failed, 6 passed — cloud-prefs gate, FavoritesSyncBootstrap session effect, embed onLoad, sources-home preload contract
+
+round2-cls seeded (new scripts/round2-cls.mjs, production build, ROUND2_MAX_CLS=2 for full matrix):
+- desktop-seeded=0.123 (exceeds 0.1)
+- desktop-movies-movies=0.069
+- mobile-seeded=0.249 (exceeds 0.1)
+- mobile-movies-movies=0.164 (exceeds 0.1)
+
+Default ROUND2_MAX_CLS=0.1 fails on first scenario: desktop-seeded=0.123

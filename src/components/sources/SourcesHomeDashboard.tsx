@@ -5,7 +5,10 @@ import { ChannelTile } from "@/components/ChannelTile";
 import { MediaShelf } from "@/components/MediaShelf";
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
 import { useLiveDiscoveryEpg } from "@/hooks/use-live-discovery-epg";
-import { pickCatalogBillboardSlides } from "@/lib/catalog-billboard";
+import { buildHomeHeroSlidePool } from "@/lib/catalog-hero-featured";
+import {
+  syncServerPersonalPrefsResolved,
+} from "@/lib/cloud-prefs-ready";
 import {
   catalogSeriesEpisodeResumeKey,
   catalogSeriesStreamId,
@@ -20,7 +23,10 @@ import {
 } from "@/lib/live-flip-playlist";
 import { handleTvCatalogSpatialKeyDown } from "@/lib/tv-catalog-spatial-keydown";
 import { MY_LIST_LABEL } from "@/lib/my-list";
-import type { CatalogSourcesShelvesPayload } from "@/lib/sources-home-initial";
+import type {
+  CatalogSourcesShelvesPayload,
+  SourcesHomeInitialPayload,
+} from "@/lib/sources-home-initial";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
 import { looksAdult } from "@/lib/utils";
@@ -31,6 +37,7 @@ import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/preferences";
 import { useQuery } from "@tanstack/react-query";
 import {
+  getClientHomePersonalFlags,
   getCloudPrefsReady,
   subscribeCloudPrefsReady,
 } from "@/lib/cloud-prefs-ready";
@@ -109,10 +116,10 @@ function SourcesBrowseSkeleton() {
 
 export function SourcesHomeDashboard({
   creds,
-  initialMovieShelves,
+  initial,
 }: {
   creds: XtreamCredentials;
-  initialMovieShelves?: CatalogSourcesShelvesPayload;
+  initial?: SourcesHomeInitialPayload;
 }) {
   const focusRootRef = useRef<HTMLDivElement>(null);
   const { play } = usePlayer();
@@ -130,31 +137,58 @@ export function SourcesHomeDashboard({
     getCloudPrefsReady,
     () => false
   );
+  const clientPersonal = useSyncExternalStore(
+    subscribeCloudPrefsReady,
+    getClientHomePersonalFlags,
+    getClientHomePersonalFlags
+  );
+  const serverPersonal = initial?.personal;
+  if (serverPersonal?.resolved) {
+    syncServerPersonalPrefsResolved(true);
+  }
 
   const movies = useQuery({
     queryKey: ["catalog-sources-shelves", "movie"],
     queryFn: () => fetchShelves("movie"),
-    initialData: initialMovieShelves,
+    initialData: initial?.movieShelves,
     staleTime: 60_000,
   });
   const series = useQuery({
     queryKey: ["catalog-sources-shelves", "series"],
     queryFn: () => fetchShelves("series"),
+    initialData: initial?.seriesShelves,
+    staleTime: 60_000,
   });
 
   const loading = movies.isLoading && !movies.data;
   const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
 
-  const heroPools = useMemo(() => {
-    const mv = toShelfItems("movie", movies.data?.trending ?? []).slice(0, 4);
-    const tv = toShelfItems("series", series.data?.trending ?? []).slice(0, 4);
-    return [mv, tv];
-  }, [movies.data?.trending, series.data?.trending]);
+  const heroSlides = useMemo(() => {
+    if (!movies.data) return [];
+    return buildHomeHeroSlidePool(movies.data, series.data ?? null);
+  }, [movies.data, series.data]);
 
-  const heroSlides = useMemo(
-    () => pickCatalogBillboardSlides(heroPools, { limit: 6 }),
-    [heroPools]
-  );
+  const effectiveRecents = useMemo(() => {
+    if (recents.length > 0) return recents;
+    if (serverPersonal?.resolved) return serverPersonal.recents;
+    return recents;
+  }, [recents, serverPersonal]);
+
+  const effectiveFavorites = useMemo(() => {
+    if (favorites.length > 0) return favorites;
+    if (serverPersonal?.resolved) return serverPersonal.favorites;
+    return favorites;
+  }, [favorites, serverPersonal]);
+
+  const effectiveVodResume = useMemo(() => {
+    const localKeys = Object.keys(vodResumeSec);
+    if (localKeys.length > 0) return vodResumeSec;
+    if (serverPersonal?.resolved) return serverPersonal.vodResumeSec;
+    return vodResumeSec;
+  }, [vodResumeSec, serverPersonal]);
+
+  const personalKnown =
+    (serverPersonal?.resolved === true) || cloudPrefsReady;
 
   const continueItems = useMemo(() => {
     const out: Array<{
@@ -165,7 +199,7 @@ export function SourcesHomeDashboard({
       progress?: number;
     }> = [];
     const seenSeriesImdb = new Set<string>();
-    for (const r of recents) {
+    for (const r of effectiveRecents) {
       const meta = r.meta as
         | {
             imdbId?: string;
@@ -184,7 +218,7 @@ export function SourcesHomeDashboard({
           title: r.name,
           url: "",
         });
-        const sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
+        const sec = resumeKey ? (effectiveVodResume[resumeKey] ?? 0) : 0;
         const started = (meta?.catalogPlaybackStarted ?? 0) > 0;
         if (!started && sec < CONTINUE_PROGRESS_MIN_SEC) continue;
         out.push({
@@ -216,7 +250,7 @@ export function SourcesHomeDashboard({
               title: r.name,
               url: "",
             });
-          sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
+          sec = resumeKey ? (effectiveVodResume[resumeKey] ?? 0) : 0;
         }
         if (sec > 0 && sec < CONTINUE_PROGRESS_MIN_SEC) continue;
         out.push({
@@ -230,10 +264,10 @@ export function SourcesHomeDashboard({
       if (out.length >= 12) break;
     }
     return out;
-  }, [recents, vodResumeSec, accountKey]);
+  }, [effectiveRecents, effectiveVodResume, accountKey]);
 
   const myListItems = useMemo(() => {
-    return favorites
+    return effectiveFavorites
       .filter((f) => f.kind === "movie" || f.kind === "series")
       .slice(0, 12)
       .map((f) => {
@@ -254,15 +288,31 @@ export function SourcesHomeDashboard({
           kind: f.kind,
         };
       });
-  }, [favorites]);
+  }, [effectiveFavorites]);
+
+  const continueRowDenied =
+    (serverPersonal?.resolved === true && !serverPersonal.hasContinueRow) ||
+    (clientPersonal.resolved && !clientPersonal.hasContinueRow);
+
+  const myListRowDenied =
+    (serverPersonal?.resolved === true && !serverPersonal.hasMyListRow) ||
+    (clientPersonal.resolved && !clientPersonal.hasMyListRow);
+
+  const showContinueSection = continueRowDenied
+    ? false
+    : continueItems.length > 0 || !personalKnown;
+
+  const showMyListSection = myListRowDenied
+    ? false
+    : myListItems.length > 0 || !personalKnown;
 
   const liveChannels = useMemo(() => {
-    const list = buildHomeLiveChannelList(recents, favorites);
+    const list = buildHomeLiveChannelList(effectiveRecents, effectiveFavorites);
     if (!safe) return list.slice(0, 18);
     return list
       .filter((c) => !looksAdult({ name: c.name, is_adult: c.is_adult }))
       .slice(0, 18);
-  }, [recents, favorites, safe]);
+  }, [effectiveRecents, effectiveFavorites, safe]);
 
   const liveDiscovery = useLiveDiscoveryEpg({
     channels: liveChannels,
@@ -310,21 +360,26 @@ export function SourcesHomeDashboard({
       >
         {heroSlides.length > 0 ? (
           <div className="relative z-0 mb-6">
-            <CatalogBillboardHero slides={heroSlides} kind="movie" feature />
+            <CatalogBillboardHero
+              slides={heroSlides}
+              kind="movie"
+              feature
+              featuredIndex={initial?.heroSlideIndex}
+            />
           </div>
         ) : null}
 
-        {cloudPrefsReady && continueItems.length === 0 ? null : (
+        {showContinueSection ? (
           <section
             data-home-section="continue-watching"
             data-tv-shelf-row
             className={
-              !cloudPrefsReady || continueItems.length > 0
+              continueItems.length > 0 || !personalKnown
                 ? CONTINUE_WATCHING_SECTION_MIN_H
                 : undefined
             }
           >
-            {cloudPrefsReady && continueItems.length > 0 ? (
+            {continueItems.length > 0 ? (
               <MediaShelf
                 title="Continue Watching"
                 hoverPreview
@@ -336,25 +391,23 @@ export function SourcesHomeDashboard({
                   subtitle: item.kind === "movie" ? "Movie" : "TV Show",
                 }))}
               />
-            ) : !cloudPrefsReady ? (
-              <SourcesPersonalRowPlaceholder titleWidth="w-40" />
             ) : (
-              <h2 className="sr-only">Continue Watching</h2>
+              <SourcesPersonalRowPlaceholder titleWidth="w-40" />
             )}
           </section>
-        )}
+        ) : null}
 
-        {cloudPrefsReady && myListItems.length === 0 ? null : (
+        {showMyListSection ? (
           <section
             data-home-section="my-list"
             data-tv-shelf-row
             className={
-              !cloudPrefsReady || myListItems.length > 0
+              myListItems.length > 0 || !personalKnown
                 ? MY_LIST_SECTION_MIN_H
                 : undefined
             }
           >
-            {cloudPrefsReady && myListItems.length > 0 ? (
+            {myListItems.length > 0 ? (
               <MediaShelf
                 title={MY_LIST_LABEL}
                 seeAllHref="/app/favorites"
@@ -373,11 +426,11 @@ export function SourcesHomeDashboard({
                     }),
                 }))}
               />
-            ) : !cloudPrefsReady ? (
+            ) : (
               <SourcesPersonalRowPlaceholder titleWidth="w-32" />
-            ) : null}
+            )}
           </section>
-        )}
+        ) : null}
 
         <section
           data-home-section="trending-movies"
