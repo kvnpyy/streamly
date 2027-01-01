@@ -2,6 +2,7 @@ import { adminJson } from "@/lib/admin-http";
 import {
   readStreamSourcesSiteOptions,
   saveStreamSourcesSiteOptions,
+  type StreamSourcesSiteOptions,
 } from "@/lib/stream-sources/settings";
 import { requireStreamlyAdmin, requireStreamlyAdminMutation } from "@/lib/streamly-admin";
 import { NextRequest } from "next/server";
@@ -26,8 +27,13 @@ export async function PUT(req: NextRequest) {
     return adminJson({ error: "Invalid JSON" }, { status: 400 });
   }
   const o = body as Record<string, unknown>;
-  const options = await saveStreamSourcesSiteOptions({
-    iptvFallbackEnabled: o.iptvFallbackEnabled !== false,
-  });
+  const patch: Partial<StreamSourcesSiteOptions> = {};
+  if (typeof o.iptvFallbackEnabled === "boolean") {
+    patch.iptvFallbackEnabled = o.iptvFallbackEnabled;
+  }
+  if (typeof o.braveEmbedProxyEnabled === "boolean") {
+    patch.braveEmbedProxyEnabled = o.braveEmbedProxyEnabled;
+  }
+  const options = await saveStreamSourcesSiteOptions(patch);
   return adminJson({ ok: true, options });
 }

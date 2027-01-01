@@ -36,16 +36,22 @@ export function AdminStreamSourcesPanel() {
   const optionsQuery = useQuery({
     queryKey: ["admin-stream-sources-options"],
     queryFn: () =>
-      adminFetch<{ options: { iptvFallbackEnabled: boolean } }>(
-        "/api/admin/stream-sources/options"
-      ),
+      adminFetch<{
+        options: {
+          iptvFallbackEnabled: boolean;
+          braveEmbedProxyEnabled: boolean;
+        };
+      }>("/api/admin/stream-sources/options"),
   });
   const optionsMutation = useMutation({
-    mutationFn: (iptvFallbackEnabled: boolean) =>
+    mutationFn: (patch: {
+      iptvFallbackEnabled?: boolean;
+      braveEmbedProxyEnabled?: boolean;
+    }) =>
       adminFetch("/api/admin/stream-sources/options", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ iptvFallbackEnabled }),
+        body: JSON.stringify(patch),
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({
@@ -128,10 +134,24 @@ export function AdminStreamSourcesPanel() {
           type="checkbox"
           checked={optionsQuery.data?.options.iptvFallbackEnabled !== false}
           disabled={optionsMutation.isPending}
-          onChange={(e) => optionsMutation.mutate(e.target.checked)}
+          onChange={(e) =>
+            optionsMutation.mutate({ iptvFallbackEnabled: e.target.checked })
+          }
         />
         Fall back to IPTV playlist when no granted source returns a stream
         (default on)
+      </label>
+      <label className="flex items-center gap-2 text-sm max-w-2xl">
+        <input
+          type="checkbox"
+          checked={optionsQuery.data?.options.braveEmbedProxyEnabled !== false}
+          disabled={optionsMutation.isPending}
+          onChange={(e) =>
+            optionsMutation.mutate({ braveEmbedProxyEnabled: e.target.checked })
+          }
+        />
+        Brave embed proxy (serve granted embeds same-origin on Brave mobile;
+        default on)
       </label>
       {listQuery.isError ? (
         <p className="text-sm text-(--danger)" role="alert">

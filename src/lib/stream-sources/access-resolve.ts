@@ -25,5 +25,6 @@ export async function resolveStreamSourcesAccess(
     sourcesMode,
     grantedSources: canUse ? grantedSources : [],
     iptvFallbackEnabled: options.iptvFallbackEnabled,
+    braveEmbedProxyEnabled: options.braveEmbedProxyEnabled,
   };
 }

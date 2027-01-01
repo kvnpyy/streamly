@@ -30,6 +30,7 @@ type ResolvedStream = {
   sourceName?: string;
   sourceLabel?: string;
   embed?: boolean;
+  proxyUrl?: string;
 };
 
 export async function resolveCatalogStreamPlayback(
@@ -151,11 +152,13 @@ export async function resolveCatalogStreamPlayback(
     url: first.url,
     sourceLabel: labelOf(first),
     embedPlayback: first.embed === true,
+    embedProxyUrl: first.proxyUrl,
     playbackFallbacks: [
       ...rest.map((s) => ({
         url: s.url,
         sourceLabel: labelOf(s),
         embedPlayback: s.embed === true,
+        embedProxyUrl: s.proxyUrl,
       })),
       ...(decision.attachPlaylistFallback && base
         ? [

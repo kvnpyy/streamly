@@ -1,6 +1,7 @@
 "use client";
 
 import { bootAppScrollRestore, notifyAppPathname } from "@/lib/app-scroll-restore-boot";
+import { syncEmbedTestSessionFlag } from "@/lib/stream-sources/embed-fallback";
 import { usePathname } from "next/navigation";
 
 export function AppScrollRestore() {
@@ -12,7 +13,9 @@ export function AppScrollRestore() {
   return (
     <span
       ref={(node) => {
-        if (node) bootAppScrollRestore();
+        if (!node) return;
+        bootAppScrollRestore();
+        syncEmbedTestSessionFlag(window.location.search);
       }}
       className="sr-only"
       aria-hidden
