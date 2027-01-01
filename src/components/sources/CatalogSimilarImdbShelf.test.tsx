@@ -16,7 +16,7 @@ describe("CatalogSimilarImdbShelf", () => {
         ]}
       />
     );
-    expect(html).toContain("More like this");
-    expect(html).not.toContain("Because you watched");
+    expect(html).toMatch(/>\s*More like this\s*</);
+    expect(html).not.toMatch(/>\s*Because you watched\s*</);
   });
 });

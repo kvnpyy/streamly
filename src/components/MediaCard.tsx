@@ -51,6 +51,8 @@ export type MediaCardProps = {
   posterFit?: "cover" | "contain";
   /** Xtream panel base URL — required for relative provider logos. */
   panelServer?: string;
+  /** LCP hero / first row — eager load and high priority. */
+  priority?: boolean;
 };
 
 export function MediaCard({
@@ -68,6 +70,7 @@ export function MediaCard({
   className,
   posterFit = "cover",
   panelServer,
+  priority = false,
 }: MediaCardProps) {
   const ratingNum =
     typeof rating === "number"
@@ -134,6 +137,12 @@ export function MediaCard({
           <img
             src={directPoster}
             alt=""
+            width={320}
+            height={480}
+            sizes="(max-width: 640px) 30vw, 160px"
+            loading={priority ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={priority ? "high" : "auto"}
             className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
           />
         ) : posterBg ? (

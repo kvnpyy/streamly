@@ -6,7 +6,13 @@ import { MediaShelf } from "@/components/MediaShelf";
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
 import { useLiveDiscoveryEpg } from "@/hooks/use-live-discovery-epg";
 import { pickCatalogBillboardSlides } from "@/lib/catalog-billboard";
+import {
+  catalogSeriesEpisodeResumeKey,
+  catalogSeriesStreamId,
+} from "@/lib/catalog-sources-resume";
 import { CONTINUE_PROGRESS_MIN_SEC } from "@/lib/continue-watching";
+import { vodResumeStorageKey } from "@/lib/player-vod-resume";
+import { browseAccountKey } from "@/store/preferences";
 import { buildHomeLiveChannelList } from "@/lib/home-live-channels";
 import {
   buildLiveFlipPlaylist,
@@ -59,15 +65,15 @@ function toShelfItems(
 
 function SourcesBrowseSkeleton() {
   return (
-    <div className="space-y-8 animate-pulse" aria-hidden>
-      <div className="min-h-[56vh] sm:min-h-[62vh] rounded-2xl bg-(--bg-2)" />
-      <div className="space-y-3">
-        <div className="h-5 w-40 bg-(--bg-2) rounded" />
+    <div className="space-y-8" aria-hidden>
+      <div className="min-h-[56vh] sm:min-h-[62vh] rounded-2xl skeleton" />
+      <div className="space-y-3 min-h-[280px]">
+        <div className="h-5 w-40 skeleton" />
         <div className="flex gap-3 overflow-hidden">
           {Array.from({ length: 6 }).map((_, i) => (
             <div
               key={i}
-              className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] aspect-[2/3] rounded-xl bg-(--bg-2)"
+              className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] aspect-[2/3] rounded-xl skeleton"
             />
           ))}
         </div>
@@ -99,6 +105,7 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
   });
 
   const loading = movies.isLoading || series.isLoading;
+  const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
 
   const heroPools = useMemo(() => {
     const mv = toShelfItems("movie", movies.data?.trending ?? []).slice(0, 4);
@@ -120,10 +127,24 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
       progress?: number;
     }> = [];
     for (const r of recents) {
-      const imdbId = (r.meta as { imdbId?: string } | undefined)?.imdbId?.trim();
+      const meta = r.meta as
+        | {
+            imdbId?: string;
+            tmdbId?: string;
+            season?: number;
+            episode?: number;
+          }
+        | undefined;
+      const imdbId = meta?.imdbId?.trim();
       if (!imdbId?.startsWith("tt")) continue;
       if (r.kind === "movie") {
-        const sec = vodResumeSec[`movie:${r.id}`] ?? 0;
+        const resumeKey = vodResumeStorageKey(accountKey, {
+          kind: "movie",
+          id: r.id,
+          title: r.name,
+          url: "",
+        });
+        const sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
         if (sec < CONTINUE_PROGRESS_MIN_SEC) continue;
         out.push({
           kind: "movie",
@@ -134,17 +155,39 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
         });
       }
       if (r.kind === "series") {
+        const season = meta?.season;
+        const episode = meta?.episode;
+        let sec = 0;
+        if (season != null && episode != null) {
+          const resumeKey =
+            catalogSeriesEpisodeResumeKey(
+              accountKey,
+              meta?.tmdbId ?? String(r.id),
+              season,
+              episode
+            ) ??
+            vodResumeStorageKey(accountKey, {
+              kind: "series",
+              id: r.id,
+              streamId: catalogSeriesStreamId(season, episode),
+              title: r.name,
+              url: "",
+            });
+          sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
+        }
+        if (sec > 0 && sec < CONTINUE_PROGRESS_MIN_SEC) continue;
         out.push({
           kind: "series",
           href: `/app/series/${imdbId}`,
           title: r.name,
           poster: r.icon,
+          progress: sec > 0 ? sec : undefined,
         });
       }
       if (out.length >= 12) break;
     }
     return out;
-  }, [recents, vodResumeSec]);
+  }, [recents, vodResumeSec, accountKey]);
 
   const myListItems = useMemo(() => {
     return favorites
@@ -223,7 +266,7 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
         }}
       >
         {heroSlides.length > 0 ? (
-          <div className="relative -mt-2 mb-[-2.5rem] sm:mb-[-3rem] z-0">
+          <div className="relative z-0 mb-4 sm:-mt-2 sm:mb-[-3rem]">
             <CatalogBillboardHero slides={heroSlides} kind="movie" feature />
           </div>
         ) : null}
@@ -269,7 +312,11 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
           </section>
         ) : null}
 
-        <section data-home-section="trending-movies" data-tv-shelf-row>
+        <section
+          data-home-section="trending-movies"
+          data-tv-shelf-row
+          className="min-h-[280px]"
+        >
           <MediaShelf
             title="Trending Movies"
             seeAllHref="/app/movies"
@@ -297,8 +344,8 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
           />
         </section>
 
-        <section data-home-section="live-tv" data-tv-shelf-row>
-          {liveChannels.length > 0 ? (
+        {liveChannels.length > 0 ? (
+          <section data-home-section="live-tv" data-tv-shelf-row>
             <LiveTvHomeRow
               creds={creds}
               channels={liveChannels}
@@ -308,10 +355,8 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
               isFavorite={isFavorite}
               toggleFavorite={toggleFavorite}
             />
-          ) : (
-            <LiveTvHomePlaceholder />
-          )}
-        </section>
+          </section>
+        ) : null}
 
         {genreRows.map((row) => (
           <section
@@ -320,7 +365,11 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
             data-tv-shelf-row
           >
             <MediaShelf
-              title={row.genre}
+              title={
+                row.kind === "movie"
+                  ? `${row.genre} Movies`
+                  : `${row.genre} Shows`
+              }
               items={toShelfItems(row.kind, row.items)}
             />
           </section>
@@ -387,28 +436,6 @@ function LiveTvHomeRow({
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function LiveTvHomePlaceholder() {
-  return (
-    <div className="space-y-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold">Live TV</h2>
-        <Link href="/app/live" className="text-sm text-(--text-dim) hover:text-(--text)">
-          Open guide →
-        </Link>
-      </div>
-      <p className="text-sm text-(--text-dim)">
-        Watch a live channel or open the guide to pin favorites here.
-      </p>
-      <Link
-        href="/app/live"
-        className="inline-flex text-sm text-(--brand-2) hover:underline"
-      >
-        Browse Live TV →
-      </Link>
     </div>
   );
 }

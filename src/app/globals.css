@@ -261,7 +261,7 @@ html.stream-silk-hint .guide-no-epg-play {
   100% { background-position: 400px 0; }
 }
 .skeleton {
-  background: linear-gradient(90deg, #161a24 0%, #1f2532 50%, #161a24 100%);
+  background: linear-gradient(90deg, #1f2230 0%, #2a2e3d 50%, #1f2230 100%);
   background-size: 800px 100%;
   animation: shimmer 1.4s linear infinite;
   border-radius: 0.5rem;

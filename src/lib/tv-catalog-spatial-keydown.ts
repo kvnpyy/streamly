@@ -8,13 +8,11 @@ function focusables(root: HTMLElement): HTMLElement[] {
   ];
 }
 
-function rowIndex(el: HTMLElement): number {
+function rowIndex(el: HTMLElement, root: HTMLElement): number {
   const row = el.closest("[data-tv-shelf-row]");
-  if (!row?.parentElement) return 0;
-  const rows = [
-    ...row.parentElement.querySelectorAll("[data-tv-shelf-row]"),
-  ];
-  return rows.indexOf(row);
+  if (!row) return 0;
+  const rows = [...root.querySelectorAll("[data-tv-shelf-row]")];
+  return rows.indexOf(row as HTMLElement);
 }
 
 function indexInRow(el: HTMLElement): number {
@@ -58,11 +56,11 @@ export function handleTvCatalogSpatialKeyDown(
     return;
   }
 
-  const ri = rowIndex(current);
+  const ri = rowIndex(current, root);
   const ci = indexInRow(current);
   const rows = new Map<number, HTMLElement[]>();
   for (const card of cards) {
-    const r = rowIndex(card);
+    const r = rowIndex(card, root);
     if (!rows.has(r)) rows.set(r, []);
     rows.get(r)!.push(card);
   }

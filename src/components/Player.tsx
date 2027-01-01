@@ -65,6 +65,7 @@ import { useAuth } from "@/store/auth";
 import { useMovieCollection } from "@/hooks/use-movie-collection";
 import { buildMoviePlayUrl } from "@/lib/xtream";
 import { usePlayer, type PlayerSource } from "@/store/player";
+import { recordCatalogSourcesPlayback } from "@/lib/catalog-sources-playback-recent";
 import {
   applyVodResumePersist,
   decidePassiveVodResumePersist,
@@ -3341,6 +3342,26 @@ export function PlayerOverlay() {
                 onFullscreen={fullscreenGestureToggle}
                 onPlaybackFailed={() => {
                   if (embedFallbackEnabled) tryNextPlaybackFallback();
+                }}
+                onEmbedStarted={() => {
+                  if (current) recordCatalogSourcesPlayback(current);
+                }}
+                onEmbedProgress={(sec) => {
+                  if (!creds || !current || current.kind === "live") return;
+                  const resumeKey = vodResumeStorageKey(
+                    browseAccountKey(creds),
+                    current
+                  );
+                  if (!resumeKey) return;
+                  const dur =
+                    current.durationSec != null && current.durationSec > 0
+                      ? current.durationSec
+                      : Math.max(sec + 120, 3600);
+                  applyVodResumePersist(
+                    resumeKey,
+                    decideVodResumePersist(sec, dur)
+                  );
+                  recordCatalogSourcesPlayback(current);
                 }}
               />
             ) : null}

@@ -8,6 +8,7 @@ import {
 import {
   embedMessageKind,
   embedOriginFromUrl,
+  embedPlaybackProgressSec,
   isTrustedEmbedMessage,
 } from "@/lib/stream-sources/embed-events";
 
@@ -19,6 +20,8 @@ type PlayerEmbedSurfaceProps = {
   onBack: () => void;
   onFullscreen: () => void;
   onPlaybackFailed?: () => void;
+  onEmbedProgress?: (seconds: number) => void;
+  onEmbedStarted?: () => void;
 };
 
 export function embedMixedContentBlocked(
@@ -38,6 +41,8 @@ export function PlayerEmbedSurface({
   onBack,
   onFullscreen,
   onPlaybackFailed,
+  onEmbedProgress,
+  onEmbedStarted,
 }: PlayerEmbedSurfaceProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
@@ -66,11 +71,28 @@ export function PlayerEmbedSurface({
     frameRef.current = node;
     if (!node) return;
     const origin = embedOriginFromUrl(src);
+    let started = false;
+    let lastProgressAt = 0;
     const onMessage = (event: MessageEvent) => {
       if (!isTrustedEmbedMessage(event, origin, node.contentWindow)) return;
-      if (embedMessageKind(event.data) !== "error") return;
-      setFailedSrc(src);
-      onPlaybackFailed?.();
+      const kind = embedMessageKind(event.data);
+      if (kind === "error") {
+        setFailedSrc(src);
+        onPlaybackFailed?.();
+        return;
+      }
+      const sec = embedPlaybackProgressSec(event.data);
+      if (sec != null && onEmbedProgress) {
+        const now = Date.now();
+        if (now - lastProgressAt >= 4000) {
+          lastProgressAt = now;
+          onEmbedProgress(sec);
+        }
+      }
+      if (!started && (sec != null || kind === "ended")) {
+        started = true;
+        onEmbedStarted?.();
+      }
     };
     window.addEventListener("message", onMessage);
     const timer = window.setTimeout(() => {
@@ -135,7 +157,10 @@ export function PlayerEmbedSurface({
             referrerPolicy="no-referrer"
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
-            onLoad={() => setLoadedSrc(src)}
+            onLoad={() => {
+              setLoadedSrc(src);
+              onEmbedStarted?.();
+            }}
           />
         ) : null}
         {mixedBlocked ? (

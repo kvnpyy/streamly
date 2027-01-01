@@ -8,6 +8,7 @@ import {
 } from "@/lib/vod-metadata/cinemeta";
 import {
   metadataCacheKey,
+  metadataEpisodesMissingTmdbFields,
   readMetadataCache,
   writeMetadataCache,
 } from "@/lib/vod-metadata/cache";
@@ -73,7 +74,7 @@ export async function resolveVodCatalogMetadata(
 
   const cacheKey = metadataCacheKey({ kind, imdbId, tmdbId, title, year });
   const cached = await readMetadataCache(cacheKey);
-  if (cached) {
+  if (cached && !metadataEpisodesMissingTmdbFields(cached)) {
     return applyNextEpisode(cached, lookup);
   }
 

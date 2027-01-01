@@ -7,6 +7,7 @@ import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { catalogSeriesStreamId } from "@/lib/catalog-sources-resume";
 import { airedEpisodes } from "@/lib/vod-metadata/episode-aired";
 import { lockedSeriesSeason } from "@/lib/series-episodes";
+import { recordCatalogSourcesPlayback } from "@/lib/catalog-sources-playback-recent";
 import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
 import { useAuth } from "@/store/auth";
@@ -84,18 +85,25 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
     setPlayingEpisode(episode);
     setPlayingLabel(result.source.sourceLabel ?? null);
     const tmdbNum = Number(meta.tmdbId) || 0;
-    play({
-      kind: "series",
+    const source = {
+      kind: "series" as const,
       id: tmdbNum,
       streamId: catalogSeriesStreamId(Number(activeSeason), episode),
       title: meta.name ?? "Series",
       subtitle: `S${activeSeason} · E${episode}`,
       poster: meta.poster ?? undefined,
       url: result.source.url,
+      tmdbId: meta.tmdbId ?? undefined,
+      catalogImdbId: meta.imdbId,
+      catalogTmdbId: meta.tmdbId ?? undefined,
+      catalogSeason: Number(activeSeason),
+      catalogEpisode: episode,
       sourceLabel: result.source.sourceLabel,
       embedPlayback: result.source.embedPlayback,
       playbackFallbacks: result.source.playbackFallbacks,
-    });
+    };
+    play(source);
+    recordCatalogSourcesPlayback(source);
   }
 
   if (catalogMeta.isLoading) {

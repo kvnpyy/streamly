@@ -1,0 +1,14 @@
+# D-pad / spatial shift-left proof at 1bd28b5
+
+## Source inspection (scripts/round2-prove-spatial-at-1bd28b5.mjs)
+OK: 1bd28b5 uses parent-local row index (bug); HEAD uses navigation-root row index (fix)
+
+## vitest shift-left (tv-catalog-spatial-keydown.test.ts expectations on 1bd28b5 file)
+[FAIL on 1bd28b5] root param
+[FAIL on 1bd28b5] root-scoped rows
+vitest shift-left would fail on 1bd28b5: 2 assertions
+
+## Playwright TV navigation (strengthened script, built app @ 1bd28b5, port 3025)
+TV navigation failed: [ 'hero-play', 'row1-idx0', 'row2-idx0', 'along-row' ]
+exit 1
+(Row index stays 0 after ArrowDown — D-pad cannot reach row 2.)

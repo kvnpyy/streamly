@@ -71,6 +71,7 @@ export function AppShell({
   const hideCommunityStrip =
     sourcesMode &&
     (pathname === "/app" ||
+      pathname === "/app/search" ||
       pathname.startsWith("/app/movies") ||
       pathname.startsWith("/app/series"));
 
@@ -204,7 +205,7 @@ export function AppShell({
   const mainColumn = (
     <main
       className={cn(
-        "flex-1 min-w-0 min-h-screen flex flex-col",
+        "flex-1 min-w-0 min-h-screen flex flex-col scroll-pt-[calc(3.5rem+env(safe-area-inset-top,0px))]",
         "pb-[var(--mobile-bottom-nav-clearance)] lg:pb-0"
       )}
       style={

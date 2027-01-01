@@ -160,21 +160,38 @@ async function main() {
     { timeout: 8000 }
   ).then(() => true).catch(() => false);
 
+  const shelfRowIndex = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      const row = el?.closest("[data-tv-shelf-row]");
+      if (!row) return -1;
+      const main = document.querySelector("[data-tv-focus-root] main")?.parentElement
+        ?? document.querySelector("[data-tv-focus-root]")
+        ?? document.body;
+      const scope =
+        el?.closest(".space-y-8") ??
+        el?.closest("[data-tv-focus-root]") ??
+        main;
+      return [...scope.querySelectorAll("[data-tv-shelf-row]")].indexOf(row);
+    });
+
   const trail = [heroFocused ? "hero-play" : "hero-miss"];
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(250);
+  const rowIdx1 = await shelfRowIndex();
   const row1 = await page.evaluate(() => {
     const el = document.activeElement;
     return Boolean(el?.closest("[data-tv-shelf-row]") && el?.closest("[data-tv-card-root]"));
   });
-  trail.push(row1 ? "row1" : "no-row1");
+  trail.push(row1 ? `row1-idx${rowIdx1}` : "no-row1");
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(250);
+  const rowIdx2 = await shelfRowIndex();
   const row2 = await page.evaluate(() => {
     const el = document.activeElement;
     return Boolean(el?.closest("[data-tv-shelf-row]") && el?.closest("[data-tv-card-root]"));
   });
-  trail.push(row2 ? "row2" : "no-row2");
+  trail.push(row2 ? `row2-idx${rowIdx2}` : "no-row2");
   await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(200);
   const movedAlong = await page.evaluate(() => {
@@ -183,7 +200,7 @@ async function main() {
   });
   trail.push(movedAlong ? "along-row" : "no-along");
 
-  const ok = heroFocused && row1 && row2 && movedAlong;
+  const ok = heroFocused && row1 && row2 && rowIdx2 >= 2 && movedAlong;
   if (!ok) {
     console.error("TV navigation failed:", trail);
     process.exit(1);

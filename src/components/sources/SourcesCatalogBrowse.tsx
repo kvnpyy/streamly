@@ -11,7 +11,9 @@ import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
 import { useQuery } from "@tanstack/react-query";
 import { CONTINUE_PROGRESS_MIN_SEC } from "@/lib/continue-watching";
-import { usePrefs } from "@/store/preferences";
+import { vodResumeStorageKey } from "@/lib/player-vod-resume";
+import { useAuth } from "@/store/auth";
+import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { useMemo, useRef } from "react";
 import type { MediaShelfItem } from "@/components/MediaShelf";
 
@@ -66,19 +68,19 @@ function BrowseSkeleton({ title }: { title: string }) {
 
 function HeroSkeleton() {
   return (
-    <div className="min-h-[56vh] sm:min-h-[70vh] w-full rounded-none sm:rounded-2xl bg-(--bg-2) animate-pulse" />
+    <div className="min-h-[56vh] sm:min-h-[70vh] w-full rounded-none sm:rounded-2xl skeleton" />
   );
 }
 
 function RowSkeleton() {
   return (
-    <div className="space-y-3 animate-pulse">
-      <div className="h-5 w-36 bg-(--bg-2) rounded" />
+    <div className="space-y-3">
+      <div className="h-5 w-36 skeleton" />
       <div className="flex gap-3 overflow-hidden">
         {Array.from({ length: 7 }).map((_, i) => (
           <div
             key={i}
-            className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] aspect-[2/3] rounded-xl bg-(--bg-2)"
+            className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] aspect-[2/3] rounded-xl skeleton"
           />
         ))}
       </div>
@@ -88,8 +90,13 @@ function RowSkeleton() {
 
 export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
   const focusRootRef = useRef<HTMLDivElement>(null);
+  const creds = useAuth((s) => s.creds);
   const recents = usePrefs((s) => s.recents);
   const vodResumeSec = usePrefs((s) => s.vodResumeSec);
+  const accountKey = useMemo(
+    () => (creds ? browseAccountKey(creds) : undefined),
+    [creds]
+  );
   const { qFilter } = useCatalogBrowseSearch();
   const shelves = useQuery({
     queryKey: ["catalog-sources-shelves", kind],
@@ -142,7 +149,15 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
       const imdbId = (r.meta as { imdbId?: string } | undefined)?.imdbId;
       if (!imdbId?.startsWith("tt")) continue;
       if (kind === "movie") {
-        const sec = vodResumeSec[`movie:${r.id}`] ?? 0;
+        const resumeKey = accountKey
+          ? vodResumeStorageKey(accountKey, {
+              kind: "movie",
+              id: r.id,
+              title: r.name,
+              url: "",
+            })
+          : null;
+        const sec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
         if (sec < CONTINUE_PROGRESS_MIN_SEC) continue;
       }
       out.push({
@@ -155,7 +170,7 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
       if (out.length >= 12) break;
     }
     return out;
-  }, [recents, kind, vodResumeSec]);
+  }, [recents, kind, vodResumeSec, accountKey]);
 
   if (shelves.isLoading && !searching) {
     return <BrowseSkeleton title={title} />;
@@ -177,7 +192,7 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
           </div>
         ) : null}
 
-        <div className="relative z-[1] pt-1">
+        <div className="relative z-[1] pt-1 scroll-mt-[calc(3.5rem+env(safe-area-inset-top,0px)+0.5rem)]">
           <h1 className="sr-only">{title}</h1>
           {!searching ? (
             <p className="text-sm text-(--text-dim) mb-6 max-w-2xl min-h-[2.5rem]">
@@ -253,8 +268,12 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
                   }))}
                 />
               </section>
-              {(shelves.data?.genreShelves ?? []).map((row) => (
-                <section key={row.genre} data-tv-shelf-row>
+              {(shelves.data?.genreShelves ?? []).map((row, genreIdx) => (
+                <section
+                  key={row.genre}
+                  data-tv-shelf-row
+                  className={genreIdx > 0 ? "[content-visibility:auto] [contain-intrinsic-size:auto_320px]" : undefined}
+                >
                   <MediaShelf
                     title={row.genre}
                     hoverPreview

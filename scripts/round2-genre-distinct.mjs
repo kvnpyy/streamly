@@ -21,8 +21,12 @@ async function main() {
   await page.waitForTimeout(4000);
   const action = await firstTitleInSection(page, "Action");
   const comedy = await firstTitleInSection(page, "Comedy");
-  if (!action || !comedy || action === comedy) {
-    console.error("Genre rows not distinct:", { action, comedy });
+  if (!action || !comedy) {
+    console.error("Genre rows missing titles:", { action, comedy });
+    process.exit(1);
+  }
+  if (action === comedy) {
+    console.error("Genre rows not distinct (same first title):", { action, comedy });
     process.exit(1);
   }
   console.log("round2-genre-distinct OK", { action, comedy });

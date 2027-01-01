@@ -25,6 +25,11 @@ export type PlayerSource = {
   durationSec?: number;
   /** TMDB movie id when the panel or collection lookup already knows it. */
   tmdbId?: string;
+  /** Sources catalog ids for continue-watching + embed resume. */
+  catalogImdbId?: string;
+  catalogTmdbId?: string;
+  catalogSeason?: number;
+  catalogEpisode?: number;
   /** Admin multi-source resolver — label for the active stream URL. */
   sourceLabel?: string;
   /** Remaining URLs to try when playback fails (admin resolver + playlist fallback). */

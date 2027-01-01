@@ -3,6 +3,7 @@
 import { CatalogImdbDetailLayout } from "@/components/sources/CatalogImdbDetailLayout";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
+import { recordCatalogSourcesPlayback } from "@/lib/catalog-sources-playback-recent";
 import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
 import { useAuth } from "@/store/auth";
@@ -53,17 +54,22 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
       return;
     }
     setPlayingLabel(result.source.sourceLabel ?? null);
-    play({
-      kind: "movie",
-      id: favoriteId,
+    const source = {
+      kind: "movie" as const,
+      id: favoriteId || Number(meta.tmdbId) || 0,
       title: meta.name ?? "Movie",
       subtitle: meta.year ?? undefined,
       poster: meta.poster ?? undefined,
       url: result.source.url,
+      tmdbId: meta.tmdbId ?? undefined,
+      catalogImdbId: meta.imdbId,
+      catalogTmdbId: meta.tmdbId ?? undefined,
       sourceLabel: result.source.sourceLabel,
       embedPlayback: result.source.embedPlayback,
       playbackFallbacks: result.source.playbackFallbacks,
-    });
+    };
+    play(source);
+    recordCatalogSourcesPlayback(source);
   }
 
   if (catalogMeta.isLoading) {

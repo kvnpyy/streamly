@@ -93,6 +93,9 @@ function CatalogBillboardSlideView({
             data-catalog-billboard-backdrop
             src={backdropSrc}
             alt=""
+            sizes="100vw"
+            loading="eager"
+            decoding="async"
             className="absolute inset-0 size-full object-cover"
             fetchPriority="high"
           />

@@ -17,7 +17,7 @@ async function measureCls(page, path) {
       }
     });
     observer.observe({ type: "layout-shift", buffered: true });
-    await new Promise((r) => setTimeout(r, 4500));
+    await new Promise((r) => setTimeout(r, 5500));
     observer.disconnect();
     return value;
   });

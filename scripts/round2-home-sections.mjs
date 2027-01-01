@@ -11,15 +11,14 @@ async function main() {
   await applyRound2Mocks(page);
   await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(4500);
-  const sections = [
+  const required = [
     "continue-watching",
     "trending-movies",
     "trending-shows",
     "top-10",
-    "live-tv",
   ];
   const missing = [];
-  for (const id of sections) {
+  for (const id of required) {
     const ok = (await page.locator(`[data-home-section="${id}"]`).count()) > 0;
     if (!ok) missing.push(id);
   }
@@ -27,7 +26,19 @@ async function main() {
     console.error("Home missing sections:", missing.join(", "));
     process.exit(1);
   }
-  console.log("round2-home-sections OK");
+  const liveTv = (await page.locator('[data-home-section="live-tv"]').count()) > 0;
+  const genreHeadings = await page.locator('[data-home-section="genre"] h2').allTextContents();
+  const hasSplitGenre =
+    genreHeadings.some((t) => /Movies$/i.test(t)) &&
+    genreHeadings.some((t) => /Shows$/i.test(t));
+  if (!hasSplitGenre) {
+    console.error("Home genre rows missing Movies vs Shows labels:", genreHeadings);
+    process.exit(1);
+  }
+  console.log(
+    "round2-home-sections OK",
+    liveTv ? "(live-tv visible)" : "(live-tv hidden, no lineup)"
+  );
   await browser.close();
 }
 

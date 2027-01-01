@@ -1,0 +1,767 @@
+# round2-checks BEFORE (21c3507)
+# cwd: /agent/repos/streamly-round2-before
+# date: 2027-01-01T07:26:09.325Z
+# origin: http://127.0.0.1:3032
+
+[FAIL] vitest-round2-shift-left (exit 1)
+--- vitest-round2-shift-left output ---
+
+> iptv-player@0.16.3 test
+> vitest run src/app/app/search/search-catalog-total.shift-left.test.ts src/lib/stream-sources/catalog-genre-shelf-path.test.ts src/components/sources/CatalogSimilarImdbShelf.test.tsx src/lib/catalog-episode-airdate.shift-left.test.ts src/app/api/admin/me/admin-nonadmin.shift-left.test.ts
+
+
+ RUN  v4.1.5 /agent/repos/streamly-round2-before
+
+ ❯ src/lib/catalog-episode-airdate.shift-left.test.ts (1 test | 1 failed) 21ms
+     × formats episode dates before rendering 19ms
+ ❯ src/app/app/search/search-catalog-total.shift-left.test.ts (1 test | 1 failed) 17ms
+     × counts catalog movie and series results in the search total 16ms
+ ❯ src/lib/stream-sources/catalog-genre-shelf-path.test.ts (0 test)
+ ❯ src/app/api/admin/me/admin-nonadmin.shift-left.test.ts (1 test | 1 failed) 6ms
+     × returns 200 with admin flag instead of 404 for non-admin 5ms
+ ❯ src/components/sources/CatalogSimilarImdbShelf.test.tsx (1 test | 1 failed) 20ms
+     × labels the row "More like this" 19ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/stream-sources/catalog-genre-shelf-path.test.ts [ src/lib/stream-sources/catalog-genre-shelf-path.test.ts ]
+Error: Cannot find package '@/lib/stream-sources/genre-shelf-catalog' imported from /agent/repos/streamly-round2-before/src/lib/stream-sources/catalog-genre-shelf-path.test.ts
+ ❯ src/lib/stream-sources/catalog-genre-shelf-path.test.ts:5:1
+      3| import { fileURLToPath } from "node:url";
+      4| import { describe, expect, it } from "vitest";
+      5| import { genreShelfCatalogSlug } from "@/lib/stream-sources/genre-shel…
+       | ^
+      6|
+      7| const here = path.dirname(fileURLToPath(import.meta.url));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/catalog-episode-airdate.shift-left.test.ts > catalog episode air date formatting (round2 shift-left) > formats episode dates before rendering
+AssertionError: expected '"use client";\n\nimport { CatalogSeas…' to contain 'formatCatalogEpisodeAirDate'
+
+- Expected
++ Received
+
+- formatCatalogEpisodeAirDate
++ "use client";
++
++ import { CatalogSeasonPicker } from "@/components/catalog/CatalogSeasonPicker";
++ import type { EnrichedEpisode } from "@/lib/vod-metadata/types";
++ import {
++   catalogEpisodeProgressPct,
++   catalogSeriesEpisodeResumeKey,
++ } from "@/lib/catalog-sources-resume";
++ import { CONTINUE_PROGRESS_MIN_SEC } from "@/lib/continue-watching";
++ import { buildImageProxy } from "@/lib/xtream";
++ import { browseAccountKey } from "@/store/preferences";
++ import { useAuth } from "@/store/auth";
++ import { usePrefs } from "@/store/preferences";
++ import { Play } from "lucide-react";
++ import { cn } from "@/lib/utils";
++
++ function formatEpisodeRuntime(minutes?: number | null): string | null {
++   if (minutes == null || !Number.isFinite(minutes) || minutes <= 0) return null;
++   const h = Math.floor(minutes / 60);
++   const m = minutes % 60;
++   if (h > 0 && m > 0) return `${h}h ${m}m`;
++   if (h > 0) return `${h}h`;
++   return `${m}m`;
++ }
++
++ function formatAirDate(released?: string): string | null {
++   if (!released?.trim()) return null;
++   const d = released.trim();
++   if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
++     try {
++       return new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
++         month: "short",
++         day: "numeric",
++         year: "numeric",
++       });
++     } catch {
++       return d;
++     }
++   }
++   return d;
++ }
++
++ type CatalogSourcesEpisodeListProps = {
++   imdbId: string;
++   tmdbId: string | null;
++   seriesBackdrop?: string | null;
++   seriesPoster?: string | null;
++   seasons: string[];
++   activeSeason: string;
++   onSeasonChange: (season: string) => void;
++   episodes: EnrichedEpisode[];
++   onPlayEpisode: (episode: number) => void;
++   playDisabled?: boolean;
++   playingEpisode?: number | null;
++ };
++
++ export function CatalogSourcesEpisodeList({
++   tmdbId,
++   seriesBackdrop,
++   seriesPoster,
++   seasons,
++   activeSeason,
++   onSeasonChange,
++   episodes,
++   onPlayEpisode,
++   playDisabled,
++   playingEpisode,
++ }: CatalogSourcesEpisodeListProps) {
++   const creds = useAuth((s) => s.creds);
++   const accountKey = creds ? browseAccountKey(creds) : undefined;
++   const vodResumeSec = usePrefs((s) => s.vodResumeSec);
++
++   const stillFallback =
++     buildImageProxy(seriesBackdrop || seriesPoster) ?? undefined;
++
++   return (
++     <div className="mt-8 space-y-4" data-catalog-episodes>
++       <h2 className="text-lg font-semibold">Episodes</h2>
++       <CatalogSeasonPicker
++         seasons={seasons}
++         value={activeSeason}
++         onChange={onSeasonChange}
++       />
++       <ul className="space-y-3">
++         {episodes.map((ep) => {
++           const thumbSrc =
++             buildImageProxy(ep.thumbnail) ?? stillFallback ?? undefined;
++           const runtime = formatEpisodeRuntime(ep.runtimeMinutes);
++           const airDate = formatAirDate(ep.released);
++           const resumeKey = catalogSeriesEpisodeResumeKey(
++             accountKey,
++             tmdbId,
++             ep.season,
++             ep.episode
++           );
++           const resumeSec = resumeKey ? (vodResumeSec[resumeKey] ?? 0) : 0;
++           const progressPct = catalogEpisodeProgressPct(
++             resumeSec,
++             ep.runtimeMinutes
++           );
++           const showProgress =
++             progressPct != null && resumeSec >= CONTINUE_PROGRESS_MIN_SEC;
++
++           return (
++             <li
++               key={`${ep.season}-${ep.episode}`}
++               data-catalog-episode-row
++               className="card overflow-hidden"
++             >
++               <div className="flex flex-col sm:flex-row gap-0 sm:gap-4">
++                 <div className="relative shrink-0 w-full sm:w-52 md:w-60 aspect-video sm:aspect-video bg-(--bg-3)">
++                   {thumbSrc ? (
++                     /* eslint-disable-next-line @next/next/no-img-element */
++                     <img
++                       src={thumbSrc}
++                       alt=""
++                       className="size-full object-cover"
++                       loading="lazy"
++                     />
++                   ) : (
++                     <div className="size-full bg-gradient-to-br from-(--bg-2) to-(--bg-3)" />
++                   )}
++                   <span className="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">
++                     E{ep.episode}
++                   </span>
++                   {showProgress ? (
++                     <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
++                       <div
++                         className="h-full bg-(--brand)"
++                         style={{ width: `${progressPct}%` }}
++                       />
++                     </div>
++                   ) : null}
++                 </div>
++                 <div className="flex flex-1 flex-col gap-2 p-4 sm:py-3 sm:pr-4 min-w-0">
++                   <div className="flex flex-wrap items-start justify-between gap-2">
++                     <div className="min-w-0 flex-1">
++                       <p className="font-semibold text-base leading-snug">
++                         {ep.title || `Episode ${ep.episode}`}
++                       </p>
++                       <p className="text-xs text-(--text-dim) mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
++                         <span>
++                           Season {ep.season} · Episode {ep.episode}
++                         </span>
++                         {runtime ? <span>{runtime}</span> : null}
++                         {airDate ? <span>{airDate}</span> : null}
++                       </p>
++                     </div>
++                     <button
++                       type="button"
++                       data-tv-card-root
++                       disabled={playDisabled}
++                       onClick={() => onPlayEpisode(ep.episode)}
++                       className={cn(
++                         "inline-flex items-center justify-center gap-2 min-h-10 px-4 rounded-xl btn-brand text-sm font-medium shrink-0",
++                         playingEpisode === ep.episode && "opacity-90"
++                       )}
++                     >
++                       <Play className="size-4 fill-white" aria-hidden />
++                       Play
++                     </button>
++                   </div>
++                   {ep.overview ? (
++                     <p className="text-sm text-(--text-dim) leading-relaxed line-clamp-2">
++                       {ep.overview}
++                     </p>
++                   ) : null}
++                 </div>
++               </div>
++             </li>
++           );
++         })}
++       </ul>
++     </div>
++   );
++ }
+
+ ❯ src/lib/catalog-episode-airdate.shift-left.test.ts:14:17
+     12|   it("formats episode dates before rendering", () => {
+     13|     const src = readFileSync(episodeList, "utf8");
+     14|     expect(src).toContain("formatCatalogEpisodeAirDate");
+       |                 ^
+     15|   });
+     16| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  src/components/sources/CatalogSimilarImdbShelf.test.tsx > CatalogSimilarImdbShelf > labels the row "More like this"
+AssertionError: expected '<div data-catalog-more-like-this="tru…' not to match />\s*Because you watched\s*</
+
+- Expected:
+/>\s*Because you watched\s*</
+
++ Received:
+"<div data-catalog-more-like-this=\"true\" class=\"mt-8\"><section><div class=\"flex items-end justify-between mb-3 px-0\"><div><p class=\"text-[11px] font-semibold uppercase tracking-widest text-(--brand-2) mb-0.5\">More like this</p><h2 class=\"text-base font-bold text-(--text) leading-tight\">Because you watched</h2></div></div><div class=\"relative group/shelf\"><div class=\"flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 scrollbar-hide snap-x snap-mandatory scroll-smooth\" style=\"-webkit-overflow-scrolling:touch\"><div class=\"shrink-0 w-[clamp(6.75rem,30vw,10rem)] max-sm:w-[30vw] max-sm:min-w-[6.5rem] max-sm:max-w-[7.25rem] snap-start snap-always\"><a data-tv-card-root=\"true\" tabindex=\"0\" class=\"block focus-ring rounded-2xl [&amp;:focus-visible]:relative [&amp;:focus-visible]:z-[1]\" href=\"/app/movies/tt0137523\"><div class=\"group relative card overflow-hidden transition-all hover:border-(--line-2) hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.6)] focus-within:border-(--line-2) focus-within:-translate-y-0.5 focus-within:shadow-[0_18px_40px_-20px_rgba(124,92,255,0.45)] [@media(hover:hover)]:hover:scale-[1.02] focus-within:scale-[1.02]\"><div class=\"relative aspect-[2/3] overflow-hidden\"><div class=\"absolute inset-0\" style=\"background:linear-gradient(145deg, hsl(190,35%,18%) 0%, hsl(250,25%,12%) 100%)\"></div><div class=\"absolute inset-0 grid place-items-center pointer-events-none\"><span class=\"text-3xl font-bold select-none\" style=\"color:hsl(190,50%,65%)\">FC</span></div><div class=\"absolute inset-0 bg-gradient-to-t from-black/85 via-black/0 to-black/0 opacity-90\"></div><div class=\"absolute top-2 left-2 flex gap-1.5\"></div><div class=\"absolute inset-x-0 bottom-0 p-3 transition-all translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100\"><span class=\"inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg btn-brand\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-play size-3.5 fill-white\" aria-hidden=\"true\"><path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"></path></svg> Watch</span></div></div><div class=\"p-3\"><div class=\"text-sm font-medium text-(--text) line-clamp-1\">Fight Club</div><div class=\"text-xs text-(--text-muted) line-clamp-1 mt-0.5\">1999</div></div></div></a></div></div></div></section></div>"
+
+ ❯ src/components/sources/CatalogSimilarImdbShelf.test.tsx:20:22
+     18|     );
+     19|     expect(html).toMatch(/>\s*More like this\s*</);
+     20|     expect(html).not.toMatch(/>\s*Because you watched\s*</);
+       |                      ^
+     21|   });
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  src/app/app/search/search-catalog-total.shift-left.test.ts > Sources search total includes catalog hits (round2 shift-left) > counts catalog movie and series results in the search total
+AssertionError: expected '"use client";\n\nimport { ChannelTile…' to contain 'searchResultsTotal'
+
+- Expected
++ Received
+
+- searchResultsTotal
++ "use client";
++
++ import { ChannelTile } from "@/components/ChannelTile";
++ import { VirtualChannelTileGrid } from "@/components/VirtualChannelTileGrid";
++ import { TvSearchPanel } from "@/components/TvSearchPanel";
++ import { MediaCard } from "@/components/MediaCard";
++ import { VirtualMediaCatalogGrid } from "@/components/VirtualMediaCatalogGrid";
++ import { SectionHeader, SkeletonGrid } from "@/components/SectionHeader";
++ import { useTvBrowser } from "@/components/TvBrowserProvider";
++ import { useCatalogPlay } from "@/hooks/use-catalog-play";
++ import { OnAirSearchResults } from "@/components/OnAirSearchResults";
++ import { useGlobalProgrammeSearch } from "@/hooks/use-global-programme-search";
++ import { useOnAirSearch } from "@/hooks/use-on-air-search";
++ import {
++   seriesCatalogSearchQueryOptions,
++   vodCatalogSearchQueryOptions,
++ } from "@/lib/catalog-items-search";
++ import { liveChannelSearchQueryOptions } from "@/lib/live-catalog-search";
++ import { EMPTY_LIVE_STREAMS } from "@/lib/live-browse-streams";
++ import { buildLiveChannelIndex } from "@/lib/live-channel-index";
++ import { isLiveProgrammeSearchEnabled } from "@/lib/live-epg-policy";
++ import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
++ import { useSlashFocusSearch } from "@/lib/use-slash-focus-search";
++ import { looksAdult, parsePositiveRouteId } from "@/lib/utils";
++ import {
++   buildLiveFlipPlaylist,
++   liveStreamToPlayerSource,
++ } from "@/lib/live-flip-playlist";
++ import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
++ import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
++ import { useAuth } from "@/store/auth";
++ import { usePlayer } from "@/store/player";
++ import { usePrefs } from "@/store/preferences";
++ import { useQuery } from "@tanstack/react-query";
++ import { useSearchParams } from "next/navigation";
++ import { Suspense, useDeferredValue, useMemo, useRef } from "react";
++
++ const MAX_PER_SECTION = 48;
++
++ function SearchInner() {
++   const sp = useSearchParams();
++   const q = sp.get("q") ?? "";
++   const tv = useTvBrowser();
++   const slashRef = useRef<HTMLInputElement>(null);
++   useSlashFocusSearch(slashRef);
++
++   const creds = useAuth((s) => s.creds)!;
++   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
++   const { play } = usePlayer();
++   const { playMovie, movieDetailHref, seriesDetailHref } = useCatalogPlay();
++   const { isFavorite, toggleFavorite, addRecent, hideAdult, parentalUnlocked } =
++     usePrefs();
++   const safe = hideAdult && !parentalUnlocked;
++
++   const f = q.trim().toLowerCase();
++   const searchEnabled = f.length >= MIN_SEARCH_QUERY_LEN;
++
++   const liveSearch = useQuery(
++     liveChannelSearchQueryOptions(
++       creds,
++       f,
++       "all",
++       undefined,
++       searchEnabled,
++       safe,
++       true
++     )
++   );
++   const vodSearch = useQuery(
++     vodCatalogSearchQueryOptions(creds, f, searchEnabled && !sourcesMode)
++   );
++   const seriesSearch = useQuery(
++     seriesCatalogSearchQueryOptions(creds, f, searchEnabled && !sourcesMode)
++   );
++
++   const catalogMovieSearch = useQuery({
++     queryKey: ["catalog-sources-search", "movie", f],
++     enabled: sourcesMode && searchEnabled,
++     queryFn: async () => {
++       const res = await fetch(`/api/catalog-sources/search?kind=movie&q=${encodeURIComponent(f)}`, { cache: "no-store" });
++       if (!res.ok) return { items: [] as CatalogSourcesBrowseItem[] };
++       return res.json() as Promise<{ items: CatalogSourcesBrowseItem[] }>;
++     },
++   });
++   const catalogSeriesSearch = useQuery({
++     queryKey: ["catalog-sources-search", "series", f],
++     enabled: sourcesMode && searchEnabled,
++     queryFn: async () => {
++       const res = await fetch(`/api/catalog-sources/search?kind=series&q=${encodeURIComponent(f)}`, { cache: "no-store" });
++       if (!res.ok) return { items: [] as CatalogSourcesBrowseItem[] };
++       return res.json() as Promise<{ items: CatalogSourcesBrowseItem[] }>;
++     },
++   });
++
++
++   const liveScanPool =
++     liveSearch.data?.scanPool ?? liveSearch.data?.matches ?? EMPTY_LIVE_STREAMS;
++
++   const liveChannelIndex = useMemo(() => {
++     if (!searchEnabled || !liveScanPool.length) return null;
++     return buildLiveChannelIndex(liveScanPool);
++   }, [liveScanPool, searchEnabled]);
++
++   const filteredLiveByName = useMemo(() => {
++     if (!searchEnabled) return [];
++     const matched = liveSearch.data?.matches ?? [];
++     const out: typeof matched = [];
++     for (const s of matched) {
++       if (out.length >= MAX_PER_SECTION) break;
++       if (safe && looksAdult({ name: s.name, is_adult: s.is_adult })) continue;
++       out.push(s);
++     }
++     return out;
++   }, [liveSearch.data?.matches, safe, searchEnabled]);
++
++   const { liveMatches, programmeScanning, programmeTitles } =
++     useGlobalProgrammeSearch(
++       creds,
++       f,
++       filteredLiveByName,
++       liveChannelIndex,
++       searchEnabled && isLiveProgrammeSearchEnabled()
++     );
++
++   const onAir = useOnAirSearch(creds, f, "all", undefined, safe);
++   const onAirIds = useMemo(() => {
++     const ids = new Set<number>();
++     for (const match of onAir.data?.matches ?? []) ids.add(match.stream.stream_id);
++     return ids;
++   }, [onAir.data?.matches]);
++
++   const filteredLive = useMemo(() => {
++     if (!searchEnabled) return [];
++     const out: typeof liveMatches = [];
++     for (const stream of liveMatches) {
++       if (onAirIds.has(stream.stream_id)) continue;
++       out.push(stream);
++       if (out.length >= MAX_PER_SECTION) break;
++     }
++     return out;
++   }, [liveMatches, onAirIds, searchEnabled]);
++
++   const filteredVod = useMemo(() => {
++     if (!searchEnabled) return [];
++     const rows = vodSearch.data?.items ?? [];
++     const out: typeof rows = [];
++     for (const s of rows) {
++       if (parsePositiveRouteId(s.stream_id) == null) continue;
++       if (safe && looksAdult({ name: s.name, is_adult: s.is_adult })) continue;
++       out.push(s);
++       if (out.length >= MAX_PER_SECTION) break;
++     }
++     return out;
++   }, [vodSearch.data?.items, safe, searchEnabled]);
++
++   const filteredSeries = useMemo(() => {
++     if (!searchEnabled) return [];
++     const rows = seriesSearch.data?.items ?? [];
++     const out: typeof rows = [];
++     for (const s of rows) {
++       if (parsePositiveRouteId(s.series_id) == null) continue;
++       if (safe && looksAdult({ name: s.name })) continue;
++       out.push(s);
++       if (out.length >= MAX_PER_SECTION) break;
++     }
++     return out;
++   }, [seriesSearch.data?.items, safe, searchEnabled]);
++
++   const deferredLive = useDeferredValue(filteredLive);
++   const deferredVod = useDeferredValue(filteredVod);
++   const deferredSeries = useDeferredValue(filteredSeries);
++
++   const catalogLoading =
++     searchEnabled &&
++     (liveSearch.isFetching || vodSearch.isFetching || seriesSearch.isFetching);
++
++   const loading = catalogLoading && deferredLive.length + deferredVod.length + deferredSeries.length === 0;
++
++   const onAirCount = onAir.data?.matches.length ?? 0;
++   const guidePending = searchEnabled && onAir.isLoading;
++
++   const total =
++     onAirCount +
++     deferredLive.length +
++     deferredVod.length +
++     deferredSeries.length;
++
++   return (
++     <div className="space-y-3 sm:space-y-5">
++       <SectionHeader
++         compact
++         hideDescriptionOnMobile
++         eyebrow="Find anything"
++         title="Search"
++         description={
++           tv
++             ? "Type a show, event, or channel. Matches appear as you search."
++             : "Search a show or event to see which channel has it on. Movies and series are here too."
++         }
++       />
++
++       {tv ? <TvSearchPanel className="scroll-mt-4" /> : null}
++
++       {!f ? (
++         <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 sm:py-8 text-center text-sm text-(--text-muted)">
++           {tv
++             ? "Enter a title in the search box above to see matches here."
++             : "Type in the search bar at the top of the screen to see matches here."}
++         </div>
++       ) : f.length < MIN_SEARCH_QUERY_LEN ? (
++         <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 text-center text-sm text-(--text-muted)">
++           Type at least {MIN_SEARCH_QUERY_LEN} characters to search the catalog.
++         </div>
++       ) : liveSearch.isError || vodSearch.isError || seriesSearch.isError ? (
++         <div className="space-y-6">
++           <OnAirSearchResults creds={creds} query={f} />
++           <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 text-center text-sm text-(--text-muted) space-y-3">
++           <p>Search couldn’t load completely. Check your connection and retry.</p>
++           <button
++             type="button"
++             onClick={() => {
++               void liveSearch.refetch();
++               void vodSearch.refetch();
++               void seriesSearch.refetch();
++             }}
++             className="h-9 px-4 rounded-xl btn-brand text-sm font-medium"
++           >
++             Retry search
++           </button>
++           </div>
++         </div>
++       ) : loading ? (
++         <div className="space-y-8" aria-busy="true">
++           {guidePending ? (
++             <p className="text-xs text-(--text-muted)" role="status">
++               Checking the TV guide for what’s on…
++             </p>
++           ) : null}
++           <section>
++             <div className="skeleton h-4 w-24 rounded mb-3" />
++             <SkeletonGrid count={8} variant="tile" />
++           </section>
++           <section>
++             <div className="skeleton h-4 w-24 rounded mb-3" />
++             <SkeletonGrid count={12} />
++           </section>
++         </div>
++       ) : total === 0 && !programmeScanning && !guidePending ? (
++         <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 sm:py-8 text-center text-sm text-(--text-muted)">
++           No results for “{q}”.
++         </div>
++       ) : (
++         <div className="space-y-6 sm:space-y-8 scroll-mt-4">
++           <OnAirSearchResults creds={creds} query={f} />
++           {(deferredLive.length > 0 || programmeScanning) && (
++             <section aria-busy={programmeScanning}>
++               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
++                 Channels ({deferredLive.length}
++                 {programmeScanning ? "+" : ""})
++                 {programmeScanning ? (
++                   <span className="normal-case tracking-normal text-(--text-dim) ml-2">
++                     scanning programmes…
++                   </span>
++                 ) : null}
++               </h3>
++               {deferredLive.length > 0 ? (
++                 <VirtualChannelTileGrid
++                   items={deferredLive}
++                   itemKey={(c) => c.stream_id}
++                   renderItem={(c) => (
++                     <ChannelTile
++                       number={c.num}
++                       name={c.name}
++                       icon={c.stream_icon}
++                       nowPlaying={programmeTitles.get(c.stream_id)}
++                       isFavorite={isFavorite("live", c.stream_id)}
++                       onToggleFavorite={() =>
++                         toggleFavorite({
++                           kind: "live",
++                           id: c.stream_id,
++                           name: c.name,
++                           icon: c.stream_icon,
++                           ...(c.direct_source?.trim()
++                             ? { meta: { direct_source: c.direct_source.trim() } }
++                             : {}),
++                         })
++                       }
++                       onClick={() => {
++                         play(liveStreamToPlayerSource(creds, c), {
++                           playlist: buildLiveFlipPlaylist(creds, deferredLive),
++                         });
++                         addRecent({
++                           kind: "live",
++                           id: c.stream_id,
++                           name: c.name,
++                           icon: c.stream_icon,
++                           ...(c.direct_source?.trim()
++                             ? { meta: { direct_source: c.direct_source.trim() } }
++                             : {}),
++                         });
++                       }}
++                     />
++                   )}
++                 />
++               ) : (
++                 <SkeletonGrid count={6} variant="tile" />
++               )}
++             </section>
++           )}
++
++           {sourcesMode && (catalogMovieSearch.data?.items.length ?? 0) > 0 && (
++             <section>
++               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
++                 Movies ({catalogMovieSearch.data?.items.length})
++               </h3>
++               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
++                 {(catalogMovieSearch.data?.items ?? []).map((m) => (
++                   <MediaCard
++                     key={m.imdbId}
++                     href={`/app/movies/${m.imdbId}`}
++                     poster={m.poster}
++                     title={m.title}
++                     subtitle={m.year}
++                     rating={m.rating}
++                   />
++                 ))}
++               </div>
++             </section>
++           )}
++
++           {sourcesMode && (catalogSeriesSearch.data?.items.length ?? 0) > 0 && (
++             <section>
++               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
++                 Series ({catalogSeriesSearch.data?.items.length})
++               </h3>
++               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
++                 {(catalogSeriesSearch.data?.items ?? []).map((s) => (
++                   <MediaCard
++                     key={s.imdbId}
++                     href={`/app/series/${s.imdbId}`}
++                     poster={s.poster}
++                     title={s.title}
++                     subtitle={s.year}
++                     rating={s.rating}
++                   />
++                 ))}
++               </div>
++             </section>
++           )}
++
++           {!sourcesMode && deferredVod.length > 0 && (
++             <section>
++               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
++                 Movies ({deferredVod.length})
++               </h3>
++               <VirtualMediaCatalogGrid
++                 items={deferredVod}
++                 maxItems={MAX_PER_SECTION}
++                 revision={f}
++                 renderItem={(m) => {
++                   const href = movieDetailHref(m);
++                   return (
++                     <MediaCard
++                       onClick={() => playMovie(m)}
++                       detailHref={href}
++                       poster={m.stream_icon}
++                       title={m.name}
++                       subtitle={m.year}
++                       rating={m.rating}
++                       isFavorite={isFavorite("movie", m.stream_id)}
++                       onToggleFavorite={() =>
++                         toggleFavorite({
++                           kind: "movie",
++                           id: m.stream_id,
++                           name: m.name,
++                           icon: m.stream_icon,
++                         })
++                       }
++                     />
++                   );
++                 }}
++                 itemKey={(m) => parsePositiveRouteId(m.stream_id) ?? m.stream_id}
++               />
++             </section>
++           )}
++
++           {!sourcesMode && deferredSeries.length > 0 && (
++             <section>
++               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
++                 Series ({deferredSeries.length})
++               </h3>
++               <VirtualMediaCatalogGrid
++                 items={deferredSeries}
++                 maxItems={MAX_PER_SECTION}
++                 revision={f}
++                 renderItem={(s) => {
++                   const sid = parsePositiveRouteId(s.series_id)!;
++                   const href = seriesDetailHref(s);
++                   return (
++                     <MediaCard
++                       href={href ?? `/app/series/${sid}`}
++                       poster={s.cover}
++                       title={s.name}
++                       subtitle={s.year}
++                       rating={s.rating}
++                       isFavorite={isFavorite("series", sid)}
++                       onToggleFavorite={() =>
++                         toggleFavorite({
++                           kind: "series",
++                           id: sid,
++                           name: s.name,
++                           icon: s.cover,
++                         })
++                       }
++                     />
++                   );
++                 }}
++                 itemKey={(s) => parsePositiveRouteId(s.series_id) ?? s.series_id}
++               />
++             </section>
++           )}
++         </div>
++       )}
++     </div>
++   );
++ }
++
++ export default function SearchPage() {
++   return (
++     <Suspense fallback={<div className="text-(--text-muted) text-sm">Loading…</div>}>
++       <SearchInner />
++     </Suspense>
++   );
++ }
++
+
+ ❯ src/app/app/search/search-catalog-total.shift-left.test.ts:14:17
+     12|   it("counts catalog movie and series results in the search total", ()…
+     13|     const src = readFileSync(searchPage, "utf8");
+     14|     expect(src).toContain("searchResultsTotal");
+       |                 ^
+     15|     expect(src).toContain("catalogMovies: catalogMovieCount");
+     16|     expect(src).toContain("catalogSeries: catalogSeriesCount");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/app/api/admin/me/admin-nonadmin.shift-left.test.ts > non-admin /api/admin/me (round2 shift-left) > returns 200 with admin flag instead of 404 for non-admin
+AssertionError: expected 'import { auth } from "@/auth";\nimpor…' not to match /status:\s*404/
+
+- Expected:
+/status:\s*404/
+
++ Received:
+"import { auth } from \"@/auth\";
+import { adminJson } from \"@/lib/admin-http\";
+import { resolveStreamlyAdminFromDb } from \"@/lib/streamly-admin\";
+
+export const runtime = \"nodejs\";
+export const dynamic = \"force-dynamic\";
+
+/** Whether the signed-in user may open the Admin Panel (UI gating only). */
+export async function GET() {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return adminJson({ error: \"Unauthorized\" }, { status: 401 });
+  }
+  const admin = await resolveStreamlyAdminFromDb(session);
+  if (!admin) {
+    return adminJson({ error: \"Not found\" }, { status: 404 });
+  }
+  return adminJson({ ok: true, admin: true });
+}"
+
+ ❯ src/app/api/admin/me/admin-nonadmin.shift-left.test.ts:12:21
+     10|     const src = readFileSync(route, "utf8");
+     11|     expect(src).toMatch(/ok:\s*true,\s*admin:/);
+     12|     expect(src).not.toMatch(/status:\s*404/);
+       |                     ^
+     13|     expect(src).not.toContain("Not found");
+     14|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  4 failed (4)
+   Start at  07:26:11
+   Duration  480ms (transform 246ms, setup 0ms, import 412ms, tests 64ms, environment 0ms)
+
+
+[PASS] round2-search-results
+[FAIL] ui-audit-tv-navigation (exit 1)
+--- ui-audit-tv-navigation output ---
+TV navigation failed: [ 'hero-play', 'no-row1', 'no-row2', 'no-along' ]
+
+[FAIL] round2-home-sections (exit 1)
+--- round2-home-sections output ---
+Home missing sections: continue-watching, trending-movies, trending-shows, top-10, live-tv
+
+[PASS] round2-admin-console
+[FAIL] round2-cls (exit 1)
+--- round2-cls output ---
+CLS 0.219 on desktop exceeds 0.1
+
+
+Summary: 2 passed, 4 failed (6 steps)

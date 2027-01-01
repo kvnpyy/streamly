@@ -8,6 +8,7 @@ import {
   isHomeAutoRichDisabled,
 } from "@/lib/home-performance";
 import { scheduleLiveBrowseUiReady } from "@/lib/live-page-performance";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useAuth } from "@/store/auth";
@@ -32,6 +33,7 @@ const HomePageRich = dynamic(
 export default function HomePage() {
   const creds = useAuth((s) => s.creds);
   const tvSimple = useTvSimpleMode();
+  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const interactiveReady = useDeferredMount(160, 2_200);
   const [showRich, setShowRich] = useState(false);
 
@@ -46,6 +48,15 @@ export default function HomePage() {
   }, [tvSimple, showRich, interactiveReady]);
 
   if (tvSimple) {
+    if (sourcesMode && creds) {
+      return (
+        <HomePageLight
+          creds={creds}
+          showRichPrompt={false}
+          onLoadRich={() => {}}
+        />
+      );
+    }
     return <TvMainHub />;
   }
 

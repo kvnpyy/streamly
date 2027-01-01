@@ -2,6 +2,10 @@
  * Client helpers for restoring saved IPTV provider accounts on a new device.
  */
 
+import {
+  clearInflightJsonFetchCache,
+  dedupeInflightJsonFetch,
+} from "@/lib/inflight-json-fetch";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 
 export type SavedProviderAccountListItem = { id: string };
@@ -44,47 +48,53 @@ const SESSION_FETCH_MS = 8000;
 export async function fetchIptvSessionCredsFromApi(
   origin: string
 ): Promise<XtreamCredentials | null> {
-  const ac = new AbortController();
-  const fetchTimer = window.setTimeout(() => ac.abort(), SESSION_FETCH_MS);
-  try {
-    const r = await fetch(`${origin}/api/iptv/session`, {
-      credentials: "include",
-      cache: "no-store",
-      signal: ac.signal,
-    });
-    let data: { creds?: unknown } = {};
+  const key = `iptv-session:${origin}`;
+  return dedupeInflightJsonFetch(key, async () => {
+    const ac = new AbortController();
+    const fetchTimer = window.setTimeout(() => ac.abort(), SESSION_FETCH_MS);
     try {
-      data = await r.json();
+      const r = await fetch(`${origin}/api/iptv/session`, {
+        credentials: "include",
+        cache: "no-store",
+        signal: ac.signal,
+      });
+      let data: { creds?: unknown } = {};
+      try {
+        data = await r.json();
+      } catch {
+        data = {};
+      }
+      return isXtreamCredentials(data.creds) ? data.creds : null;
     } catch {
-      data = {};
+      return null;
+    } finally {
+      window.clearTimeout(fetchTimer);
     }
-    return isXtreamCredentials(data.creds) ? data.creds : null;
-  } catch {
-    return null;
-  } finally {
-    window.clearTimeout(fetchTimer);
-  }
+  });
 }
 
 export async function listSavedProviderAccounts(
   origin: string,
   signal?: AbortSignal
 ): Promise<SavedProviderAccountsList> {
-  const r = await fetch(`${origin}/api/provider-accounts`, {
-    credentials: "include",
-    cache: "no-store",
-    signal,
+  const key = `provider-accounts:${origin}`;
+  return dedupeInflightJsonFetch(key, async () => {
+    const r = await fetch(`${origin}/api/provider-accounts`, {
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    });
+    const listJson = (await r.json().catch(() => ({}))) as {
+      accounts?: SavedProviderAccountListItem[];
+      activeAccountId?: string | null;
+    };
+    if (!r.ok) return { accounts: [], activeAccountId: null };
+    const active =
+      typeof listJson.activeAccountId === "string" && listJson.activeAccountId
+        ? listJson.activeAccountId
+        : null;
+    return { accounts: listJson.accounts ?? [], activeAccountId: active };
   });
-  const listJson = (await r.json().catch(() => ({}))) as {
-    accounts?: SavedProviderAccountListItem[];
-    activeAccountId?: string | null;
-  };
-  if (!r.ok) return { accounts: [], activeAccountId: null };
-  const active =
-    typeof listJson.activeAccountId === "string" && listJson.activeAccountId
-      ? listJson.activeAccountId
-      : null;
-  return { accounts: listJson.accounts ?? [], activeAccountId: active };
 }
 
 export async function activateSavedProviderOnServer(
@@ -96,5 +106,9 @@ export async function activateSavedProviderOnServer(
     `${origin}/api/provider-accounts/${encodeURIComponent(accountId)}/activate`,
     { method: "POST", credentials: "include", signal }
   );
+  if (r.ok) {
+    clearInflightJsonFetchCache(`iptv-session:${origin}`);
+    clearInflightJsonFetchCache(`provider-accounts:${origin}`);
+  }
   return r.ok;
 }

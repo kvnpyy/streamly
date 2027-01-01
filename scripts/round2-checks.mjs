@@ -2,8 +2,10 @@
 /**
  * Kevin shift-left checks for PR #52 round 2 (requires built app + next start).
  * Set P0_TEST_BASE_URL or let this script start the server on UI_AUDIT_PORT.
+ * ROUND2_CAPTURE_FILE=path — append pass/fail per step; ROUND2_CONTINUE=1 — do not exit early.
  */
 import { spawn } from "node:child_process";
+import { appendFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,17 +13,70 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
 const PORT = Number(process.env.UI_AUDIT_PORT ?? 3014);
 const origin = process.env.P0_TEST_BASE_URL ?? `http://127.0.0.1:${PORT}`;
+const captureFile = process.env.ROUND2_CAPTURE_FILE;
+const continueOnFail = process.env.ROUND2_CONTINUE === "1";
 
-function runNode(script) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("node", [script], {
+const vitestFiles = [
+  "src/app/app/search/search-catalog-total.shift-left.test.ts",
+  "src/lib/stream-sources/catalog-genre-shelf-path.test.ts",
+  "src/lib/catalog-episode-airdate.shift-left.test.ts",
+  "src/app/api/admin/me/admin-nonadmin.shift-left.test.ts",
+  "src/lib/search-sources-total.test.ts",
+  "src/lib/stream-sources/genre-shelf-catalog.test.ts",
+  "src/lib/catalog-episode-display.test.ts",
+  "src/lib/vod-metadata/tmdb-enrich-episodes.test.ts",
+  "src/components/sources/CatalogSimilarImdbShelf.test.tsx",
+  "src/lib/tv-catalog-spatial-keydown.test.ts",
+  "src/lib/catalog-sources-playback-recent.test.ts",
+  "src/lib/vod-metadata/metadata-episodes-cache.shift-left.test.ts",
+  "src/lib/stream-sources/embed-events.test.ts",
+  "src/lib/sources-home-shift-left.test.ts",
+];
+
+const playwrightSteps = [
+  { name: "round2-search-results", script: "scripts/round2-search-results.mjs" },
+  { name: "round2-genre-distinct", script: "scripts/round2-genre-distinct.mjs" },
+  { name: "ui-audit-tv-navigation", script: "scripts/ui-audit-tv-navigation.mjs" },
+  { name: "round2-home-sections", script: "scripts/round2-home-sections.mjs" },
+  { name: "round2-admin-console", script: "scripts/round2-admin-console.mjs" },
+  { name: "round2-cls", script: "scripts/round2-cls.mjs" },
+];
+
+function log(line) {
+  const text = `${line}\n`;
+  process.stdout.write(text);
+  if (captureFile) appendFileSync(captureFile, text);
+}
+
+function runCapture(name, cmd, args, env = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {
       cwd: root,
-      stdio: "inherit",
-      env: { ...process.env, P0_TEST_BASE_URL: origin },
+      env: { ...process.env, ...env },
     });
-    child.on("exit", (code) =>
-      code === 0 ? resolve() : reject(new Error(`${script} exited ${code}`))
-    );
+    let out = "";
+    child.stdout?.on("data", (c) => {
+      const s = String(c);
+      out += s;
+      process.stdout.write(s);
+    });
+    child.stderr?.on("data", (c) => {
+      const s = String(c);
+      out += s;
+      process.stderr.write(s);
+    });
+    child.on("exit", (code) => {
+      if (code === 0) {
+        log(`[PASS] ${name}`);
+        resolve({ ok: true });
+      } else {
+        log(`[FAIL] ${name} (exit ${code})`);
+        if (captureFile && out.trim()) {
+          appendFileSync(captureFile, `--- ${name} output ---\n${out}\n`);
+        }
+        resolve({ ok: false });
+      }
+    });
   });
 }
 
@@ -52,6 +107,13 @@ async function waitForOrigin(url, attempts = 60) {
 }
 
 async function main() {
+  if (captureFile) {
+    writeFileSync(
+      captureFile,
+      `# round2-checks capture\n# cwd: ${root}\n# date: ${new Date().toISOString()}\n# origin: ${origin}\n\n`
+    );
+  }
+
   let server;
   if (!process.env.P0_TEST_BASE_URL) {
     if (!process.env.SKIP_ROUND2_BUILD) {
@@ -67,26 +129,34 @@ async function main() {
     await waitForOrigin(origin);
   }
 
+  const results = [];
   try {
-    await runNpm("test", [
-      "--",
-      "src/lib/search-sources-total.test.ts",
-      "src/lib/stream-sources/genre-shelf-catalog.test.ts",
-      "src/lib/catalog-episode-display.test.ts",
-      "src/lib/vod-metadata/tmdb-enrich-episodes.test.ts",
-      "src/components/sources/CatalogSimilarImdbShelf.test.tsx",
-    ]);
-    await runNode("scripts/round2-search-results.mjs");
-    await runNode("scripts/round2-genre-distinct.mjs");
-    await runNode("scripts/ui-audit-tv-navigation.mjs");
-    await runNode("scripts/round2-home-sections.mjs");
-    await runNode("scripts/round2-admin-console.mjs");
-    await runNode("scripts/round2-cls.mjs");
-    console.log("All round2 checks passed");
-  } finally {
-    if (server) {
-      server.kill("SIGTERM");
+    const vitest = await runCapture(
+      "vitest-round2-unit",
+      "npm",
+      ["run", "test", "--", ...vitestFiles],
+      { P0_TEST_BASE_URL: origin }
+    );
+    results.push(vitest.ok);
+
+    for (const step of playwrightSteps) {
+      const r = await runCapture(step.name, "node", [step.script], {
+        P0_TEST_BASE_URL: origin,
+      });
+      results.push(r.ok);
     }
+
+    const passed = results.filter(Boolean).length;
+    const failed = results.length - passed;
+    log(`\nSummary: ${passed} passed, ${failed} failed (${results.length} steps)`);
+
+    if (failed === 0) {
+      log("All round2 checks passed");
+    } else if (!continueOnFail) {
+      process.exit(1);
+    }
+  } finally {
+    if (server) server.kill("SIGTERM");
   }
 }
 

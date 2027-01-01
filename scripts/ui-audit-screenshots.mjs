@@ -582,6 +582,16 @@ async function main() {
       }
 
       await shot(page, path.join(OUT, `${p.name}-${vp.name}.png`));
+      if (p.name === "home-sources") {
+        await page.evaluate(() => {
+          window.scrollTo({ top: Math.min(900, document.body.scrollHeight), behavior: "instant" });
+        });
+        await page.waitForTimeout(900);
+        await shot(
+          page,
+          path.join(OUT, `${p.name}-scrolled-${vp.name}.png`)
+        );
+      }
       await context.close();
     }
   }

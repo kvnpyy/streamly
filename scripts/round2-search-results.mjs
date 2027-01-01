@@ -15,10 +15,17 @@ async function main() {
     .waitFor({ state: "visible", timeout: 20_000 })
     .catch(() => undefined);
   await page.waitForTimeout(1500);
+  const emptyVisible = await page
+    .getByText(/No results for/i)
+    .isVisible()
+    .catch(() => false);
+  const moviesHeading = await page.getByRole("heading", { name: /^Movies \(\d+\)/i }).count();
   const cards = await page.locator("a[href*='/app/movies/'], a[href*='/app/series/']").count();
-  const empty = await page.getByText(/No results for .batman/i).count();
-  if (cards < 1 || empty > 0) {
-    console.error("Search UI expected catalog hits; cards=", cards, "empty=", empty);
+  if (emptyVisible || moviesHeading < 1 || cards < 1) {
+    console.error(
+      "Search UI expected catalog hits (no empty state, Movies section, cards);",
+      { emptyVisible, moviesHeading, cards }
+    );
     process.exit(1);
   }
   console.log("round2-search-results OK (", cards, "cards)");

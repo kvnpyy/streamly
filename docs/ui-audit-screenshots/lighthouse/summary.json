@@ -1,0 +1,46 @@
+{
+  "capturedAt": "2027-01-01T07:51:15.656Z",
+  "base": "http://127.0.0.1:3020",
+  "runs": [
+    {
+      "page": "home-sources",
+      "preset": "desktop",
+      "url": "http://127.0.0.1:3020/app",
+      "performanceScore": 0.77,
+      "lcpMs": 1074.1646,
+      "cls": 0.08971682281268045,
+      "fcpMs": 1074.1646,
+      "file": "/agent/repos/streamly/docs/ui-audit-screenshots/lighthouse/home-sources-desktop.json"
+    },
+    {
+      "page": "movies-sources",
+      "preset": "desktop",
+      "url": "http://127.0.0.1:3020/app/movies",
+      "performanceScore": 0.39,
+      "lcpMs": 18170.231100000005,
+      "cls": 0.04557381765476171,
+      "fcpMs": 1063.4874,
+      "file": "/agent/repos/streamly/docs/ui-audit-screenshots/lighthouse/movies-sources-desktop.json"
+    },
+    {
+      "page": "home-sources",
+      "preset": "mobile",
+      "url": "http://127.0.0.1:3020/app",
+      "performanceScore": 0.96,
+      "lcpMs": 1066.3438,
+      "cls": 0.013398524407093403,
+      "fcpMs": 1066.3438,
+      "file": "/agent/repos/streamly/docs/ui-audit-screenshots/lighthouse/home-sources-mobile.json"
+    },
+    {
+      "page": "movies-sources",
+      "preset": "mobile",
+      "url": "http://127.0.0.1:3020/app/movies",
+      "performanceScore": 0.96,
+      "lcpMs": 1059.4718,
+      "cls": 0.012938851800130047,
+      "fcpMs": 1059.4718,
+      "file": "/agent/repos/streamly/docs/ui-audit-screenshots/lighthouse/movies-sources-mobile.json"
+    }
+  ]
+}

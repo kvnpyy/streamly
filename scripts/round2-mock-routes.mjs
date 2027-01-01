@@ -12,29 +12,41 @@ import {
 
 const poster = (n) => `/audit-fixtures/poster-${String(n).padStart(2, "0")}.png`;
 
-export async function applyRound2Mocks(page, { sourcesMode = true } = {}) {
-  await page.route("**/api/iptv/session**", async (route) => {
+function routingTarget(pageOrContext) {
+  return typeof pageOrContext.route === "function"
+    ? pageOrContext
+    : pageOrContext;
+}
+
+export async function applyRound2Mocks(
+  pageOrContext,
+  { sourcesMode = true, mockAdminMe = true } = {}
+) {
+  const routeOn = routingTarget(pageOrContext);
+  await routeOn.route("**/api/iptv/session**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ creds: MOCK_CREDS }),
     });
   });
-  await page.route("**/api/auth/session**", async (route) => {
+  await routeOn.route("**/api/auth/session**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify(sourcesMode ? MOCK_AUTH_SESSION : null),
     });
   });
-  await page.route("**/api/admin/me**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ ok: true, admin: false }),
+  if (mockAdminMe) {
+    await routeOn.route("**/api/admin/me**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, admin: false }),
+      });
     });
-  });
-  await page.route("**/api/stream-sources/access**", async (route) => {
+  }
+  await routeOn.route("**/api/stream-sources/access**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -47,7 +59,7 @@ export async function applyRound2Mocks(page, { sourcesMode = true } = {}) {
       }),
     });
   });
-  await page.route("**/api/catalog-sources/shelves**", async (route) => {
+  await routeOn.route("**/api/catalog-sources/shelves**", async (route) => {
     const kind = new URL(route.request().url()).searchParams.get("kind") ?? "movie";
     await route.fulfill({
       status: 200,
@@ -55,7 +67,7 @@ export async function applyRound2Mocks(page, { sourcesMode = true } = {}) {
       body: JSON.stringify(mockCatalogSourcesShelves(kind)),
     });
   });
-  await page.route("**/api/catalog-sources/search**", async (route) => {
+  await routeOn.route("**/api/catalog-sources/search**", async (route) => {
     const q = new URL(route.request().url()).searchParams.get("q") ?? "";
     await route.fulfill({
       status: 200,
@@ -78,7 +90,7 @@ export async function applyRound2Mocks(page, { sourcesMode = true } = {}) {
       }),
     });
   });
-  await page.route("**/api/catalog/metadata**", async (route) => {
+  await routeOn.route("**/api/catalog/metadata**", async (route) => {
     const url = route.request().url();
     const kind = url.includes("kind=series") ? "series" : "movie";
     const imdbId = new URL(url).searchParams.get("imdbId") ?? "tt0137523";
@@ -91,35 +103,35 @@ export async function applyRound2Mocks(page, { sourcesMode = true } = {}) {
       }),
     });
   });
-  await page.route("**/api/tmdb/credits**", async (route) => {
+  await routeOn.route("**/api/tmdb/credits**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ cast: MOCK_TMDB_CAST }),
     });
   });
-  await page.route("**/api/live/catalog/channels**", async (route) => {
+  await routeOn.route("**/api/live/catalog/channels**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ streams: MOCK_LIVE_STREAMS.slice(0, 12) }),
     });
   });
-  await page.route("**/api/live/catalog/search**", async (route) => {
+  await routeOn.route("**/api/live/catalog/search**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ matches: MOCK_LIVE_STREAMS.slice(0, 6), scanPool: MOCK_LIVE_STREAMS }),
     });
   });
-  await page.route("**/api/live/catalog/on-air**", async (route) => {
+  await routeOn.route("**/api/live/catalog/on-air**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ matches: [] }),
     });
   });
-  await page.route("**/api/live/catalog**", async (route) => {
+  await routeOn.route("**/api/live/catalog**", async (route) => {
     const url = route.request().url();
     if (url.includes("channels") || url.includes("search")) return route.fallback();
     await route.fulfill({
@@ -131,49 +143,49 @@ export async function applyRound2Mocks(page, { sourcesMode = true } = {}) {
       }),
     });
   });
-  await page.route("**/api/vod/items**", async (route) => {
+  await routeOn.route("**/api/vod/items**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ items: [], total: 0, offset: 0, limit: 48 }),
     });
   });
-  await page.route("**/api/series/items**", async (route) => {
+  await routeOn.route("**/api/series/items**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ items: [], total: 0, offset: 0, limit: 48 }),
     });
   });
-  await page.route("**/api/browse-prefs**", async (route) => {
+  await routeOn.route("**/api/browse-prefs**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ prefs: {} }),
     });
   });
-  await page.route("**/api/favorites**", async (route) => {
+  await routeOn.route("**/api/favorites**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ favorites: [] }),
     });
   });
-  await page.route("**/api/watch-state**", async (route) => {
+  await routeOn.route("**/api/watch-state**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ vodResumeSec: {}, seriesProgress: {} }),
     });
   });
-  await page.route("**/api/provider-accounts**", async (route) => {
+  await routeOn.route("**/api/provider-accounts**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ accounts: [] }),
     });
   });
-  await page.route("**/api/xtream**", async (route) => {
+  await routeOn.route("**/api/xtream**", async (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("action") === "get_short_epg") {
       const streamId = Number(url.searchParams.get("stream_id") || "1001");

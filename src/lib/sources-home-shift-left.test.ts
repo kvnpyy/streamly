@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const home = readFileSync(
+  path.join(process.cwd(), "src/components/sources/SourcesHomeDashboard.tsx"),
+  "utf8"
+);
+const appPage = readFileSync(
+  path.join(process.cwd(), "src/app/app/page.tsx"),
+  "utf8"
+);
+const appShell = readFileSync(
+  path.join(process.cwd(), "src/components/AppShell.tsx"),
+  "utf8"
+);
+
+describe("Sources home round2 shift-left", () => {
+  it("labels duplicate genre rows as Movies vs Shows", () => {
+    expect(home).toContain("${row.genre} Movies");
+    expect(home).toContain("${row.genre} Shows");
+  });
+
+  it("hides empty Live TV row instead of placeholder gap", () => {
+    expect(home).not.toContain("LiveTvHomePlaceholder");
+    expect(home).toContain("liveChannels.length > 0");
+  });
+
+  it("uses account vod resume keys for continue watching", () => {
+    expect(home).toContain("vodResumeStorageKey(accountKey");
+  });
+
+  it("TV simple mode in Sources shows Sources home dashboard", () => {
+    expect(appPage).toContain("sourcesMode && creds");
+    expect(appPage).toContain("<HomePageLight");
+    expect(appPage).toContain("return <TvMainHub />");
+  });
+
+  it("hides community strip on Sources search", () => {
+    expect(appShell).toContain('pathname === "/app/search"');
+  });
+});
