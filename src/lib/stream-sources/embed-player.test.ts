@@ -121,6 +121,50 @@ describe("embed player resolve", () => {
     expect(raw).not.toContain("embed/movie/{");
   });
 
+  it("fills underscore tmdb placeholders for a picked IPTV movie and episode", async () => {
+    await saveAdminStreamSources([
+      {
+        ...EMBED_SOURCE,
+        embedMovieUrlTemplate: "http://media.local/embed/movie/{tmdb_id}",
+        embedTvUrlTemplate:
+          "http://media.local/embed/tv/{tmdb_id}?season={season}&episode={episode}",
+      },
+    ]);
+    const movie = await postSharedResolve(
+      new NextRequest("http://localhost/api/playback/sources/resolve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "movie",
+          imdbId: "tt0111161",
+          sourceId: "embed-1",
+        }),
+      })
+    );
+    expect(movie.status).toBe(200);
+    const movieBody = await movie.json();
+    expect(movieBody.streams[0]?.url).toBe("http://media.local/embed/movie/278");
+
+    const episode = await postSharedResolve(
+      new NextRequest("http://localhost/api/playback/sources/resolve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "series",
+          imdbId: "tt0903747",
+          season: 2,
+          episode: 5,
+          sourceId: "embed-1",
+        }),
+      })
+    );
+    expect(episode.status).toBe(200);
+    const episodeBody = await episode.json();
+    expect(episodeBody.streams[0]?.url).toBe(
+      "http://media.local/embed/tv/278?season=2&episode=5"
+    );
+  });
+
   it("stranger never receives embed templates", async () => {
     sessionId = "stranger";
     sessionEmail = "stranger@streamly.test";

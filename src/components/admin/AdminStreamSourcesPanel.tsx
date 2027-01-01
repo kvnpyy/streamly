@@ -229,6 +229,9 @@ export function AdminStreamSourcesPanel() {
                       updateRow(row.id, { embedTvUrlTemplate: e.target.value })
                     }
                   />
+                  <p className="text-xs text-(--text-muted)">
+                    Placeholders: {"{tmdbId}"} or {"{tmdb_id}"}, {"{imdbId}"} or {"{imdb_id}"}, {"{season}"}, {"{episode}"}. Optional {"{autoplay}"} and {"{muted}"} are filled from player preferences only when the template includes them.
+                  </p>
                 </>
               ) : (
                 <>

@@ -19,6 +19,7 @@ type ResolveOpts = {
   accessReady: boolean;
   canUseSources: boolean;
   iptvFallbackEnabled: boolean;
+  sourcesMode: boolean;
   useAdminResolveApi: boolean;
   creds: XtreamCredentials | null;
   pick: PlayFromChoice;
@@ -56,6 +57,13 @@ export async function resolveCatalogStreamPlayback(
     const d = decideCatalogPlayback({ ...common, resolved: null });
     if (d.action === "play-playlist" && base) return { ok: true, source: base };
     return { ok: false, message: "Playback is not available." };
+  }
+  if (
+    options.pick.type === "auto" &&
+    !options.sourcesMode &&
+    base
+  ) {
+    return { ok: true, source: { ...base, embedPlayback: false } };
   }
 
   let outcome: ResolvedOutcome;
