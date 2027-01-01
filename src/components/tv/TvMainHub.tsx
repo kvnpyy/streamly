@@ -5,12 +5,14 @@ import { cn } from "@/lib/utils";
 import {
   Clapperboard,
   PlaySquare,
+  Search,
   Settings,
   Tv,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
+import { rememberTvSearchFromPath } from "@/lib/tv-nav-search-focus";
 import { prefetchTvHubTile } from "@/lib/tv-hub-prefetch";
 import { useAuth } from "@/store/auth";
 import { useQueryClient } from "@tanstack/react-query";
@@ -46,6 +48,13 @@ const HUB_TILES: HubTile[] = [
     subtitle: "Discover & browse",
     icon: Clapperboard,
     accent: "tv-hub-tile--movies",
+  },
+  {
+    href: "/app/search",
+    label: "Search",
+    subtitle: "Channels & titles",
+    icon: Search,
+    accent: "tv-hub-tile--search",
   },
   {
     href: "/app/settings",
@@ -85,6 +94,9 @@ export function TvMainHub() {
             data-tv-card-root
             onFocus={() => warmTile(tile.href)}
             onPointerEnter={() => warmTile(tile.href)}
+            onClick={() => {
+              if (tile.href === "/app/search") rememberTvSearchFromPath("/app");
+            }}
             className={cn("tv-hub-tile focus-ring", tile.accent)}
           >
             <tile.icon className="tv-hub-tile__icon" aria-hidden />

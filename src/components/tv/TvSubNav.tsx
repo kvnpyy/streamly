@@ -1,9 +1,15 @@
 "use client";
 
 import { MY_LIST_LABEL } from "@/lib/my-list";
+import {
+  markTvSearchNavForFocus,
+  rememberTvSearchFromPath,
+  consumeTvSearchNavFocus,
+  readTvSearchFromPath,
+} from "@/lib/tv-nav-search-focus";
 import { tvRouteLabel } from "@/lib/tv-route-label";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, Heart, Settings } from "lucide-react";
+import { ArrowLeft, Heart, Search, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback } from "react";
@@ -23,19 +29,34 @@ export function TvSubNav({
   const pathname = usePathname();
   const router = useRouter();
   const label = title ?? tvRouteLabel(pathname);
+  const onSearchPage = pathname.startsWith("/app/search");
+  const searchBackHref =
+    (onSearchPage ? readTvSearchFromPath() : null) ?? backHref;
 
   const warmHome = useCallback(() => {
     router.prefetch(backHref);
   }, [router, backHref]);
 
+  const warmSearchReturn = useCallback(() => {
+    router.prefetch(searchBackHref);
+  }, [router, searchBackHref]);
+
+  const focusSearchNavIfReturning = useCallback((el: HTMLAnchorElement | null) => {
+    if (!el || !consumeTvSearchNavFocus()) return;
+    el.focus({ preventScroll: true });
+  }, []);
+
   return (
     <nav className={cn("tv-sub-nav", className)} aria-label="Page navigation">
       <Link
-        href={backHref}
+        href={searchBackHref}
         prefetch
         data-tv-card-root
-        onFocus={warmHome}
-        onPointerEnter={warmHome}
+        onFocus={onSearchPage ? warmSearchReturn : warmHome}
+        onPointerEnter={onSearchPage ? warmSearchReturn : warmHome}
+        onClick={() => {
+          if (onSearchPage) markTvSearchNavForFocus();
+        }}
         className="tv-sub-nav__back focus-ring"
       >
         <ArrowLeft className="size-6 shrink-0" aria-hidden />
@@ -52,6 +73,21 @@ export function TvSubNav({
         >
           <Heart className="size-6 shrink-0" aria-hidden />
           <span>{MY_LIST_LABEL}</span>
+        </Link>
+        <Link
+          href="/app/search"
+          prefetch
+          data-tv-card-root
+          data-tv-nav-search=""
+          ref={focusSearchNavIfReturning}
+          onClick={() => rememberTvSearchFromPath(pathname)}
+          onPointerEnter={() => router.prefetch("/app/search")}
+          className="tv-sub-nav__settings focus-ring"
+          aria-label="Search"
+          aria-current={onSearchPage ? "page" : undefined}
+        >
+          <Search className="size-6 shrink-0" aria-hidden />
+          <span>Search</span>
         </Link>
         <Link
           href="/app/settings"
