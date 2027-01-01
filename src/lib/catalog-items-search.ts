@@ -1,3 +1,4 @@
+import { catalogQueryOptionsWithoutCreds } from "@/lib/catalog-query-null-creds";
 import { catalogKeys } from "@/lib/catalog-queries";
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import { fetchSeriesItemsPage } from "@/lib/series-catalog-items";
@@ -7,8 +8,24 @@ import type { UseQueryOptions } from "@tanstack/react-query";
 
 const SEARCH_ITEMS_LIMIT = 48;
 
+const EMPTY_VOD_SEARCH_PAGE: Awaited<ReturnType<typeof fetchVodItemsPage>> = {
+  items: [],
+  total: 0,
+  offset: 0,
+  limit: SEARCH_ITEMS_LIMIT,
+};
+
+const EMPTY_SERIES_SEARCH_PAGE: Awaited<
+  ReturnType<typeof fetchSeriesItemsPage>
+> = {
+  items: [],
+  total: 0,
+  offset: 0,
+  limit: SEARCH_ITEMS_LIMIT,
+};
+
 export function vodCatalogSearchQueryOptions(
-  creds: XtreamCredentials,
+  creds: XtreamCredentials | null,
   q: string,
   enabled: boolean
 ): UseQueryOptions<
@@ -16,6 +33,12 @@ export function vodCatalogSearchQueryOptions(
   Error
 > {
   const needle = q.trim();
+  if (!creds) {
+    return catalogQueryOptionsWithoutCreds(
+      "vod-catalog-search",
+      EMPTY_VOD_SEARCH_PAGE
+    );
+  }
   return {
     queryKey: [...catalogKeys.vodCatalog(creds), "search", needle] as const,
     queryFn: ({ signal }) =>
@@ -33,7 +56,7 @@ export function vodCatalogSearchQueryOptions(
 }
 
 export function seriesCatalogSearchQueryOptions(
-  creds: XtreamCredentials,
+  creds: XtreamCredentials | null,
   q: string,
   enabled: boolean
 ): UseQueryOptions<
@@ -41,6 +64,12 @@ export function seriesCatalogSearchQueryOptions(
   Error
 > {
   const needle = q.trim();
+  if (!creds) {
+    return catalogQueryOptionsWithoutCreds(
+      "series-catalog-search",
+      EMPTY_SERIES_SEARCH_PAGE
+    );
+  }
   return {
     queryKey: [...catalogKeys.seriesCatalog(creds), "search", needle] as const,
     queryFn: ({ signal }) =>

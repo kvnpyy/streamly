@@ -118,7 +118,7 @@ export function SourcesHomeDashboard({
   creds,
   initial,
 }: {
-  creds: XtreamCredentials;
+  creds?: XtreamCredentials | null;
   initial?: SourcesHomeInitialPayload;
 }) {
   const focusRootRef = useRef<HTMLDivElement>(null);
@@ -161,7 +161,10 @@ export function SourcesHomeDashboard({
   });
 
   const loading = movies.isLoading && !movies.data;
-  const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
+  const accountKey = useMemo(
+    () => (creds ? browseAccountKey(creds) : ""),
+    [creds]
+  );
 
   const heroSlides = useMemo(() => {
     if (!movies.data) return [];
@@ -319,7 +322,7 @@ export function SourcesHomeDashboard({
     creds,
     recents,
     favorites,
-    enabled: liveChannels.length > 0,
+    enabled: Boolean(creds) && liveChannels.length > 0,
     livingRoom: true,
   });
 
@@ -468,7 +471,7 @@ export function SourcesHomeDashboard({
           />
         </section>
 
-        {liveChannels.length > 0 ? (
+        {creds && liveChannels.length > 0 ? (
           <section data-home-section="live-tv" data-tv-shelf-row>
             <LiveTvHomeRow
               creds={creds}

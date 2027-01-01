@@ -6,6 +6,7 @@ import { TvSpatialGrid } from "@/components/TvSpatialGrid";
 import { useTvBrowser } from "@/components/TvBrowserProvider";
 import { useContinueRecentPlay } from "@/hooks/use-continue-recent-play";
 import { continueDetailHref } from "@/lib/continue-watching";
+import { useCatalogOnlyBrowse } from "@/hooks/use-catalog-only-browse";
 import { useAuth } from "@/store/auth";
 import { usePlayer } from "@/store/player";
 import { usePrefs, type RecentItem } from "@/store/preferences";
@@ -14,7 +15,8 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 
 export default function ContinueWatchingPage() {
-  const creds = useAuth((s) => s.creds)!;
+  const { active: catalogOnly } = useCatalogOnlyBrowse();
+  const creds = useAuth((s) => s.creds);
   const tv = useTvBrowser();
   const { status: streamStatus } = useSession();
   const streamSignedIn = streamStatus === "authenticated";
@@ -34,6 +36,14 @@ export default function ContinueWatchingPage() {
 
   const badgeFor = (r: RecentItem) =>
     r.kind === "live" ? "Live" : r.kind === "movie" ? "Movie" : "Series";
+
+  if (!creds && !catalogOnly) {
+    return (
+      <div className="text-(--text-muted) text-sm py-8" aria-busy>
+        Loading…
+      </div>
+    );
+  }
 
   const grid = (
     <div
@@ -102,24 +112,49 @@ export default function ContinueWatchingPage() {
       )}
 
       {recents.length === 0 ? (
-        <div className="card p-12 text-center text-(--text-dim) space-y-3">
-          <p className="text-(--text)">Nothing to continue yet</p>
-          <p className="text-sm text-(--text-muted) max-w-md mx-auto">
-            Start watching Live TV, a movie, or a series — your recent picks will
-            show up here.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <Link href="/app/live" className="btn-brand px-4 py-2 rounded-xl text-sm">
-              Live TV
-            </Link>
-            <Link
-              href="/app/movies"
-              className="px-4 py-2 rounded-xl text-sm border border-(--line) hover:bg-(--bg-3)"
-            >
-              Movies
-            </Link>
+        catalogOnly ? (
+          <div className="space-y-6">
+            <div className="card p-10 text-center text-(--text-dim) space-y-2">
+              <p className="text-(--text)">Nothing to continue yet</p>
+              <p className="text-sm text-(--text-muted) max-w-md mx-auto">
+                Play a movie or series from the catalog — progress will show up here.
+              </p>
+              <aside className="flex flex-wrap justify-center gap-2 pt-2">
+                <Link
+                  href="/app/movies"
+                  className="btn-brand px-4 py-2 rounded-xl text-sm"
+                >
+                  Browse movies
+                </Link>
+                <Link
+                  href="/app/series"
+                  className="px-4 py-2 rounded-xl text-sm border border-(--line) hover:bg-(--bg-3)"
+                >
+                  Browse series
+                </Link>
+              </aside>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="card p-12 text-center text-(--text-dim) space-y-3">
+            <p className="text-(--text)">Nothing to continue yet</p>
+            <p className="text-sm text-(--text-muted) max-w-md mx-auto">
+              Start watching Live TV, a movie, or a series — your recent picks will
+              show up here.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 pt-2">
+              <Link href="/app/live" className="btn-brand px-4 py-2 rounded-xl text-sm">
+                Live TV
+              </Link>
+              <Link
+                href="/app/movies"
+                className="px-4 py-2 rounded-xl text-sm border border-(--line) hover:bg-(--bg-3)"
+              >
+                Movies
+              </Link>
+            </div>
+          </div>
+        )
       ) : tv ? (
         <TvSpatialGrid>{grid}</TvSpatialGrid>
       ) : (

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getCloudPrefsReady,
   resetCloudPrefsReadyForTests,
+  syncCloudPrefsNoProviderAccount,
   syncCloudPrefsSessionGate,
   syncServerPersonalPrefsResolved,
 } from "@/lib/cloud-prefs-ready";
@@ -30,6 +31,13 @@ describe("cloud prefs ready gate", () => {
   it("marks ready when unauthenticated", () => {
     resetCloudPrefsReadyForTests();
     syncCloudPrefsSessionGate("unauthenticated");
+    expect(getCloudPrefsReady()).toBe(true);
+  });
+
+  it("marks ready when signed in without a provider account", () => {
+    resetCloudPrefsReadyForTests();
+    syncCloudPrefsSessionGate("authenticated");
+    syncCloudPrefsNoProviderAccount(true);
     expect(getCloudPrefsReady()).toBe(true);
   });
 });

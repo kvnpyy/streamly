@@ -12,7 +12,7 @@ import { usePrefs } from "@/store/preferences";
 import { useCallback } from "react";
 
 export function useCatalogPlay() {
-  const creds = useAuth((s) => s.creds)!;
+  const creds = useAuth((s) => s.creds);
   const { play } = usePlayer();
   const addRecent = usePrefs((s) => s.addRecent);
 
@@ -26,6 +26,7 @@ export function useCatalogPlay() {
           >
         > & { tmdbId?: string }
     ) => {
+      if (!creds) return;
       const mid = parsePositiveRouteId(m.stream_id);
       if (mid == null) return;
       const { proxyUrl, containerExt } = await resolveMoviePlayUrl(creds, {
@@ -86,6 +87,7 @@ export function useCatalogPlay() {
           ...item,
           onClick: () => {
             void (async () => {
+              if (!creds) return;
               play(
                 await resolveMoviePlayerSourceFromRecent(creds, {
                   kind: "movie",

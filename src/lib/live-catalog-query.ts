@@ -1,3 +1,4 @@
+import { catalogQueryOptionsWithoutCreds } from "@/lib/catalog-query-null-creds";
 import { catalogKeys, CATALOG_STALE_MS } from "@/lib/catalog-queries";
 import { toSlimLiveCatalog, type SlimLiveCatalog } from "@/lib/slim-live-catalog";
 import { xtream } from "@/lib/xtream";
@@ -48,9 +49,17 @@ export function liveCatalogQueryOptions(
 }
 
 /** Live TV browse — categories + index only; channel rows load per category. */
+const EMPTY_SLIM_LIVE: SlimLiveCatalog = {
+  categories: [],
+  countByCategoryId: {},
+};
+
 export function slimLiveCatalogQueryOptions(
-  creds: XtreamCredentials
+  creds: XtreamCredentials | null
 ): UseQueryOptions<SlimLiveCatalog, Error> {
+  if (!creds) {
+    return catalogQueryOptionsWithoutCreds("live-slim", EMPTY_SLIM_LIVE);
+  }
   return {
     queryKey: [...catalogKeys.live(creds), "slim"] as const,
     queryFn: ({ signal }) => fetchSlimLiveCatalog(creds, signal),
