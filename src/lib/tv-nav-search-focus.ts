@@ -40,14 +40,54 @@ export function markTvSearchNavForFocus(): void {
   }
 }
 
-export function consumeTvSearchNavFocus(): boolean {
+export function isTvSearchNavFocusPending(): boolean {
   try {
-    if (sessionStorage.getItem(TV_NAV_SEARCH_FOCUS_KEY) !== "1") return false;
-    sessionStorage.removeItem(TV_NAV_SEARCH_FOCUS_KEY);
-    return true;
+    return sessionStorage.getItem(TV_NAV_SEARCH_FOCUS_KEY) === "1";
   } catch {
     return false;
   }
+}
+
+export function acknowledgeTvSearchNavFocusRestore(): void {
+  try {
+    sessionStorage.removeItem(TV_NAV_SEARCH_FOCUS_KEY);
+  } catch {
+    /* noop */
+  }
+}
+
+/** @deprecated Prefer {@link isTvSearchNavFocusPending} + {@link acknowledgeTvSearchNavFocusRestore}. */
+export function consumeTvSearchNavFocus(): boolean {
+  if (!isTvSearchNavFocusPending()) return false;
+  acknowledgeTvSearchNavFocusRestore();
+  return true;
+}
+
+export function queryTvSearchNavFocusTarget(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return document.querySelector<HTMLElement>(TV_NAV_SEARCH_SELECTOR);
+}
+
+export function tryFocusTvSearchNav(): boolean {
+  const target = queryTvSearchNavFocusTarget();
+  if (!target) return false;
+  try {
+    target.focus({ preventScroll: true });
+  } catch {
+    target.focus();
+  }
+  const active = document.activeElement;
+  return (
+    active === target ||
+    (active instanceof Node && target.contains(active))
+  );
+}
+
+export function focusTvSearchNavIfPending(): boolean {
+  if (!isTvSearchNavFocusPending()) return false;
+  const ok = tryFocusTvSearchNav();
+  if (ok) acknowledgeTvSearchNavFocusRestore();
+  return ok;
 }
 
 export function rememberTvSearchFromPath(pathname: string): void {

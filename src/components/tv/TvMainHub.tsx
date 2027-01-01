@@ -100,6 +100,9 @@ export function TvMainHub() {
             href={tile.href}
             prefetch
             data-tv-card-root
+            {...(tile.href === "/app/search"
+              ? { "data-tv-nav-search": "" }
+              : {})}
             onFocus={() => warmTile(tile.href)}
             onPointerEnter={() => warmTile(tile.href)}
             onClick={() => {

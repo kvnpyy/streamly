@@ -1,9 +1,10 @@
 "use client";
 
 import {
-  consumeTvSearchNavFocus,
+  isTvSearchNavFocusPending,
   markTvSearchSessionActive,
   rememberTvSearchFromPath,
+  tryFocusTvSearchNav,
 } from "@/lib/tv-nav-search-focus";
 import {
   bootTvSearchNavPopstateFocus,
@@ -30,8 +31,8 @@ export function SourcesTvHomeChrome() {
   const restoreSearchRef = useCallback(
     (el: HTMLAnchorElement | null) => {
       if (!el || pathname.startsWith("/app/search")) return;
-      if (!consumeTvSearchNavFocus()) return;
-      el.focus({ preventScroll: true });
+      if (!isTvSearchNavFocusPending()) return;
+      tryFocusTvSearchNav();
     },
     [pathname]
   );

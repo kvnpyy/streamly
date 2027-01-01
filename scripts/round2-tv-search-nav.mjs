@@ -13,6 +13,32 @@ const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 const SAMSUNG_UA =
   "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/120.0.0.0 TV Safari/537.36";
 
+async function assertSearchFocusSettled(page, label, backKind) {
+  await page.waitForTimeout(1500);
+  const afterWait = await page.evaluate(() =>
+    Boolean(document.activeElement?.closest("[data-tv-nav-search]"))
+  );
+  if (!afterWait) {
+    console.error(
+      `${label}: ${backKind} — Search not focused after 1500ms settle`
+    );
+    process.exit(1);
+  }
+  const stable = await page.evaluate(async () => {
+    const focused = () =>
+      Boolean(document.activeElement?.closest("[data-tv-nav-search]"));
+    if (!focused()) return false;
+    await new Promise((r) => setTimeout(r, 400));
+    return focused();
+  });
+  if (!stable) {
+    console.error(
+      `${label}: ${backKind} — Search focus did not stay after movement settled`
+    );
+    process.exit(1);
+  }
+}
+
 async function activeMatches(page, selector) {
   return page.evaluate((sel) => {
     const el = document.activeElement;
@@ -159,17 +185,16 @@ async function testSubPageReach(path, label) {
     await page.waitForURL(new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\?.*)?$`), {
       timeout: 8000,
     });
-    const restored = await page
-      .waitForFunction(
-        () => document.activeElement?.closest("[data-tv-nav-search]"),
-        { timeout: 6000 }
-      )
-      .then(() => true)
-      .catch(() => false);
-    if (!restored) {
-      console.error(`${label}: Back did not restore focus to Search`);
-      process.exit(1);
-    }
+    await assertSearchFocusSettled(page, label, "history Back");
+
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/app\/search/, { timeout: 8000 });
+    await page.locator(".tv-sub-nav__back").click();
+    await page.waitForURL(new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\?.*)?$`), {
+      timeout: 8000,
+    });
+    await assertSearchFocusSettled(page, label, "on-screen Back");
+
     console.log(`${label} OK`);
   } finally {
     await context.close();
@@ -201,6 +226,39 @@ async function testSourcesHome() {
   } finally {
     await context.close();
     await browser.close();
+  }
+}
+
+async function testSourcesChromeHiddenOnDesktop() {
+  const viewports = [
+    { width: 1440, height: 900, name: "desktop 1440" },
+    { width: 390, height: 844, name: "mobile 390" },
+  ];
+  for (const vp of viewports) {
+    const browser = await chromium.launch();
+    const context = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    });
+    const page = await context.newPage();
+    await seedRound2Browser(page, { tv: false });
+    await applyRound2Mocks(page, { sourcesMode: true });
+    try {
+      await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(2800);
+      const count = await page.locator(".tv-sources-home-chrome").count();
+      if (count !== 0) {
+        console.error(
+          `${vp.name}: SourcesTvHomeChrome should not render (${count} found)`
+        );
+        process.exit(1);
+      }
+      console.log(`${vp.name}: no TV sources chrome OK`);
+    } finally {
+      await context.close();
+      await browser.close();
+    }
   }
 }
 
@@ -245,6 +303,9 @@ async function testProviderHub() {
     }
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/app\/search/, { timeout: 8000 });
+    await page.goBack({ waitUntil: "domcontentloaded" });
+    await page.waitForURL(/\/app(\?.*)?$/, { timeout: 8000 });
+    await assertSearchFocusSettled(page, "provider hub", "history Back");
     console.log("Provider hub search tile OK");
   } finally {
     await context.close();
@@ -253,6 +314,7 @@ async function testProviderHub() {
 }
 
 async function main() {
+  await testSourcesChromeHiddenOnDesktop();
   await testSubPageReach("/app/movies", "movies");
   await testSubPageReach("/app/series", "series");
   await testSubPageReach("/app/live", "live");

@@ -2,8 +2,15 @@
 
 import { useTvBrowser } from "@/components/TvBrowserProvider";
 import { isTextInputTarget } from "@/lib/is-text-input-target";
+import {
+  applyTvSearchNavRestoreFocus,
+  reinforceTvSearchNavFocus,
+  runTvSearchNavRestoreBeforeAutofocus,
+  shouldDeferTvLivingRoomAutofocus,
+} from "@/lib/tv-search-nav-autofocus";
 import { cn } from "@/lib/utils";
-import { type ReactNode, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 
 type TvFocusRootProps = {
   children: ReactNode;
@@ -23,7 +30,30 @@ export function TvFocusRoot({
 }: TvFocusRootProps) {
   const ref = useRef<HTMLDivElement>(null);
   const didAutoFocusRef = useRef(false);
+  const restoreRafRef = useRef(0);
   const tv = useTvBrowser();
+  const pathname = usePathname();
+
+  const attachRoot = useCallback(
+    (node: HTMLDivElement | null) => {
+      ref.current = node;
+      if (restoreRafRef.current) {
+        window.cancelAnimationFrame(restoreRafRef.current);
+        restoreRafRef.current = 0;
+      }
+      if (!node || !tv || !autoFocus) return;
+      if (!shouldDeferTvLivingRoomAutofocus()) return;
+      didAutoFocusRef.current = false;
+      restoreRafRef.current = window.requestAnimationFrame(() => {
+        restoreRafRef.current = 0;
+        if (!runTvSearchNavRestoreBeforeAutofocus()) return;
+        applyTvSearchNavRestoreFocus();
+        didAutoFocusRef.current = true;
+        window.requestAnimationFrame(() => reinforceTvSearchNavFocus());
+      });
+    },
+    [tv, autoFocus, pathname]
+  );
 
   useEffect(() => {
     if (!tv || !autoFocus || didAutoFocusRef.current) return;
@@ -32,6 +62,12 @@ export function TvFocusRoot({
 
     const id = window.requestAnimationFrame(() => {
       if (isTextInputTarget(document.activeElement)) return;
+      if (runTvSearchNavRestoreBeforeAutofocus()) {
+        applyTvSearchNavRestoreFocus();
+        didAutoFocusRef.current = true;
+        window.requestAnimationFrame(() => reinforceTvSearchNavFocus());
+        return;
+      }
       const first = root.querySelector<HTMLElement>(
         '[data-tv-card-root]:not([disabled])'
       );
@@ -41,7 +77,7 @@ export function TvFocusRoot({
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [tv, autoFocus]);
+  }, [tv, autoFocus, pathname]);
 
   useEffect(() => {
     if (!tv) return;
@@ -63,7 +99,7 @@ export function TvFocusRoot({
   }, [tv]);
 
   return (
-    <div ref={ref} className={cn("tv-focus-root", className)}>
+    <div ref={attachRoot} className={cn("tv-focus-root", className)}>
       {children}
     </div>
   );

@@ -6,8 +6,9 @@ import {
   markTvSearchSessionActive,
   clearTvSearchSessionActive,
   rememberTvSearchFromPath,
-  consumeTvSearchNavFocus,
+  isTvSearchNavFocusPending,
   readTvSearchFromPath,
+  tryFocusTvSearchNav,
 } from "@/lib/tv-nav-search-focus";
 import {
   bootTvSearchNavPopstateFocus,
@@ -50,8 +51,8 @@ export function TvSubNav({
   const focusSearchNavIfReturning = useCallback(
     (el: HTMLAnchorElement | null) => {
       if (!el || pathname.startsWith("/app/search")) return;
-      if (!consumeTvSearchNavFocus()) return;
-      el.focus({ preventScroll: true });
+      if (!isTvSearchNavFocusPending()) return;
+      tryFocusTvSearchNav();
     },
     [pathname]
   );

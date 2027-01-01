@@ -23,6 +23,7 @@ import {
 } from "@/lib/live-flip-playlist";
 import { SourcesTvHomeChrome } from "@/components/tv/SourcesTvHomeChrome";
 import { handleTvContentCatalogKeyDown } from "@/lib/tv-living-room-spatial";
+import { useLivingRoomHomeLayout } from "@/lib/use-living-room-home-layout";
 import { MY_LIST_LABEL } from "@/lib/my-list";
 import type {
   CatalogSourcesShelvesPayload,
@@ -123,6 +124,7 @@ export function SourcesHomeDashboard({
   initial?: SourcesHomeInitialPayload;
 }) {
   const focusRootRef = useRef<HTMLDivElement>(null);
+  const livingRoomHome = useLivingRoomHomeLayout();
   const { play } = usePlayer();
   const recents = usePrefs((s) => s.recents);
   const favorites = usePrefs((s) => s.favorites);
@@ -352,7 +354,7 @@ export function SourcesHomeDashboard({
   return (
     <TvFocusRoot>
       <div className="space-y-6 pb-8">
-        <SourcesTvHomeChrome />
+        {livingRoomHome ? <SourcesTvHomeChrome /> : null}
         <div
           ref={focusRootRef}
           className="space-y-8"

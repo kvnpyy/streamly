@@ -24,7 +24,9 @@ describe("TV search nav wiring", () => {
     expect(appShell).toContain("data-tv-content-root");
     expect(subNav).toContain("data-tv-chrome-bar");
     expect(subNav).toContain("syncTvSearchNavPath");
-    expect(sourcesHome).toContain("SourcesTvHomeChrome");
+    expect(sourcesHome).toContain("useLivingRoomHomeLayout");
+    expect(sourcesHome).toMatch(/livingRoomHome\s*\?\s*<SourcesTvHomeChrome/);
+    expect(hub).toContain("data-tv-nav-search");
     expect(sourcesHome).toContain("handleTvContentCatalogKeyDown");
     expect(hub).toContain("handleTvFreeGridKeyDown");
   });
