@@ -80,6 +80,10 @@ const playwrightSteps = [
     name: "home-sources-no-duplicate-featured",
     script: "scripts/home-sources-no-duplicate-featured.mjs",
   },
+  {
+    name: "series-detail-mobile-scroll",
+    script: "scripts/series-detail-mobile-scroll.mjs",
+  },
 ];
 
 function log(line) {
