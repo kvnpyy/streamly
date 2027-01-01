@@ -7,6 +7,7 @@ import {
   resolveHomeRouteSurface,
 } from "@/lib/home-route-surface";
 import { loadSourcesHomeInitial } from "@/lib/sources-home-initial";
+import { SourcesHomeServerPreview } from "@/components/sources/SourcesHomeServerPreview";
 import { cookies, headers } from "next/headers";
 import HomePageClient from "./HomePageClient";
 
@@ -17,9 +18,9 @@ export default async function HomePage() {
     headers(),
   ]);
   const heroPreload = initial?.heroPreload;
-  const serverCreds = decodeSessionCookiePayload(
-    jar.get(SESSION_COOKIE_NAME)?.value ?? ""
-  );
+  const hasProvider =
+    decodeSessionCookiePayload(jar.get(SESSION_COOKIE_NAME)?.value ?? "") !=
+    null;
   const tvLivingRoom = readTvLivingRoomFromHeaderGetter((name) =>
     h.get(name)
   );
@@ -27,10 +28,13 @@ export default async function HomePage() {
   const homeSurface = resolveHomeRouteSurface({
     tvLivingRoom,
     sourcesHomeActive,
-    hasSessionCreds: serverCreds != null,
+    hasSessionCreds: hasProvider,
   });
+  const tvSourcesServerPreview =
+    homeSurface === "tv-sources-home" && initial != null;
+
   return (
-    <>
+    <div className="home-route">
       {heroPreload ? (
         <link
           rel="preload"
@@ -41,13 +45,16 @@ export default async function HomePage() {
           fetchPriority="high"
         />
       ) : null}
+      {tvSourcesServerPreview ? (
+        <SourcesHomeServerPreview initial={initial} />
+      ) : null}
       <HomePageClient
         initial={initial}
         homeSurface={homeSurface}
-        serverCreds={serverCreds}
+        hasProvider={hasProvider}
         sourcesHomeActive={sourcesHomeActive}
         tvLivingRoom={tvLivingRoom}
       />
-    </>
+    </div>
   );
 }

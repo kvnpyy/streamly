@@ -46,6 +46,7 @@ const vitestFiles = [
   "src/lib/server-only-no-store-import.shift-left.test.ts",
   "src/lib/sources-home-initial.integration.shift-left.test.ts",
   "src/app/app/home-tv-sources-ssr.shift-left.test.ts",
+  "src/app/app/home-no-provider-secrets.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
 ];
 
