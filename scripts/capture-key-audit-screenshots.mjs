@@ -45,6 +45,12 @@ async function main() {
       });
       await page.goto(`${BASE}${p.path}`, { waitUntil: "load", timeout: 60_000 });
       await page.waitForTimeout(4500);
+      if (p.path === "/app") {
+        await page
+          .locator('[data-home-section="trending-movies"]')
+          .waitFor({ timeout: 20_000 })
+          .catch(() => undefined);
+      }
       await page
         .locator(
           "[data-catalog-billboard-backdrop], [data-catalog-detail-backdrop], [data-tv-shelf-row] h2"
@@ -56,9 +62,7 @@ async function main() {
         path: path.join(OUT, `${p.name}-${vp.name}.png`),
       });
       if (p.name === "home-sources") {
-        await page.evaluate(() => {
-          document.querySelector("[data-app-scroll-region]")?.scrollTo(0, 400);
-        });
+        await page.evaluate(() => window.scrollTo(0, 700));
         await page.waitForTimeout(700);
         await page.screenshot({
           path: path.join(OUT, `${p.name}-scrolled-${vp.name}.png`),

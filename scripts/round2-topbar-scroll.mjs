@@ -7,9 +7,8 @@ const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 async function assertTitleClear(page, label, scrollPx) {
   const ok = await page.evaluate((px) => {
     const bar = document.querySelector("[data-app-topbar]");
-    const scroll = document.querySelector("[data-app-scroll-region]");
-    if (!bar || !scroll) return { ok: false, reason: "missing-nodes" };
-    scroll.scrollTop = px;
+    if (!bar) return { ok: false, reason: "missing-topbar" };
+    window.scrollTo(0, px);
     const barRect = bar.getBoundingClientRect();
     const titles = [
       ...document.querySelectorAll(
@@ -20,7 +19,7 @@ async function assertTitleClear(page, label, scrollPx) {
       const r = t.getBoundingClientRect();
       return r.bottom > barRect.bottom && r.top < window.innerHeight;
     });
-    if (!title) return { ok: false, reason: "no-visible-title", scrollTop: px };
+    if (!title) return { ok: false, reason: "no-visible-title", scrollY: px };
     const titleRect = title.getBoundingClientRect();
     const gap = titleRect.top - barRect.bottom;
     return {
@@ -28,7 +27,7 @@ async function assertTitleClear(page, label, scrollPx) {
       gap,
       barBottom: barRect.bottom,
       titleTop: titleRect.top,
-      scrollTop: px,
+      scrollY: window.scrollY,
     };
   }, scrollPx);
   if (!ok.ok) {
@@ -50,7 +49,8 @@ async function main() {
     await seedRound2Browser(page);
     await applyRound2Mocks(page);
     await page.goto(`${BASE}/app`, { waitUntil: "load", timeout: 60_000 });
-    await page.waitForTimeout(4500);
+    await page.waitForSelector("[data-app-topbar]", { timeout: 25_000 });
+    await page.waitForTimeout(3500);
     await assertTitleClear(page, vp.name, 0);
     await assertTitleClear(page, `${vp.name}-scrolled`, 360);
     await page.close();

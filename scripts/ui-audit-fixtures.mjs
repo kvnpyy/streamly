@@ -88,6 +88,24 @@ export const MOCK_LIVE_STREAMS = Array.from({ length: 30 }, (_, i) => ({
   tv_archive_duration: 0,
 }));
 
+/** Long list fixture for window-scroll virtual list checks. */
+export function mockLiveStreams500() {
+  return Array.from({ length: 500 }, (_, i) => ({
+    stream_id: 3000 + i,
+    name: `Audit Channel ${i + 1}`,
+    category_id: "1",
+    stream_icon: POSTER((i % 12) + 1),
+    num: i + 1,
+    stream_type: "live",
+    epg_channel_id: `audit-ch-${3000 + i}`,
+    added: "",
+    custom_sid: "",
+    tv_archive: 0,
+    direct_source: "",
+    tv_archive_duration: 0,
+  }));
+}
+
 export function mockShortEpgListings(streamId) {
   const now = Math.floor(Date.now() / 1000);
   const hour = 3600;

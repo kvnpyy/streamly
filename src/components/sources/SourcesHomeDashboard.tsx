@@ -20,6 +20,7 @@ import {
 } from "@/lib/live-flip-playlist";
 import { handleTvCatalogSpatialKeyDown } from "@/lib/tv-catalog-spatial-keydown";
 import { MY_LIST_LABEL } from "@/lib/my-list";
+import type { CatalogSourcesShelvesPayload } from "@/lib/sources-home-initial";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
 import { looksAdult } from "@/lib/utils";
@@ -32,18 +33,28 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useRef } from "react";
 
-type ShelvesPayload = {
-  trending: CatalogSourcesBrowseItem[];
-  top: CatalogSourcesBrowseItem[];
-  genreShelves: Array<{ genre: string; items: CatalogSourcesBrowseItem[] }>;
-};
-
-async function fetchShelves(kind: VodCatalogKind): Promise<ShelvesPayload> {
+async function fetchShelves(kind: VodCatalogKind): Promise<CatalogSourcesShelvesPayload> {
   const res = await fetch(`/api/catalog-sources/shelves?kind=${kind}`, {
     cache: "no-store",
   });
   if (!res.ok) throw new Error("Could not load catalog shelves");
-  return res.json() as Promise<ShelvesPayload>;
+  return res.json() as Promise<CatalogSourcesShelvesPayload>;
+}
+
+function TrendingMoviesShelfPlaceholder() {
+  return (
+    <div className="space-y-3 min-h-[300px]" aria-hidden>
+      <div className="h-7 w-44 rounded-md skeleton" />
+      <div className="flex gap-3 overflow-hidden pb-2">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] aspect-[2/3] rounded-xl skeleton"
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function toShelfItems(
@@ -82,7 +93,13 @@ function SourcesBrowseSkeleton() {
   );
 }
 
-export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
+export function SourcesHomeDashboard({
+  creds,
+  initialMovieShelves,
+}: {
+  creds: XtreamCredentials;
+  initialMovieShelves?: CatalogSourcesShelvesPayload;
+}) {
   const focusRootRef = useRef<HTMLDivElement>(null);
   const { play } = usePlayer();
   const recents = usePrefs((s) => s.recents);
@@ -98,13 +115,16 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
   const movies = useQuery({
     queryKey: ["catalog-sources-shelves", "movie"],
     queryFn: () => fetchShelves("movie"),
+    initialData: initialMovieShelves,
+    staleTime: 60_000,
   });
   const series = useQuery({
     queryKey: ["catalog-sources-shelves", "series"],
     queryFn: () => fetchShelves("series"),
   });
 
-  const loading = movies.isLoading || series.isLoading;
+  const loading =
+    (movies.isLoading && !movies.data) || (series.isLoading && !series.data);
   const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
 
   const heroPools = useMemo(() => {
@@ -126,6 +146,7 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
       poster?: string;
       progress?: number;
     }> = [];
+    const seenSeriesImdb = new Set<string>();
     for (const r of recents) {
       const meta = r.meta as
         | {
@@ -157,6 +178,8 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
         });
       }
       if (r.kind === "series") {
+        if (seenSeriesImdb.has(imdbId)) continue;
+        seenSeriesImdb.add(imdbId);
         const season = meta?.season;
         const episode = meta?.episode;
         let sec = 0;
@@ -317,13 +340,17 @@ export function SourcesHomeDashboard({ creds }: { creds: XtreamCredentials }) {
         <section
           data-home-section="trending-movies"
           data-tv-shelf-row
-          className="min-h-[280px]"
+          className="min-h-[340px]"
         >
-          <MediaShelf
-            title="Trending Movies"
-            seeAllHref="/app/movies"
-            items={toShelfItems("movie", movies.data?.trending ?? [])}
-          />
+          {(movies.data?.trending?.length ?? 0) > 0 ? (
+            <MediaShelf
+              title="Trending Movies"
+              seeAllHref="/app/movies"
+              items={toShelfItems("movie", movies.data?.trending ?? [])}
+            />
+          ) : (
+            <TrendingMoviesShelfPlaceholder />
+          )}
         </section>
 
         <section data-home-section="trending-shows" data-tv-shelf-row>

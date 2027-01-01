@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: dark;
+  --app-topbar-height: 61px;
   --bg-0: #06070b;
   --bg-1: #0b0d14;
   --bg-2: #11141c;
@@ -71,6 +72,18 @@ html[data-native-tv="true"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.08s !important;
   scroll-behavior: auto !important;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --app-topbar-height: 65px;
+  }
+}
+
+html {
+  scroll-padding-top: calc(
+    var(--app-topbar-height) + env(safe-area-inset-top, 0px)
+  );
 }
 
 html,

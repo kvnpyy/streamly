@@ -35,8 +35,10 @@ describe("catalog detail TV nav shift-left", () => {
     expect(episodes).toContain("data-catalog-episode-row");
   });
 
-  it("scrolls content below pinned top bar region", () => {
-    expect(shell).toContain("data-app-scroll-region");
-    expect(shell).toContain("<TopBar pinned />");
+  it("uses document scroll with main content chrome (not inner scroll region)", () => {
+    expect(shell).not.toContain("data-app-scroll-region");
+    expect(shell).not.toContain("<TopBar pinned");
+    expect(shell).toContain("data-app-main-content");
+    expect(shell).toContain("<TopBar />");
   });
 });

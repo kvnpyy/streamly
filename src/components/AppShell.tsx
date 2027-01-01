@@ -205,8 +205,8 @@ export function AppShell({
   const mainColumn = (
     <main
       className={cn(
-        "flex-1 min-w-0 flex flex-col min-h-0 h-[100dvh] max-h-[100dvh] overflow-hidden",
-        "pb-[var(--mobile-bottom-nav-clearance)] lg:h-screen lg:max-h-screen lg:pb-0"
+        "flex-1 min-w-0 flex flex-col min-h-screen",
+        "pb-[var(--mobile-bottom-nav-clearance)] lg:pb-0"
       )}
       style={
         {
@@ -215,12 +215,12 @@ export function AppShell({
         } as CSSProperties
       }
     >
-      <TopBar pinned />
+      <TopBar />
       <SiteAnnouncementBanner />
       <div
-        data-app-scroll-region
+        data-app-main-content
         className={cn(
-          "flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-6 lg:px-8",
+          "app-main-content px-3 sm:px-6 lg:px-8",
           isSearchPage ? "pt-1 pb-4 sm:pt-3 sm:pb-6" : "py-4 sm:py-6"
         )}
       >

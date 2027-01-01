@@ -1,6 +1,7 @@
 import { AppShell } from "@/components/AppShell";
 import { PoweredByStreamlyLink } from "@/components/PoweredByStreamlyLink";
 import type { Metadata } from "next";
+import Script from "next/script";
 import { SITE_NAME } from "@/lib/site-brand";
 
 export const metadata: Metadata = {

@@ -7,7 +7,15 @@ const home = readFileSync(
   "utf8"
 );
 const appPage = readFileSync(
+  path.join(process.cwd(), "src/app/app/HomePageClient.tsx"),
+  "utf8"
+);
+const homePage = readFileSync(
   path.join(process.cwd(), "src/app/app/page.tsx"),
+  "utf8"
+);
+const scrollBoot = readFileSync(
+  path.join(process.cwd(), "public/ethereum-provider-noop.js"),
   "utf8"
 );
 const appShell = readFileSync(
@@ -34,6 +42,16 @@ describe("Sources home round2 shift-left", () => {
     expect(appPage).toContain("sourcesMode && creds");
     expect(appPage).toContain("<HomePageLight");
     expect(appPage).toContain("return <TvMainHub />");
+  });
+
+  it("preloads hero and passes server movie shelves to the client home", () => {
+    expect(homePage).toContain('rel="preload"');
+    expect(homePage).toContain("loadSourcesHomeInitial");
+    expect(homePage).toContain("initialMovieShelves");
+    expect(home).toContain("initialMovieShelves");
+    expect(home).toContain("TrendingMoviesShelfPlaceholder");
+    expect(home).toContain("seenSeriesImdb");
+    expect(scrollBoot).toContain("streamly:scroll-map:v1");
   });
 
   it("hides community strip on Sources search", () => {

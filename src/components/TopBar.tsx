@@ -63,11 +63,9 @@ function routeTitle(pathname: string): string | undefined {
 function TopBarInner({
   title,
   subtitle,
-  pinned = false,
 }: {
   title?: string;
   subtitle?: string;
-  pinned?: boolean;
 }) {
   const tv = useTvBrowser();
   const router = useRouter();
@@ -140,12 +138,7 @@ function TopBarInner({
   }, []);
 
   return (
-    <div
-      className={cn(
-        "z-30 shrink-0 pt-[env(safe-area-inset-top,0px)]",
-        pinned ? "relative" : "sticky top-0"
-      )}
-    >
+    <div className="sticky top-0 z-30 shrink-0 pt-[env(safe-area-inset-top,0px)]">
       <div
         data-app-topbar
         className={cn(
@@ -284,15 +277,13 @@ function TopBarInner({
 export function TopBar({
   title,
   subtitle,
-  pinned,
 }: {
   title?: string;
   subtitle?: string;
-  pinned?: boolean;
 }) {
   return (
     <Suspense fallback={<TopBarSearchSkeleton />}>
-      <TopBarInner title={title} subtitle={subtitle} pinned={pinned} />
+      <TopBarInner title={title} subtitle={subtitle} />
     </Suspense>
   );
 }

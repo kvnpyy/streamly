@@ -27,7 +27,9 @@ async function main() {
     process.exit(1);
   }
   const liveTv = (await page.locator('[data-home-section="live-tv"]').count()) > 0;
-  const genreHeadings = await page.locator('[data-home-section="genre"] h2').allTextContents();
+  const genreHeadings = await page
+    .locator('section[data-home-section="genre"] h2.text-base')
+    .allTextContents();
   const hasSplitGenre =
     genreHeadings.some((t) => /Movies$/i.test(t)) &&
     genreHeadings.some((t) => /Shows$/i.test(t));
