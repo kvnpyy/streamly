@@ -1,6 +1,16 @@
 "use client";
 
-import { setCloudPrefsReady } from "@/lib/cloud-prefs-ready";
+import {
+  markCloudPullSettled,
+  syncClientHomePersonalFlags,
+  syncCloudPrefsNoProviderAccount,
+  syncCloudPrefsSessionGate,
+} from "@/lib/cloud-prefs-ready";
+import {
+  catalogContinueCount,
+  catalogContinueCountForKind,
+  catalogMyListCount,
+} from "@/lib/catalog-personal-rows";
 import { mergeFavorites } from "@/lib/favorites-sync";
 import {
   onPrefsFinishHydration,
@@ -183,6 +193,8 @@ async function pushWatchState(
 export function FavoritesSyncBootstrap({ children }: { children: ReactNode }) {
   const creds = useAuth((s) => s.creds);
   const { status } = useSession();
+  syncCloudPrefsSessionGate(status);
+  syncCloudPrefsNoProviderAccount(false);
   const streamSignedIn = status === "authenticated";
   const accountKey = creds ? browseAccountKey(creds) : null;
   const pathname = usePathname();
@@ -194,6 +206,9 @@ export function FavoritesSyncBootstrap({ children }: { children: ReactNode }) {
     getPrefsHydratedSnapshot,
     () => false
   );
+  if (prefsHydrated && streamSignedIn && !accountKey) {
+    syncCloudPrefsNoProviderAccount(true);
+  }
   const accountKeyRef = useRef(accountKey);
   const activeLibraryKeyRef = useRef<string | null>(null);
   const activePullKeyRef = useRef<string | null>(null);
@@ -340,20 +355,25 @@ export function FavoritesSyncBootstrap({ children }: { children: ReactNode }) {
     } finally {
       watchPullingRef.current = false;
       if (activePullKeyRef.current === key) activePullKeyRef.current = null;
-      setCloudPrefsReady(true);
+      const state = usePrefs.getState();
+      const ak = accountKeyRef.current ?? key;
+      syncClientHomePersonalFlags({
+        hasContinueRow:
+          catalogContinueCount(state.recents, state.vodResumeSec, ak) > 0,
+        hasContinueMovieRow:
+          catalogContinueCountForKind(
+            "movie",
+            state.recents,
+            state.vodResumeSec,
+            ak
+          ) > 0,
+        hasMyListRow: catalogMyListCount(state.favorites) > 0,
+      });
+      markCloudPullSettled();
     }
   }, [onStaleCloudSession, prefsHydrated, streamSignedIn]);
 
-  useEffect(() => {
-    if (!prefsHydrated) return;
-    if (!streamSignedIn || !accountKey) {
-      setCloudPrefsReady(true);
-    }
-  }, [prefsHydrated, streamSignedIn, accountKey]);
-
-  useEffect(() => {
-    pullCloudRef.current = pullCloud;
-  }, [pullCloud]);
+  pullCloudRef.current = pullCloud;
 
   useEffect(() => {
     if (!streamSignedIn || !accountKey || !prefsHydrated) return;

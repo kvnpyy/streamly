@@ -12,7 +12,7 @@ import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useAuth } from "@/store/auth";
-import type { CatalogSourcesShelvesPayload } from "@/lib/sources-home-initial";
+import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
 import { useEffect, useState } from "react";
 
 const HomePageLight = dynamic(
@@ -32,9 +32,9 @@ const HomePageRich = dynamic(
 );
 
 export default function HomePageClient({
-  initialMovieShelves,
+  initial,
 }: {
-  initialMovieShelves?: CatalogSourcesShelvesPayload;
+  initial?: SourcesHomeInitialPayload | null;
 }) {
   const creds = useAuth((s) => s.creds);
   const tvSimple = useTvSimpleMode();
@@ -59,7 +59,7 @@ export default function HomePageClient({
           creds={creds}
           showRichPrompt={false}
           onLoadRich={() => {}}
-          initialMovieShelves={initialMovieShelves}
+          initial={initial ?? undefined}
         />
       );
     }
@@ -82,7 +82,7 @@ export default function HomePageClient({
         creds={creds}
         showRichPrompt={showRichPrompt}
         onLoadRich={() => setShowRich(true)}
-        initialMovieShelves={initialMovieShelves}
+        initial={initial ?? undefined}
       />
       {showRich && <HomePageRich />}
     </>

@@ -1,0 +1,5 @@
+round2-cls OK desktop-seeded=0.049
+round2-cls OK desktop-movies-movies=0.015
+round2-cls OK mobile-seeded=0.019
+round2-cls OK mobile-movies-movies=0.033
+round2-cls OK empty-server skipped (separate run)

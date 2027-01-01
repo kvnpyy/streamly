@@ -1,0 +1,26 @@
+# round2-checks capture
+# cwd: /agent/repos/streamly
+# date: 2027-01-01T15:21:56.334Z
+# origin: http://127.0.0.1:3196
+
+[PASS] vitest-round2-unit
+[PASS] round2-search-results
+[PASS] round2-genre-distinct
+[PASS] ui-audit-tv-navigation
+[PASS] round2-topbar-scroll
+[PASS] round2-document-scroll
+[PASS] round2-home-sections
+[PASS] round2-home-navigation
+[PASS] round2-admin-console
+[PASS] round2-cls
+[PASS] round2-empty-personal-rows
+[PASS] round2-hero-preload
+
+Summary: 12 passed, 0 failed (12 steps)
+All round2 checks passed
+
+round2-cls seeded (Lighthouse-style CLS, max 0.1):
+- desktop-seeded=0.053
+- desktop-movies-movies=0.036
+- mobile-seeded=0.024
+- mobile-movies-movies=0.064

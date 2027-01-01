@@ -159,7 +159,6 @@ export function PlayerEmbedSurface({
             allowFullScreen
             onLoad={() => {
               setLoadedSrc(src);
-              onEmbedStarted?.();
             }}
           />
         ) : null}

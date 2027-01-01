@@ -1,0 +1,15 @@
+page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3000/app
+Call log:
+  - navigating to "http://127.0.0.1:3000/app", waiting until "load"
+
+    at measureCls (/tmp/streamly-945b178/scripts/round2-cls.mjs:20:14)
+    at main (/tmp/streamly-945b178/scripts/round2-cls.mjs:220:43) {
+  name: 'Error'
+}
+round2-cls OK desktop-empty-server=0.053
+round2-cls OK mobile-empty-server=0.024
+round2-cls OK desktop-seeded=0.123
+round2-cls OK desktop-movies-movies=0.069
+round2-cls OK mobile-seeded=0.249
+round2-cls OK mobile-movies-movies=0.164
+round2-cls OK empty-server skipped (separate run)

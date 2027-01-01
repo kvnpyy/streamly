@@ -28,14 +28,21 @@ export function catalogHeroImageProxy(
   return profile === "w780" ? pair.w780 : pair.w1280;
 }
 
+const CATALOG_HERO_PRELOAD_SIZES = "(max-width: 640px) 100vw, 100vw";
+
 export function catalogHeroPreloadFromUrl(
   url?: string | null
 ): { href: string; imageSrcSet: string; imageSizes: string } | undefined {
   const pair = catalogHeroBackdropProxies(url);
   if (!pair) return undefined;
+  const imageSrcSet = `${pair.w780} 780w, ${pair.w1280} 1280w`;
   return {
-    href: pair.w1280,
-    imageSrcSet: `${pair.w780} 780w, ${pair.w1280} 1280w`,
-    imageSizes: "100vw",
+    href: pair.w780,
+    imageSrcSet,
+    imageSizes: CATALOG_HERO_PRELOAD_SIZES,
   };
+}
+
+export function catalogHeroBillboardImgSizes(): string {
+  return CATALOG_HERO_PRELOAD_SIZES;
 }

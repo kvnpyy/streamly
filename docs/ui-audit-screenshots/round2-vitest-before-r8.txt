@@ -1,0 +1,712 @@
+
+> iptv-player@0.16.3 test
+> vitest run src/lib/cloud-prefs-ready.shift-left.test.ts src/lib/favorites-sync-bootstrap.shift-left.test.ts src/lib/catalog-personal-rows.test.ts src/components/player/player-embed-surface.shift-left.test.ts src/lib/sources-home-shift-left.test.ts
+
+
+ RUN  v4.1.5 /tmp/streamly-945b178
+
+ ❯ src/components/player/player-embed-surface.shift-left.test.ts (2 tests | 1 failed) 8ms
+     × does not call onEmbedStarted from iframe onLoad 6ms
+ ❯ src/lib/sources-home-shift-left.test.ts (6 tests | 1 failed) 12ms
+     × preloads hero only when signed-in Sources initial payload exists 8ms
+ ❯ src/lib/cloud-prefs-ready.shift-left.test.ts (4 tests | 4 failed) 6ms
+     × stays false while session is loading 3ms
+     × does not mark ready on authenticated until pull or server personal 0ms
+     × marks ready when server personal prefs resolved after session 0ms
+     × marks ready when unauthenticated 1ms
+ ❯ src/lib/favorites-sync-bootstrap.shift-left.test.ts (2 tests | 2 failed) 17ms
+     × does not mark cloud prefs ready from a session-loading effect 15ms
+     × keeps useEffect count at or below pre-round5 baseline 1ms
+ ❯ src/lib/catalog-personal-rows.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/catalog-personal-rows.test.ts [ src/lib/catalog-personal-rows.test.ts ]
+Error: Cannot find package '@/lib/catalog-personal-rows' imported from /tmp/streamly-945b178/src/lib/catalog-personal-rows.test.ts
+ ❯ src/lib/catalog-personal-rows.test.ts:2:1
+      1| import { describe, expect, it } from "vitest";
+      2| import {
+       | ^
+      3|   catalogContinueCount,
+      4|   catalogContinueCountForKind,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/cloud-prefs-ready.shift-left.test.ts > cloud prefs ready gate > stays false while session is loading
+TypeError: syncCloudPrefsSessionGate is not a function
+ ❯ src/lib/cloud-prefs-ready.shift-left.test.ts:12:5
+     10|   it("stays false while session is loading", () => {
+     11|     resetCloudPrefsReadyForTests();
+     12|     syncCloudPrefsSessionGate("loading");
+       |     ^
+     13|     expect(getCloudPrefsReady()).toBe(false);
+     14|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  src/lib/cloud-prefs-ready.shift-left.test.ts > cloud prefs ready gate > does not mark ready on authenticated until pull or server personal
+TypeError: syncCloudPrefsSessionGate is not a function
+ ❯ src/lib/cloud-prefs-ready.shift-left.test.ts:18:5
+     16|   it("does not mark ready on authenticated until pull or server person…
+     17|     resetCloudPrefsReadyForTests();
+     18|     syncCloudPrefsSessionGate("loading");
+       |     ^
+     19|     syncCloudPrefsSessionGate("authenticated");
+     20|     expect(getCloudPrefsReady()).toBe(false);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  src/lib/cloud-prefs-ready.shift-left.test.ts > cloud prefs ready gate > marks ready when server personal prefs resolved after session
+TypeError: syncCloudPrefsSessionGate is not a function
+ ❯ src/lib/cloud-prefs-ready.shift-left.test.ts:25:5
+     23|   it("marks ready when server personal prefs resolved after session", …
+     24|     resetCloudPrefsReadyForTests();
+     25|     syncCloudPrefsSessionGate("authenticated");
+       |     ^
+     26|     syncServerPersonalPrefsResolved(true);
+     27|     expect(getCloudPrefsReady()).toBe(true);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  src/lib/cloud-prefs-ready.shift-left.test.ts > cloud prefs ready gate > marks ready when unauthenticated
+TypeError: syncCloudPrefsSessionGate is not a function
+ ❯ src/lib/cloud-prefs-ready.shift-left.test.ts:32:5
+     30|   it("marks ready when unauthenticated", () => {
+     31|     resetCloudPrefsReadyForTests();
+     32|     syncCloudPrefsSessionGate("unauthenticated");
+       |     ^
+     33|     expect(getCloudPrefsReady()).toBe(true);
+     34|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  src/lib/favorites-sync-bootstrap.shift-left.test.ts > FavoritesSyncBootstrap shift-left > does not mark cloud prefs ready from a session-loading effect
+AssertionError: expected '"use client";\n\nimport { setCloudPre…' to contain 'syncCloudPrefsSessionGate'
+
+- Expected
++ Received
+
+- syncCloudPrefsSessionGate
++ "use client";
++
++ import { setCloudPrefsReady } from "@/lib/cloud-prefs-ready";
++ import { mergeFavorites } from "@/lib/favorites-sync";
++ import {
++   onPrefsFinishHydration,
++   prefsHasHydrated,
++ } from "@/lib/prefs-persist-api";
++ import {
++   applyRecentDismissals,
++   mergeRecentDismissals,
++   mergeRecents,
++   mergeVodResumeForAccount,
++   recentDismissalsEqual,
++   sanitizeRecents,
++   vodResumeSnapshotForAccount,
++   vodResumeSnapshotsEqual,
++   type VodResumeSnapshot,
++ } from "@/lib/watch-state-sync";
++ import { useAuth } from "@/store/auth";
++ import {
++   browseAccountKey,
++   usePrefs,
++   type Favorite,
++   type RecentItem,
++ } from "@/store/preferences";
++ import { useSession } from "next-auth/react";
++ import { isLibraryHomePath } from "@/lib/home-route";
++ import { isMobileShellWidth } from "@/lib/shell-layout";
++ import { isTvClassUserAgent } from "@/lib/tv-user-agent";
++ import { usePathname } from "next/navigation";
++ import {
++   useCallback,
++   useEffect,
++   useRef,
++   useSyncExternalStore,
++   type ReactNode,
++ } from "react";
++
++ const PUSH_DEBOUNCE_MS = 1200;
++
++ function subscribePrefsHydrated(onStoreChange: () => void): () => void {
++   if (prefsHasHydrated()) {
++     return () => {};
++   }
++   return onPrefsFinishHydration(onStoreChange);
++ }
++
++ function getPrefsHydratedSnapshot(): boolean {
++   return prefsHasHydrated();
++ }
++
++ async function fetchRemoteFavorites(
++   accountKey: string
++ ): Promise<Favorite[] | null> {
++   try {
++     const url = new URL(`${window.location.origin}/api/favorites`);
++     url.searchParams.set("accountKey", accountKey);
++     const res = await fetch(url.toString(), {
++       credentials: "include",
++       cache: "no-store",
++     });
++     if (res.status === 401) return null;
++     if (!res.ok) return null;
++     const data = (await res.json().catch(() => ({}))) as {
++       favorites?: Favorite[];
++     };
++     return Array.isArray(data.favorites) ? data.favorites : [];
++   } catch {
++     /* offline, VPN flip, ERR_NETWORK_CHANGED, etc. */
++     return null;
++   }
++ }
++
++ async function pushFavorites(
++   accountKey: string,
++   favorites: Favorite[],
++   opts?: { onStaleSession?: () => void }
++ ): Promise<boolean> {
++   try {
++     const res = await fetch(`${window.location.origin}/api/favorites`, {
++       method: "PUT",
++       credentials: "include",
++       headers: { "Content-Type": "application/json" },
++       body: JSON.stringify({ accountKey, favorites }),
++     });
++     if (res.status === 409) {
++       opts?.onStaleSession?.();
++       return false;
++     }
++     return res.ok;
++   } catch {
++     return false;
++   }
++ }
++
++ type RemoteWatchState = {
++   recents: RecentItem[];
++   resume: VodResumeSnapshot;
++   dismissed: Record<string, number>;
++ };
++
++ async function fetchRemoteWatchState(
++   accountKey: string
++ ): Promise<RemoteWatchState | null> {
++   try {
++     const url = new URL(`${window.location.origin}/api/watch-state`);
++     url.searchParams.set("accountKey", accountKey);
++     const res = await fetch(url.toString(), {
++       credentials: "include",
++       cache: "no-store",
++     });
++     if (res.status === 401) return null;
++     if (!res.ok) return null;
++     const data = (await res.json().catch(() => ({}))) as {
++       recents?: RecentItem[];
++       vodResumeSec?: Record<string, number>;
++       vodResumeWriteAt?: Record<string, number>;
++       recentDismissedAt?: Record<string, number>;
++     };
++     return {
++       recents: Array.isArray(data.recents) ? data.recents : [],
++       resume: {
++         sec:
++           data.vodResumeSec && typeof data.vodResumeSec === "object"
++             ? data.vodResumeSec
++             : {},
++         writeAt:
++           data.vodResumeWriteAt && typeof data.vodResumeWriteAt === "object"
++             ? data.vodResumeWriteAt
++             : {},
++       },
++       dismissed:
++         data.recentDismissedAt && typeof data.recentDismissedAt === "object"
++           ? data.recentDismissedAt
++           : {},
++     };
++   } catch {
++     return null;
++   }
++ }
++
++ function isTitleDetailPath(pathname: string | null | undefined): boolean {
++   if (!pathname) return false;
++   return /^\/app\/(?:series|movies)\/[^/]+/.test(pathname);
++ }
++
++ async function pushWatchState(
++   accountKey: string,
++   recents: RecentItem[],
++   resume: VodResumeSnapshot,
++   dismissed: Record<string, number>,
++   opts?: { onStaleSession?: () => void; keepalive?: boolean }
++ ): Promise<boolean> {
++   try {
++     const res = await fetch(`${window.location.origin}/api/watch-state`, {
++       method: "PUT",
++       credentials: "include",
++       keepalive: opts?.keepalive === true,
++       headers: { "Content-Type": "application/json" },
++       body: JSON.stringify({
++         accountKey,
++         recents,
++         vodResumeSec: resume.sec,
++         vodResumeWriteAt: resume.writeAt,
++         recentDismissedAt: dismissed,
++       }),
++     });
++     if (res.status === 409) {
++       opts?.onStaleSession?.();
++       return false;
++     }
++     return res.ok;
++   } catch {
++     return false;
++   }
++ }
++
++ /**
++  * When signed into a Stream account, merge local favorites + recently watched
++  * with the server copy for the active Xtream login and keep them in sync across devices.
++  */
++ export function FavoritesSyncBootstrap({ children }: { children: ReactNode }) {
++   const creds = useAuth((s) => s.creds);
++   const { status } = useSession();
++   const streamSignedIn = status === "authenticated";
++   const accountKey = creds ? browseAccountKey(creds) : null;
++   const pathname = usePathname();
++   const onLibraryHome = isLibraryHomePath(pathname);
++   const onTitlePage = isTitleDetailPath(pathname);
++
++   const prefsHydrated = useSyncExternalStore(
++     subscribePrefsHydrated,
++     getPrefsHydratedSnapshot,
++     () => false
++   );
++   const accountKeyRef = useRef(accountKey);
++   const activeLibraryKeyRef = useRef<string | null>(null);
++   const activePullKeyRef = useRef<string | null>(null);
++   const favPushTimerRef = useRef<number | null>(null);
++   const watchPushTimerRef = useRef<number | null>(null);
++   const favPushingRef = useRef(false);
++   const watchPushingRef = useRef(false);
++   const watchPushAgainRef = useRef(false);
++   const skipNextFavPushRef = useRef(false);
++   const skipNextWatchPushRef = useRef(false);
++   const cloudSyncBlockedRef = useRef(false);
++   const lastWatchPullAtRef = useRef(0);
++   const watchPullingRef = useRef(false);
++   const pullCloudRef = useRef<() => Promise<void>>(async () => {});
++   const pushWatchNowRef = useRef<(keepalive?: boolean) => void>(() => {});
++
++   const onStaleCloudSession = useCallback(() => {
++     cloudSyncBlockedRef.current = true;
++   }, []);
++
++   useEffect(() => {
++     accountKeyRef.current = accountKey;
++   }, [accountKey]);
++
++   useEffect(() => {
++     if (!accountKey || !prefsHydrated) return;
++     const previous = activeLibraryKeyRef.current;
++     if (previous === accountKey) return;
++     skipNextFavPushRef.current = true;
++     skipNextWatchPushRef.current = true;
++     if (favPushTimerRef.current !== null) {
++       window.clearTimeout(favPushTimerRef.current);
++       favPushTimerRef.current = null;
++     }
++     if (watchPushTimerRef.current !== null) {
++       window.clearTimeout(watchPushTimerRef.current);
++       watchPushTimerRef.current = null;
++       if (previous) {
++         const { recents, vodResumeSec, vodResumeWriteAt, recentDismissedAt } =
++           usePrefs.getState();
++         void pushWatchState(
++           previous,
++           recents,
++           vodResumeSnapshotForAccount(
++             { sec: vodResumeSec, writeAt: vodResumeWriteAt },
++             previous
++           ),
++           recentDismissedAt,
++           { onStaleSession: onStaleCloudSession, keepalive: true }
++         );
++       }
++     }
++     lastWatchPullAtRef.current = 0;
++     usePrefs.getState().swapActiveLibrary(previous, accountKey);
++     activeLibraryKeyRef.current = accountKey;
++   }, [accountKey, prefsHydrated, onStaleCloudSession]);
++
++   const pullCloud = useCallback(async () => {
++     const key = accountKeyRef.current;
++     if (!key || !streamSignedIn || !prefsHydrated) return;
++     if (cloudSyncBlockedRef.current || watchPullingRef.current) return;
++     if (Date.now() - lastWatchPullAtRef.current < 1_500) return;
++
++     watchPullingRef.current = true;
++     activePullKeyRef.current = key;
++     lastWatchPullAtRef.current = Date.now();
++     try {
++       let remoteFavorites: Favorite[] | null = null;
++       let remoteWatch: RemoteWatchState | null = null;
++       try {
++         [remoteFavorites, remoteWatch] = await Promise.all([
++           fetchRemoteFavorites(key),
++           fetchRemoteWatchState(key),
++         ]);
++       } catch {
++         lastWatchPullAtRef.current = 0;
++         return;
++       }
++       if (accountKeyRef.current !== key) return;
++
++       if (remoteFavorites !== null) {
++         const local = usePrefs.getState().favorites;
++         const merged = mergeFavorites(local, remoteFavorites);
++         if (accountKeyRef.current !== key) return;
++         skipNextFavPushRef.current = true;
++         usePrefs.getState().setFavorites(merged);
++
++         if (merged.length !== remoteFavorites.length) {
++           await pushFavorites(key, merged, {
++             onStaleSession: onStaleCloudSession,
++           });
++         }
++       }
++
++       if (remoteWatch !== null && accountKeyRef.current === key) {
++         const localRecents = usePrefs.getState().recents;
++         const localResume: VodResumeSnapshot = {
++           sec: usePrefs.getState().vodResumeSec,
++           writeAt: usePrefs.getState().vodResumeWriteAt,
++         };
++         const dismissed = mergeRecentDismissals(
++           usePrefs.getState().recentDismissedAt,
++           remoteWatch.dismissed
++         );
++         const mergedRecents = sanitizeRecents(
++           applyRecentDismissals(
++             mergeRecents(localRecents, remoteWatch.recents),
++             dismissed
++           )
++         );
++         const mergedResume = mergeVodResumeForAccount(
++           localResume,
++           remoteWatch.resume,
++           key
++         );
++         const accountResume = vodResumeSnapshotForAccount(mergedResume, key);
++         if (accountKeyRef.current !== key) return;
++         skipNextWatchPushRef.current = true;
++         usePrefs.getState().setSyncedWatch(
++           mergedRecents,
++           mergedResume.sec,
++           mergedResume.writeAt,
++           dismissed
++         );
++
++         const remoteAccount = vodResumeSnapshotForAccount(
++           remoteWatch.resume,
++           key
++         );
++         if (
++           mergedRecents.length !== remoteWatch.recents.length ||
++           !vodResumeSnapshotsEqual(accountResume, remoteAccount) ||
++           !recentDismissalsEqual(dismissed, remoteWatch.dismissed)
++         ) {
++           await pushWatchState(key, mergedRecents, accountResume, dismissed, {
++             onStaleSession: onStaleCloudSession,
++           });
++         }
++       }
++
++       if (remoteFavorites === null && remoteWatch === null) {
++         lastWatchPullAtRef.current = 0;
++       }
++     } finally {
++       watchPullingRef.current = false;
++       if (activePullKeyRef.current === key) activePullKeyRef.current = null;
++       setCloudPrefsReady(true);
++     }
++   }, [onStaleCloudSession, prefsHydrated, streamSignedIn]);
++
++   useEffect(() => {
++     if (!prefsHydrated) return;
++     if (!streamSignedIn || !accountKey) {
++       setCloudPrefsReady(true);
++     }
++   }, [prefsHydrated, streamSignedIn, accountKey]);
++
++   useEffect(() => {
++     pullCloudRef.current = pullCloud;
++   }, [pullCloud]);
++
++   useEffect(() => {
++     if (!streamSignedIn || !accountKey || !prefsHydrated) return;
++     let cancelled = false;
++     const tvShell =
++       typeof navigator !== "undefined" &&
++       isTvClassUserAgent(navigator.userAgent || "");
++     /** Title pages and TV pull quickly so a refresh shows the other device's progress. */
++     const delayMs =
++       tvShell || onTitlePage
++         ? 250
++         : onLibraryHome
++           ? isMobileShellWidth()
++             ? 2_500
++             : 1_000
++           : isMobileShellWidth()
++             ? 1_200
++             : 400;
++     const timer = window.setTimeout(() => {
++       if (cancelled) return;
++       if (onTitlePage) lastWatchPullAtRef.current = 0;
++       void pullCloudRef.current();
++     }, delayMs);
++     return () => {
++       cancelled = true;
++       window.clearTimeout(timer);
++     };
++   }, [streamSignedIn, accountKey, prefsHydrated, onLibraryHome, onTitlePage]);
++
++   useEffect(() => {
++     if (!streamSignedIn || !accountKey || !prefsHydrated) return;
++     const key = accountKey;
++
++     const pushLatest = (keepalive: boolean) => {
++       if (cloudSyncBlockedRef.current) return;
++       if (watchPushingRef.current) {
++         watchPushAgainRef.current = true;
++         return;
++       }
++       watchPushingRef.current = true;
++       const { recents, vodResumeSec, vodResumeWriteAt, recentDismissedAt } =
++         usePrefs.getState();
++       void pushWatchState(
++         key,
++         recents,
++         vodResumeSnapshotForAccount(
++           { sec: vodResumeSec, writeAt: vodResumeWriteAt },
++           key
++         ),
++         recentDismissedAt,
++         { onStaleSession: onStaleCloudSession, keepalive }
++       ).finally(() => {
++         watchPushingRef.current = false;
++         if (watchPushAgainRef.current && !cloudSyncBlockedRef.current) {
++           watchPushAgainRef.current = false;
++           pushLatest(false);
++         }
++       });
++     };
++
++     const scheduleWatchPush = () => {
++       if (watchPushTimerRef.current !== null) {
++         window.clearTimeout(watchPushTimerRef.current);
++       }
++       watchPushTimerRef.current = window.setTimeout(() => {
++         watchPushTimerRef.current = null;
++         pushLatest(false);
++       }, PUSH_DEBOUNCE_MS);
++     };
++
++     pushWatchNowRef.current = (keepalive?: boolean) => {
++       if (watchPushTimerRef.current !== null) {
++         window.clearTimeout(watchPushTimerRef.current);
++         watchPushTimerRef.current = null;
++       }
++       pushLatest(keepalive === true);
++     };
++
++     const unsub = usePrefs.subscribe((state, prev) => {
++       if (cloudSyncBlockedRef.current) return;
++
++       if (state.favorites !== prev.favorites) {
++         if (skipNextFavPushRef.current) {
++           skipNextFavPushRef.current = false;
++         } else {
++           if (favPushTimerRef.current !== null) {
++             window.clearTimeout(favPushTimerRef.current);
++           }
++           favPushTimerRef.current = window.setTimeout(() => {
++             favPushTimerRef.current = null;
++             if (favPushingRef.current || cloudSyncBlockedRef.current) return;
++             favPushingRef.current = true;
++             const favorites = usePrefs.getState().favorites;
++             void pushFavorites(key, favorites, {
++               onStaleSession: onStaleCloudSession,
++             }).finally(() => {
++               favPushingRef.current = false;
++             });
++           }, PUSH_DEBOUNCE_MS);
++         }
++       }
++
++       const watchChanged =
++         state.recents !== prev.recents ||
++         state.vodResumeSec !== prev.vodResumeSec ||
++         state.vodResumeWriteAt !== prev.vodResumeWriteAt ||
++         state.recentDismissedAt !== prev.recentDismissedAt;
++       if (watchChanged) {
++         if (skipNextWatchPushRef.current) {
++           skipNextWatchPushRef.current = false;
++         } else {
++           scheduleWatchPush();
++         }
++       }
++     });
++
++     const pullIfVisible = () => {
++       if (document.visibilityState !== "visible") return;
++       lastWatchPullAtRef.current = 0;
++       void pullCloudRef.current();
++     };
++
++     const onVisibility = () => {
++       if (document.visibilityState === "hidden") {
++         pushWatchNowRef.current(true);
++         return;
++       }
++       pullIfVisible();
++     };
++
++     const onPageHide = () => {
++       pushWatchNowRef.current(true);
++     };
++
++     document.addEventListener("visibilitychange", onVisibility);
++     window.addEventListener("focus", pullIfVisible);
++     window.addEventListener("pagehide", onPageHide);
++
++     return () => {
++       unsub();
++       document.removeEventListener("visibilitychange", onVisibility);
++       window.removeEventListener("focus", pullIfVisible);
++       window.removeEventListener("pagehide", onPageHide);
++       pushWatchNowRef.current = () => {};
++       if (favPushTimerRef.current !== null) {
++         window.clearTimeout(favPushTimerRef.current);
++         favPushTimerRef.current = null;
++       }
++       const watchPending = watchPushTimerRef.current !== null;
++       if (watchPushTimerRef.current !== null) {
++         window.clearTimeout(watchPushTimerRef.current);
++         watchPushTimerRef.current = null;
++       }
++       if (watchPending) pushLatest(true);
++     };
++   }, [streamSignedIn, accountKey, prefsHydrated, onStaleCloudSession]);
++
++   useEffect(() => {
++     if (!streamSignedIn) {
++       cloudSyncBlockedRef.current = false;
++     }
++   }, [streamSignedIn]);
++
++   return children;
++ }
++
+
+ ❯ src/lib/favorites-sync-bootstrap.shift-left.test.ts:12:20
+     10| describe("FavoritesSyncBootstrap shift-left", () => {
+     11|   it("does not mark cloud prefs ready from a session-loading effect", …
+     12|     expect(source).toContain("syncCloudPrefsSessionGate");
+       |                    ^
+     13|     expect(source).not.toMatch(
+     14|       /if\s*\(\s*!streamSignedIn\s*\|\|\s*!accountKey\s*\)\s*\{\s*setC…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  src/lib/favorites-sync-bootstrap.shift-left.test.ts > FavoritesSyncBootstrap shift-left > keeps useEffect count at or below pre-round5 baseline
+AssertionError: expected 8 to be less than or equal to 7
+ ❯ src/lib/favorites-sync-bootstrap.shift-left.test.ts:20:19
+     18|   it("keeps useEffect count at or below pre-round5 baseline", () => {
+     19|     const count = (source.match(/useEffect/g) ?? []).length;
+     20|     expect(count).toBeLessThanOrEqual(7);
+       |                   ^
+     21|   });
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  src/lib/sources-home-shift-left.test.ts > Sources home round2 shift-left > preloads hero only when signed-in Sources initial payload exists
+AssertionError: expected 'import { catalogHeroPreloadFromHomeSh…' to contain 'const heroPreload = initial?.heroPrel…'
+
+- Expected
++ Received
+
+- const heroPreload = initial?.heroPreload
++ import { catalogHeroPreloadFromHomeShelves } from "@/lib/catalog-hero-preload";
++ import { loadSourcesHomeInitial } from "@/lib/sources-home-initial";
++ import HomePageClient from "./HomePageClient";
++
++ export default async function HomePage() {
++   const initial = await loadSourcesHomeInitial();
++   const heroPreload =
++     initial?.movieShelves != null
++       ? catalogHeroPreloadFromHomeShelves(
++           initial.movieShelves,
++           initial.seriesShelves
++         )
++       : undefined;
++   return (
++     <>
++       {heroPreload ? (
++         <link
++           rel="preload"
++           as="image"
++           href={heroPreload.href}
++           imageSrcSet={heroPreload.imageSrcSet}
++           imageSizes={heroPreload.imageSizes}
++           fetchPriority="high"
++         />
++       ) : null}
++       <HomePageClient initialMovieShelves={initial?.movieShelves} />
++     </>
++   );
++ }
+
+ ❯ src/lib/sources-home-shift-left.test.ts:56:22
+     54|
+     55|   it("preloads hero only when signed-in Sources initial payload exists…
+     56|     expect(homePage).toContain("const heroPreload = initial?.heroPrelo…
+       |                      ^
+     57|     expect(homePage).toContain("heroPreload ?");
+     58|     expect(homePage).not.toMatch(/rel="preload"[\s\S]*loadSourcesHomeI…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  src/components/player/player-embed-surface.shift-left.test.ts > PlayerEmbedSurface shift-left > does not call onEmbedStarted from iframe onLoad
+AssertionError: expected '\n              setLoadedSrc(src);\n …' not to contain 'onEmbedStarted'
+
+- Expected
++ Received
+
+- onEmbedStarted
++
++               setLoadedSrc(src);
++               onEmbedStarted?.();
++             
+
+ ❯ src/components/player/player-embed-surface.shift-left.test.ts:14:29
+     12|     const onLoadBlock =
+     13|       /onLoad=\{\s*\(\)\s*=>\s*\{([\s\S]*?)\}\s*\}/.exec(source)?.[1] …
+     14|     expect(onLoadBlock).not.toContain("onEmbedStarted");
+       |                             ^
+     15|   });
+     16|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  8 failed | 6 passed (14)
+   Start at  14:59:09
+   Duration  331ms (transform 94ms, setup 0ms, import 146ms, tests 43ms, environment 0ms)
+

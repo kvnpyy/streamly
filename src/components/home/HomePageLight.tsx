@@ -16,7 +16,7 @@ import { MY_LIST_LABEL } from "@/lib/my-list";
 import { browseAccountKey } from "@/store/preferences";
 import { welcomeDisplayName } from "@/lib/welcome-display-name";
 import { useLivingRoomHomeLayout } from "@/lib/use-living-room-home-layout";
-import type { CatalogSourcesShelvesPayload } from "@/lib/sources-home-initial";
+import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useAuth } from "@/store/auth";
 import { usePlayer } from "@/store/player";
@@ -37,14 +37,14 @@ type HomePageLightProps = {
   creds: XtreamCredentials;
   showRichPrompt: boolean;
   onLoadRich: () => void;
-  initialMovieShelves?: CatalogSourcesShelvesPayload;
+  initial?: SourcesHomeInitialPayload;
 };
 
 export function HomePageLight({
   creds,
   showRichPrompt,
   onLoadRich,
-  initialMovieShelves,
+  initial,
 }: HomePageLightProps) {
   const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const { data: streamSession } = useSession();
@@ -89,10 +89,7 @@ export function HomePageLight({
 
   if (sourcesMode) {
     return (
-      <SourcesHomeDashboard
-        creds={creds}
-        initialMovieShelves={initialMovieShelves}
-      />
+      <SourcesHomeDashboard creds={creds} initial={initial} />
     );
   }
 

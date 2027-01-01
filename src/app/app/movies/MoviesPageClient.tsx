@@ -47,6 +47,7 @@ import { TvSimpleVodBrowse } from "@/components/tv/TvSimpleVodBrowse";
 import { useVodLanguageBrowse } from "@/hooks/use-vod-language-browse";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { SourcesCatalogBrowse } from "@/components/sources/SourcesCatalogBrowse";
+import type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-types";
 import { vodLanguageLabel } from "@/lib/vod-language";
 import { scheduleWhenIdle } from "@/lib/defer-idle";
 import { pickCatalogBillboardSlides } from "@/lib/catalog-billboard";
@@ -73,8 +74,10 @@ function MoviesBrowseAccessPending() {
 
 export function MoviesPageClient({
   initialSourcesMode = false,
+  initialPersonal,
 }: {
   initialSourcesMode?: boolean;
+  initialPersonal?: SourcesHomePersonalPayload;
 }) {
   const access = useSourcesAccessState();
   const creds = useAuth((s) => s.creds);
@@ -87,14 +90,20 @@ export function MoviesPageClient({
   const tvSimple = useTvSimpleMode();
 
   if (!accessReady) {
-    if (initialSourcesMode) return <SourcesCatalogBrowse kind="movie" />;
+    if (initialSourcesMode) {
+      return (
+        <SourcesCatalogBrowse kind="movie" initialPersonal={initialPersonal} />
+      );
+    }
     return <MoviesBrowseAccessPending />;
   }
 
   if (!creds) return <MoviesBrowseAccessPending />;
 
   if (sourcesMode) {
-    return <SourcesCatalogBrowse kind="movie" />;
+    return (
+      <SourcesCatalogBrowse kind="movie" initialPersonal={initialPersonal} />
+    );
   }
   if (tvSimple) {
     return (

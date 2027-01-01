@@ -1,10 +1,23 @@
 import "server-only";
 
 import { auth } from "@/auth";
+import {
+  SESSION_COOKIE_NAME,
+  decodeSessionCookiePayload,
+} from "@/lib/auth-session-cookie";
+import {
+  buildHomeHeroSlidePool,
+  featuredHeroNonceForRequest,
+  pickFeaturedHeroIndex,
+} from "@/lib/catalog-hero-featured";
+import { catalogHeroPreloadFromUrl } from "@/lib/catalog-hero-image";
 import { resolveCanUseStreamSources } from "@/lib/stream-sources/grants";
 import { resolveSourcesModeActive } from "@/lib/stream-sources/mode";
 import { buildCatalogSourcesShelves } from "@/lib/stream-sources/catalog-browse";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
+import { loadSourcesHomePersonalPrefs } from "@/lib/sources-home-personal-server";
+import type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-types";
+import { cookies } from "next/headers";
 
 export type CatalogSourcesShelvesPayload = {
   trending: CatalogSourcesBrowseItem[];
@@ -12,10 +25,19 @@ export type CatalogSourcesShelvesPayload = {
   genreShelves: Array<{ genre: string; items: CatalogSourcesBrowseItem[] }>;
 };
 
-export async function loadSourcesHomeInitial(): Promise<{
+export type SourcesHomeInitialPayload = {
   movieShelves: CatalogSourcesShelvesPayload;
   seriesShelves: CatalogSourcesShelvesPayload;
-} | null> {
+  personal: SourcesHomePersonalPayload;
+  heroSlideIndex: number;
+  heroPreload?: {
+    href: string;
+    imageSrcSet: string;
+    imageSizes: string;
+  };
+};
+
+export async function loadSourcesHomeInitial(): Promise<SourcesHomeInitialPayload | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
   const [canUse, sourcesMode] = await Promise.all([
@@ -23,9 +45,28 @@ export async function loadSourcesHomeInitial(): Promise<{
     resolveSourcesModeActive(session),
   ]);
   if (!canUse || !sourcesMode) return null;
-  const [movieShelves, seriesShelves] = await Promise.all([
+  const jar = await cookies();
+  const creds = decodeSessionCookiePayload(
+    jar.get(SESSION_COOKIE_NAME)?.value ?? ""
+  );
+  const [movieShelves, seriesShelves, personal] = await Promise.all([
     buildCatalogSourcesShelves("movie", "US"),
     buildCatalogSourcesShelves("series", "US"),
+    loadSourcesHomePersonalPrefs(session.user.id, creds ?? undefined),
   ]);
-  return { movieShelves, seriesShelves };
+  const heroPool = buildHomeHeroSlidePool(movieShelves, seriesShelves);
+  const heroSlideIndex = pickFeaturedHeroIndex(
+    heroPool.length,
+    featuredHeroNonceForRequest()
+  );
+  const featured = heroPool[heroSlideIndex];
+  const rawBackdrop = featured?.backdrop ?? featured?.poster;
+  const heroPreload = catalogHeroPreloadFromUrl(rawBackdrop);
+  return {
+    movieShelves,
+    seriesShelves,
+    personal,
+    heroSlideIndex,
+    heroPreload,
+  };
 }

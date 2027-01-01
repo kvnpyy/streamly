@@ -294,6 +294,61 @@ export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
   };
 }
 
+const SCREENSHOT_MOVIE_TITLES = [
+  "Neon Harbor",
+  "Glass Meridian",
+  "Salt and Ember",
+  "North of Sundown",
+  "The Quiet Circuit",
+  "Blue Terminal",
+  "Marigold Alley",
+  "Winter Signal",
+  "Deep Current",
+  "Paper Comet",
+];
+
+const SCREENSHOT_SERIES_TITLES = [
+  "Harbor Line",
+  "Glass District",
+  "Signal House",
+  "Sundown Yard",
+  "Circuit Nine",
+  "Marigold Court",
+  "Winter Index",
+  "Current Fall",
+  "Paper Orbit",
+  "Quiet Harbor",
+];
+
+export function mockCatalogSourcesShelvesForScreenshot(kind = "movie") {
+  const names = kind === "series" ? SCREENSHOT_SERIES_TITLES : SCREENSHOT_MOVIE_TITLES;
+  const label = kind === "series" ? "Show" : "Film";
+  const mk = (i, title, withBackdrop = false) => ({
+    imdbId: `tt${kind === "series" ? "9" : "0"}${String(i).padStart(6, "0")}`,
+    title: title ?? `${label} ${i}`,
+    year: String(2018 + (i % 5)),
+    poster: POSTER((i % 12) + 1),
+    backdrop: withBackdrop ? AUDIT_BACKDROP : undefined,
+    rating: "8.1",
+  });
+  return {
+    trending: names.map((title, i) => mk(i + 1, title, i === 0)),
+    top: Array.from({ length: 8 }, (_, i) =>
+      mk(i + 20, `${names[i % names.length]}: Redux`)
+    ),
+    genreShelves: [
+      {
+        genre: "Action",
+        items: [mk(1, "Rogue Meridian"), mk(2, "Steel Orchard")],
+      },
+      {
+        genre: "Comedy",
+        items: [mk(3, "Sidecar Summer"), mk(4, "Loft Party")],
+      },
+    ],
+  };
+}
+
 export function mockCatalogSourcesShelves(kind = "movie") {
   const label = kind === "series" ? "Show" : "Film";
   const mk = (i, genrePrefix) => ({
