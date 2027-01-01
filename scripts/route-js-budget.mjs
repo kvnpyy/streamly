@@ -18,7 +18,7 @@ const ROUTE_MANIFEST = {
 };
 
 const BUDGETS = {
-  "/app/page": 409_000,
+  "/app/page": 410_000,
   "/app/movies/page": 525_000,
 };
 

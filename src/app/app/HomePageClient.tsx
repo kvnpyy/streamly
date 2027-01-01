@@ -108,7 +108,7 @@ export default function HomePageClient({
     }
     return (
       <div data-sources-home-client-ready>
-        <HomePageLight
+        <HomePageLightLazy
           creds={creds}
           showRichPrompt={false}
           onLoadRich={() => setShowRich(true)}

@@ -22,7 +22,7 @@ describe("Desktop/mobile Sources home first paint (shift-left)", () => {
     expect(src).toContain('homeSurface === "sources-home"');
     const afterTvSimple = src.split("return <TvMainHub />;")[1] ?? "";
     expect(afterTvSimple).toMatch(
-      /if\s*\(\s*showSourcesHome\s*&&\s*\(hasProvider\s*\|\|\s*creds\)\)[\s\S]*?<HomePageLight/
+      /if\s*\(\s*showSourcesHome\s*&&\s*\(hasProvider\s*\|\|\s*creds\)\)[\s\S]*?<HomePageLightLazy/
     );
     expect(
       afterTvSimple.indexOf("if (showSourcesHome && (hasProvider || creds))")
