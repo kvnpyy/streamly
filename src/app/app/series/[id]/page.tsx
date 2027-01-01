@@ -32,7 +32,9 @@ import type { SeriesEpisode } from "@/lib/xtream-types";
 import { useAuth } from "@/store/auth";
 import { usePlayer, type PlayerPlaylist } from "@/store/player";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { catalogKeys } from "@/lib/catalog-queries";
+import type { SeriesCatalogBundle } from "@/lib/vod-catalog-bundle";
 import { CastGallery } from "@/components/CastGallery";
 import { SimilarTitlesShelf } from "@/components/SimilarTitlesShelf";
 import { VirtualEpisodeList } from "@/components/VirtualEpisodeList";
@@ -56,7 +58,8 @@ import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
 import { CatalogImdbSeriesDetail } from "@/components/sources/CatalogImdbSeriesDetail";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
-import { resolveCatalogStreamPlayback } from "@/lib/stream-source-playback-client";
+import { resolveCatalogStreamPlayback, type PlayFromChoice } from "@/lib/stream-source-playback-client";
+import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
 import { parseCatalogImdbRouteId } from "@/lib/vod-metadata/match-id";
 import {
   displayEpisodeTitle,
@@ -229,6 +232,23 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
     enabled: Boolean(showInfo?.name && seriesId != null),
   });
 
+  const queryClient = useQueryClient();
+  const cachedSeriesTitle = useMemo(() => {
+    if (!creds || seriesId == null) return null;
+    const bundle = queryClient.getQueryData<SeriesCatalogBundle>(
+      catalogKeys.seriesCatalog(creds)
+    );
+    const hit = bundle?.streams?.find((s) => s.series_id === seriesId);
+    return hit?.name?.trim() || null;
+  }, [queryClient, creds, seriesId]);
+  const failedSeriesMeta = useVodCatalogMetadata({
+    kind: "series",
+    title: cachedSeriesTitle,
+    enabled: Boolean(
+      cachedSeriesTitle && seriesId != null && (info.isError || !info.data)
+    ),
+  });
+
   const access = useSourcesAccessState();
   const canUseSources = access.canUseSources;
   const [playError, setPlayError] = useState<string | null>(null);
@@ -385,8 +405,9 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
     return { kind: "series", items };
   }, [info.data, orderedEpisodes, seriesId, creds, episodeTitleResolved]);
 
+  const [seriesPick, setSeriesPick] = useState<PlayFromChoice>({ type: "auto" });
   const playEpisode = useCallback(
-    (season: string, ep: SeriesEpisode) => {
+    (season: string, ep: SeriesEpisode, pick: PlayFromChoice = seriesPick) => {
       const show = info.data?.info;
       if (!creds || seriesId == null || !show?.name) return;
       void (async () => {
@@ -421,9 +442,10 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
             accessReady: access.ready,
             canUseSources,
             iptvFallbackEnabled: access.iptvFallbackEnabled,
+                      sourcesMode: access.sourcesMode,
             useAdminResolveApi,
             creds,
-            pick: { type: "auto" },
+            pick,
           }
         );
         if (!resolved.ok) {
@@ -460,6 +482,8 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
       useAdminResolveApi,
       access.ready,
       access.iptvFallbackEnabled,
+      access.sourcesMode,
+      seriesPick,
     ]
   );
 
@@ -593,6 +617,48 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
         </p>
         {hint ? (
           <p className="text-xs text-(--text-muted) break-words">{hint}</p>
+        ) : null}
+        <p className="text-sm text-(--text-dim)">
+          Your provider didn&apos;t return this series. You can still play it from an embed source if one is available.
+        </p>
+        {failedSeriesMeta.data?.imdbId && canUseSources ? (
+          <div className="flex justify-center">
+            <PlayFromSourceMenu
+              disabled={!access.ready}
+              sources={access.grantedSources}
+              playLabel="Play embed"
+              onPlay={(pick) => {
+                void (async () => {
+                  const resolved = await resolveCatalogStreamPlayback(
+                    null,
+                    {
+                      kind: "series",
+                      imdbId: failedSeriesMeta.data?.imdbId ?? null,
+                      season: 1,
+                      episode: 1,
+                    },
+                    {
+                      accessReady: access.ready,
+                      canUseSources,
+                      iptvFallbackEnabled: access.iptvFallbackEnabled,
+                      sourcesMode: access.sourcesMode,
+                      useAdminResolveApi,
+                      creds,
+                      pick: pick.type === "auto" ? { type: "source", sourceId: access.grantedSources[0]?.id ?? "" } : pick,
+                    }
+                  );
+                  if (!resolved.ok) {
+                    setPlayError(resolved.message);
+                    return;
+                  }
+                  play(resolved.source);
+                })();
+              }}
+            />
+          </div>
+        ) : null}
+        {playError ? (
+          <p className="text-sm text-(--danger)" role="alert">{playError}</p>
         ) : null}
         <div className="flex flex-wrap justify-center gap-3">
           <button
@@ -751,9 +817,18 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
 
           <div className="mt-7 flex flex-wrap items-center gap-2">
             {orderedEpisodes.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
+              <PlayFromSourceMenu
+                disabled={!access.ready}
+                sources={canUseSources ? access.grantedSources : []}
+                playLabel={
+                  resumeTarget
+                    ? `Continue S${resumeTarget.season} · E${resumeTarget.episode.episode_num}`
+                    : orderedEpisodes[0]
+                      ? `Play S${orderedEpisodes[0].season} · E${orderedEpisodes[0].ep.episode_num}`
+                      : "Play"
+                }
+                onPlay={(pick) => {
+                  setSeriesPick(pick);
                   const target =
                     resumeTarget ??
                     ({
@@ -761,18 +836,9 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
                       episode: orderedEpisodes[0]!.ep,
                       resumeSec: 0,
                     } as const);
-                  playEpisode(target.season, target.episode);
+                  playEpisode(target.season, target.episode, pick);
                 }}
-                disabled={!access.ready}
-                className="inline-flex items-center gap-2 h-11 px-5 rounded-xl btn-brand font-medium disabled:opacity-60"
-              >
-                <Play className="size-4 fill-white" />
-                {resumeTarget
-                  ? `Continue S${resumeTarget.season} · E${resumeTarget.episode.episode_num}`
-                  : orderedEpisodes[0]
-                    ? `Play S${orderedEpisodes[0].season} · E${orderedEpisodes[0].ep.episode_num}`
-                    : "Play"}
-              </button>
+              />
             )}
             {playError ? (
               <p className="basis-full text-sm text-(--danger)" role="alert">

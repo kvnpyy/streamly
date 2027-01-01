@@ -35,7 +35,7 @@ async function mockIptv(context) {
     const action = url.searchParams.get("action");
     let body = { user_info: { username: "demo", status: "Active", auth: 1, max_connections: "1", is_trial: "0" }, server_info: { url: "iptv.repro.test" } };
     if (action === "get_vod_info") body = IPTV_MOVIE;
-    else if (action === "get_series_info") body = { info: { name: "Show" }, episodes: {} };
+    else if (action === "get_series_info") body = { info: { name: "Breaking Bad", tmdb_id: "1396" }, episodes: { "1": [{ id: "5001", episode_num: 1, season: 1, title: "Pilot", container_extension: "mp4" }] } };
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   await context.route(/\/api\/stream(\?|$)/, async (route) => {
@@ -76,8 +76,8 @@ async function configure(page) {
             enabled: true,
             baseUrl: "",
             protocol: "embed_player",
-            embedMovieUrlTemplate: `${embedBase}/embed/movie/{tmdbId}`,
-            embedTvUrlTemplate: `${embedBase}/embed/tv/{tmdbId}/{season}/{episode}`,
+            embedMovieUrlTemplate: `${embedBase}/embed/movie/{tmdb_id}`,
+            embedTvUrlTemplate: `${embedBase}/embed/tv/{tmdb_id}?season={season}&episode={episode}`,
             sortOrder: 0,
           },
         ],
@@ -144,6 +144,15 @@ const browser = await chromium.launch({
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true });
 await mockIptv(context);
 await context.addInitScript(() => {
+  window.__iframeMounts = 0;
+  const mo = new MutationObserver((muts) => {
+    for (const m of muts) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.tagName === "IFRAME") window.__iframeMounts++;
+      if (n.querySelectorAll) window.__iframeMounts += n.querySelectorAll("iframe").length;
+    }
+  });
+  document.addEventListener("DOMContentLoaded", () => mo.observe(document.documentElement, { childList: true, subtree: true }));
   const creds = { server: "https://iptv.repro.test", username: "demo", password: "demo" };
   const account = { user_info: { status: "Active", max_connections: "1", is_trial: "0" }, server_info: {} };
   try {
@@ -193,7 +202,104 @@ await runCase("iptv-id-movie", "/app/movies/101", async (p) => {
 
 fs.writeFileSync(`${outDir}/results.json`, JSON.stringify(results, null, 2));
 console.log(JSON.stringify(results, null, 2));
-await browser.close();
+async function layerCheck(page) {
+  return page.evaluate(() => {
+    const f = document.querySelector("iframe");
+    const hit = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      return el ? el.tagName.toLowerCase() : null;
+    };
+    if (!f) return { iframe: false, videos: document.querySelectorAll("video").length };
+    const r = f.getBoundingClientRect();
+    return {
+      iframe: true,
+      center: hit(r.left + r.width / 2, r.top + r.height / 2),
+      bottom: hit(r.left + r.width / 2, r.bottom - 24),
+      videos: document.querySelectorAll("video").length,
+      mounts: window.__iframeMounts,
+      allow: f.getAttribute("allow"),
+      allowFullScreen: f.hasAttribute("allowfullscreen"),
+      loading: f.getAttribute("loading"),
+      src: f.getAttribute("src"),
+    };
+  });
+}
+
+const extra = [];
+{
+  requests = [];
+  await page.goto(`${origin}/app/movies/tt0137523`);
+  await page.waitForTimeout(3000);
+  await page.getByRole("button", { name: /^play$/i }).first().click({ timeout: 15000 });
+  await page.waitForTimeout(4000);
+  const layer = await layerCheck(page);
+  const navs = [];
+  page.on("framenavigated", (f) => { if (f !== page.mainFrame() && f.url() !== "about:blank") navs.push(f.url()); });
+  const before = requests.length;
+  await page.waitForTimeout(20000);
+  const later = requests.slice(before);
+  await page.screenshot({ path: `${outDir}/storm-20s.png` });
+  extra.push({ name: "layer-and-storm", layer, laterRequests: later.length, later, navsAfterStart: navs.length });
+
+  const spoof = await page.evaluate(() => {
+    const f = document.querySelector("iframe");
+    window.dispatchEvent(new MessageEvent("message", { data: { type: "error" }, origin: "https://evil.example", source: f?.contentWindow ?? null }));
+    return Boolean(document.querySelector("[data-embed-failed]"));
+  });
+  extra.push({ name: "spoofed-origin", failedNote: spoof });
+  const embedFrame = page.frames().find((f) => f !== page.mainFrame() && f.url().includes("/embed/"));
+  if (embedFrame) await embedFrame.evaluate(() => parent.postMessage({ type: "error" }, "*"));
+  await page.waitForTimeout(500);
+  const trusted = await page.evaluate(() => Boolean(document.querySelector("[data-embed-failed]")));
+  extra.push({ name: "trusted-error", failedNote: trusted });
+}
+
+async function setMode(enabled) {
+  await page.evaluate(async (enabled) => {
+    const me = await fetch("/api/auth/session").then((r) => r.json());
+    await fetch("/api/admin/stream-sources/user-mode", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ userId: me.user.id, enabled }),
+    });
+  }, enabled);
+}
+
+await setMode(false);
+await page.goto(`${origin}/app/movies/101`);
+await page.waitForTimeout(3500);
+const moviePicker = await page.getByRole("button", { name: "Play from" }).count();
+await page.getByRole("button", { name: /^(play|resume)$/i }).first().click({ timeout: 15000 });
+await page.waitForTimeout(4000);
+const modeOffAuto = await page.evaluate(() => ({ iframes: document.querySelectorAll("iframe").length, videos: document.querySelectorAll("video").length }));
+await page.screenshot({ path: `${outDir}/mode-off-movie-auto.png` });
+extra.push({ name: "mode-off-movie-auto", moviePicker, modeOffAuto });
+
+await page.goto(`${origin}/app/movies/101`);
+await page.waitForTimeout(3500);
+await page.getByRole("button", { name: "Play from" }).click({ timeout: 10000 });
+await page.getByRole("menuitem", { name: /Local embed test/ }).click({ timeout: 5000 });
+await page.waitForTimeout(4000);
+const modeOffPick = await layerCheck(page);
+await page.screenshot({ path: `${outDir}/mode-off-movie-pick.png` });
+extra.push({ name: "mode-off-movie-pick", modeOffPick });
+
+await page.goto(`${origin}/app/series/1`);
+await page.waitForTimeout(3500);
+const seriesPicker = await page.getByRole("button", { name: "Play from" }).count();
+await page.screenshot({ path: `${outDir}/mode-off-series.png` });
+if (seriesPicker) {
+  await page.getByRole("button", { name: "Play from" }).click();
+  await page.getByRole("menuitem", { name: /Local embed test/ }).click({ timeout: 5000 });
+  await page.waitForTimeout(4000);
+}
+const seriesPick = await layerCheck(page);
+await page.screenshot({ path: `${outDir}/mode-off-series-pick.png` });
+extra.push({ name: "mode-off-series-pick", seriesPicker, seriesPick });
+await setMode(true);
+results.extra = extra;
+fs.writeFileSync(`${outDir}/results.json`, JSON.stringify(results, null, 2));
+
 const failures = [];
 for (const c of results.cases) {
   const f = c.iframes[0];
@@ -205,8 +311,36 @@ for (const c of results.cases) {
   if (!c.via) failures.push(c.name + ": missing Playing via label");
   if (c.iptvRequests.some((u) => /\/api\/stream\?/.test(u))) failures.push(c.name + ": IPTV stream requested with fallback off");
 }
+const storm = extra.find((e) => e.name === "layer-and-storm");
+if (!storm?.layer?.iframe) failures.push("layer: no iframe");
+else {
+  if (storm.layer.center !== "iframe") failures.push("layer: center hit " + storm.layer.center);
+  if (storm.layer.bottom !== "iframe") failures.push("layer: bottom hit " + storm.layer.bottom);
+  if (storm.layer.videos !== 0) failures.push("layer: video element still mounted");
+  if (storm.layer.mounts !== 1) failures.push("storm: iframe mounts " + storm.layer.mounts);
+  if (storm.layer.allow !== "autoplay; fullscreen; picture-in-picture; encrypted-media") failures.push("permissions: " + storm.layer.allow);
+  if (!storm.layer.allowFullScreen) failures.push("permissions: allowFullScreen missing");
+  if (storm.layer.src && /%7B|\{tmdb/.test(storm.layer.src)) failures.push("url: placeholder left in embed src");
+}
+if (storm && storm.later.some((u) => u.includes("resolve") || /\/api\/stream\?/.test(u))) failures.push("storm: repeated resolve or HLS traffic");
+if (storm && storm.navsAfterStart !== 0) failures.push("storm: extra iframe navigations " + storm.navsAfterStart);
+const spoofed = extra.find((e) => e.name === "spoofed-origin");
+if (spoofed?.failedNote) failures.push("spoofed origin showed embed failure");
+const trustedErr = extra.find((e) => e.name === "trusted-error");
+if (!trustedErr?.failedNote) failures.push("trusted embed error did not show note");
+const auto = extra.find((e) => e.name === "mode-off-movie-auto");
+if (!auto?.moviePicker) failures.push("mode off: movie Play from missing");
+if (auto?.modeOffAuto?.iframes) failures.push("mode off: auto play opened embed");
+const pick = extra.find((e) => e.name === "mode-off-movie-pick");
+if (!pick?.modeOffPick?.iframe) failures.push("mode off: picking embed did not open iframe");
+const series = extra.find((e) => e.name === "mode-off-series-pick");
+if (!series?.seriesPicker) failures.push("mode off: series Play from missing");
+if (!series?.seriesPick?.iframe) failures.push("mode off: series embed pick did not open iframe");
+
 if (failures.length) {
   console.error("E2E FAILED:\n" + failures.join("\n"));
+  await browser.close();
   process.exit(1);
 }
+await browser.close();
 console.log("E2E PASSED: embed played on all routes, no IPTV stream requests");

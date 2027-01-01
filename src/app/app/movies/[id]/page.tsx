@@ -357,6 +357,7 @@ function IptvMovieDetail({ routeId }: { routeId: string }) {
                       accessReady: access.ready,
                       canUseSources,
                       iptvFallbackEnabled: access.iptvFallbackEnabled,
+                      sourcesMode: access.sourcesMode,
                       useAdminResolveApi,
                       creds,
                       pick,

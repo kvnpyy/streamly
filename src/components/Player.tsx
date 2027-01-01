@@ -102,6 +102,7 @@ import { usePlayerAutoplayNext } from "@/hooks/player/use-player-autoplay-next";
 import { getSeriesNextEpisode } from "@/lib/player-autoplay-next";
 import { usePlayerVodCues } from "@/hooks/player/use-player-vod-cues";
 import { PlayerEmbedSurface } from "@/components/player/PlayerEmbedSurface";
+import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import type { PlayerAudioTrack } from "@/lib/player-audio-tracks";
 import {
   normalizePlaybackSpeed,
@@ -314,7 +315,7 @@ function PlayerBackdrop({
 }
 
 export function PlayerOverlay() {
-  const { current, open, close, flip, play, playlist, index } = usePlayer();
+  const { current, open, close, flip, play, playlist, index, tryNextPlaybackFallback } = usePlayer();
   const hlsRuntime = useHlsRuntime(open);
   const tvBrowser = useTvBrowser();
   const livingRoomPlayback = useMemo(() => {
@@ -542,6 +543,7 @@ export function PlayerOverlay() {
 
   const isLive = current?.kind === "live";
   const isEmbedVod = Boolean(current?.embedPlayback) && !isLive;
+  const embedFallbackEnabled = useSourcesAccessState().iptvFallbackEnabled;
   const creds = useAuth((s) => s.creds);
   const subscriptionGate = useSyncExternalStore(
     subscribeIptvSubscriptionGate,
@@ -3258,7 +3260,7 @@ export function PlayerOverlay() {
             onMouseMove={onPlayerPointerActivity}
             onClick={onPlayerSurfaceClick}
             className={cn(
-              "relative isolate bg-black w-full max-w-[1400px] flex-1 min-h-0 sm:flex-none sm:aspect-video max-h-[100dvh] sm:max-h-[calc(100vh-3rem)] rounded-none sm:rounded-2xl overflow-hidden border border-white/10 shadow-[0_40px_120px_rgba(0,0,0,0.7)]",
+              "relative isolate bg-black w-full max-w-[1400px] flex-1 min-h-0 sm:flex-none sm:[aspect-ratio:16/9] max-h-[100dvh] sm:max-h-[calc(100vh-3rem)] rounded-none sm:rounded-2xl overflow-hidden border border-white/10 shadow-[0_40px_120px_rgba(0,0,0,0.7)]",
               "select-none",
               chromiumDesktopClient && "player-chromium-live-surface",
               appleMobileWebKit && "player-ios-surface",
@@ -3307,6 +3309,7 @@ export function PlayerOverlay() {
               />
             ) : null}
 
+            {isEmbedVod ? null : (
             <video
               ref={videoRef}
               poster={isLive || showVodPrepare || isEmbedVod ? undefined : posterSrc}
@@ -3326,13 +3329,19 @@ export function PlayerOverlay() {
                   : !isEmbedVod && "cursor-pointer"
               )}
             />
+            )}
 
             {isEmbedVod && current?.url ? (
               <PlayerEmbedSurface
                 src={current.url}
                 sourceName={current.sourceLabel}
+                muted={muted}
+                autoplay
                 onBack={requestClose}
                 onFullscreen={fullscreenGestureToggle}
+                onPlaybackFailed={() => {
+                  if (embedFallbackEnabled) tryNextPlaybackFallback();
+                }}
               />
             ) : null}
 
@@ -3377,6 +3386,7 @@ export function PlayerOverlay() {
             )}
 
             {!isLive &&
+              !isEmbedVod &&
               !error &&
               effectiveVodDuration > 2 && (
                 <div
@@ -3426,7 +3436,7 @@ export function PlayerOverlay() {
             </AnimatePresence>
 
             {/* Tap to play / unmute overlay */}
-            {needsTapToPlay && !error && (
+            {needsTapToPlay && !error && !isEmbedVod && (
               <button
                 type="button"
                 onClick={async (e) => {
@@ -3510,7 +3520,7 @@ export function PlayerOverlay() {
             )}
 
             {/* Error state */}
-            {error && !subscriptionPlaybackBlocked && (
+            {error && !isEmbedVod && !subscriptionPlaybackBlocked && (
               <div className="absolute inset-0 z-[7] grid place-items-center bg-black/70">
                 <div className="max-w-md text-center px-6">
                   <div className="text-red-400 text-sm mb-2">

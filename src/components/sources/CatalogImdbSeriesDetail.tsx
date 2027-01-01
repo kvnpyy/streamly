@@ -61,6 +61,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
         accessReady: access.ready,
         canUseSources: access.canUseSources,
         iptvFallbackEnabled: access.iptvFallbackEnabled,
+                      sourcesMode: access.sourcesMode,
         useAdminResolveApi,
         creds,
         pick,
