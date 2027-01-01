@@ -58,8 +58,8 @@ describe("catalog-only browse shift-left", () => {
   });
 
   it("Home and Movies render catalog UI without provider creds in Sources mode", () => {
-    expect(homeClient).toContain("if (sourcesMode)");
-    expect(homeClient).toContain("creds={null}");
+    expect(homeClient).toContain("showSourcesHome");
+    expect(homeClient).toMatch(/if \(!creds\)[\s\S]*showSourcesHome[\s\S]*creds=\{null\}/);
     expect(homeClient).not.toContain("sourcesMode && creds");
     expect(moviesClient).toMatch(/if \(!creds\)[\s\S]*sourcesMode[\s\S]*SourcesCatalogBrowse/);
   });
