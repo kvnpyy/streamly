@@ -3,10 +3,16 @@
 import { MY_LIST_LABEL } from "@/lib/my-list";
 import {
   markTvSearchNavForFocus,
+  markTvSearchSessionActive,
+  clearTvSearchSessionActive,
   rememberTvSearchFromPath,
   consumeTvSearchNavFocus,
   readTvSearchFromPath,
 } from "@/lib/tv-nav-search-focus";
+import {
+  bootTvSearchNavPopstateFocus,
+  syncTvSearchNavPath,
+} from "@/lib/tv-nav-search-focus-boot";
 import { tvRouteLabel } from "@/lib/tv-route-label";
 import { cn } from "@/lib/utils";
 import { ArrowLeft, Heart, Search, Settings } from "lucide-react";
@@ -41,13 +47,28 @@ export function TvSubNav({
     router.prefetch(searchBackHref);
   }, [router, searchBackHref]);
 
-  const focusSearchNavIfReturning = useCallback((el: HTMLAnchorElement | null) => {
-    if (!el || !consumeTvSearchNavFocus()) return;
-    el.focus({ preventScroll: true });
+  const focusSearchNavIfReturning = useCallback(
+    (el: HTMLAnchorElement | null) => {
+      if (!el || pathname.startsWith("/app/search")) return;
+      if (!consumeTvSearchNavFocus()) return;
+      el.focus({ preventScroll: true });
+    },
+    [pathname]
+  );
+
+  const wirePopstateFocus = useCallback((el: HTMLElement | null) => {
+    if (el) bootTvSearchNavPopstateFocus();
   }, []);
 
+  syncTvSearchNavPath(pathname);
+
   return (
-    <nav className={cn("tv-sub-nav", className)} aria-label="Page navigation">
+    <nav
+      ref={wirePopstateFocus}
+      data-tv-chrome-bar
+      className={cn("tv-sub-nav", className)}
+      aria-label="Page navigation"
+    >
       <Link
         href={searchBackHref}
         prefetch
@@ -55,7 +76,9 @@ export function TvSubNav({
         onFocus={onSearchPage ? warmSearchReturn : warmHome}
         onPointerEnter={onSearchPage ? warmSearchReturn : warmHome}
         onClick={() => {
-          if (onSearchPage) markTvSearchNavForFocus();
+          if (!onSearchPage) return;
+          clearTvSearchSessionActive();
+          markTvSearchNavForFocus();
         }}
         className="tv-sub-nav__back focus-ring"
       >
@@ -80,7 +103,10 @@ export function TvSubNav({
           data-tv-card-root
           data-tv-nav-search=""
           ref={focusSearchNavIfReturning}
-          onClick={() => rememberTvSearchFromPath(pathname)}
+          onClick={() => {
+            rememberTvSearchFromPath(pathname);
+            markTvSearchSessionActive();
+          }}
           onPointerEnter={() => router.prefetch("/app/search")}
           className="tv-sub-nav__settings focus-ring"
           aria-label="Search"

@@ -693,6 +693,36 @@ html[data-samsung-tv="true"] .tv-home-spotlight {
   color: var(--text-dim);
 }
 
+.tv-sources-home-chrome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.35rem 0 0.85rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.25rem;
+}
+
+.tv-sources-home-chrome__search {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.1rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tv-sources-home-chrome__quick {
+  flex: 1 1 auto;
+}
+
 /* TV sub-page nav */
 .tv-sub-nav {
   display: grid;

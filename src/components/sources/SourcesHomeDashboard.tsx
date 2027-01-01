@@ -21,7 +21,8 @@ import {
   buildLiveFlipPlaylist,
   liveStreamToPlayerSource,
 } from "@/lib/live-flip-playlist";
-import { handleTvCatalogSpatialKeyDown } from "@/lib/tv-catalog-spatial-keydown";
+import { SourcesTvHomeChrome } from "@/components/tv/SourcesTvHomeChrome";
+import { handleTvContentCatalogKeyDown } from "@/lib/tv-living-room-spatial";
 import { MY_LIST_LABEL } from "@/lib/my-list";
 import type {
   CatalogSourcesShelvesPayload,
@@ -350,14 +351,16 @@ export function SourcesHomeDashboard({
 
   return (
     <TvFocusRoot>
-      <div
-        ref={focusRootRef}
-        className="space-y-8 pb-8"
-        onKeyDown={(e) => {
-          const root = focusRootRef.current;
-          if (root) handleTvCatalogSpatialKeyDown(root, e.nativeEvent);
-        }}
-      >
+      <div className="space-y-6 pb-8">
+        <SourcesTvHomeChrome />
+        <div
+          ref={focusRootRef}
+          className="space-y-8"
+          onKeyDown={(e) => {
+            const root = focusRootRef.current;
+            if (root) handleTvContentCatalogKeyDown(root, e.nativeEvent);
+          }}
+        >
         {heroSlides.length > 0 ? (
           <div className="relative z-0 mb-6">
             <CatalogBillboardHero
@@ -498,6 +501,7 @@ export function SourcesHomeDashboard({
             />
           </section>
         ))}
+        </div>
       </div>
     </TvFocusRoot>
   );

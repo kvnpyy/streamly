@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
-import { rememberTvSearchFromPath } from "@/lib/tv-nav-search-focus";
+import { handleTvFreeGridKeyDown } from "@/lib/tv-living-room-spatial";
+import {
+  markTvSearchSessionActive,
+  rememberTvSearchFromPath,
+} from "@/lib/tv-nav-search-focus";
 import { prefetchTvHubTile } from "@/lib/tv-hub-prefetch";
 import { useAuth } from "@/store/auth";
 import { useQueryClient } from "@tanstack/react-query";
@@ -85,7 +89,11 @@ export function TvMainHub() {
         <h1 className="tv-main-hub__title">{SITE_NAME}</h1>
         <p className="tv-main-hub__subtitle">Pick what to watch</p>
       </header>
-      <nav className="tv-main-hub__grid" aria-label="Main menu">
+      <nav
+        className="tv-main-hub__grid"
+        aria-label="Main menu"
+        onKeyDown={(e) => handleTvFreeGridKeyDown(e.currentTarget, e.nativeEvent)}
+      >
         {HUB_TILES.map((tile) => (
           <Link
             key={tile.href}
@@ -95,7 +103,9 @@ export function TvMainHub() {
             onFocus={() => warmTile(tile.href)}
             onPointerEnter={() => warmTile(tile.href)}
             onClick={() => {
-              if (tile.href === "/app/search") rememberTvSearchFromPath("/app");
+              if (tile.href !== "/app/search") return;
+              rememberTvSearchFromPath("/app");
+              markTvSearchSessionActive();
             }}
             className={cn("tv-hub-tile focus-ring", tile.accent)}
           >

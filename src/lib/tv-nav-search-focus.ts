@@ -6,6 +6,32 @@ export const TV_SEARCH_FROM_PATH_KEY = "streamly-tv-search-from";
 
 export const TV_NAV_SEARCH_SELECTOR = "[data-tv-nav-search]";
 
+export const TV_SEARCH_SESSION_ACTIVE_KEY = "streamly-tv-search-session-active";
+
+export function markTvSearchSessionActive(): void {
+  try {
+    sessionStorage.setItem(TV_SEARCH_SESSION_ACTIVE_KEY, "1");
+  } catch {
+    /* noop */
+  }
+}
+
+export function clearTvSearchSessionActive(): void {
+  try {
+    sessionStorage.removeItem(TV_SEARCH_SESSION_ACTIVE_KEY);
+  } catch {
+    /* noop */
+  }
+}
+
+export function wasTvSearchSessionActive(): boolean {
+  try {
+    return sessionStorage.getItem(TV_SEARCH_SESSION_ACTIVE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function markTvSearchNavForFocus(): void {
   try {
     sessionStorage.setItem(TV_NAV_SEARCH_FOCUS_KEY, "1");
