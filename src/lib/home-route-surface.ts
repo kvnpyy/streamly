@@ -5,6 +5,7 @@ import {
 
 export type HomeRouteSurface =
   | "desktop-home"
+  | "sources-home"
   | "tv-main-hub"
   | "tv-sources-home";
 
@@ -22,11 +23,11 @@ export function resolveHomeRouteSurface(input: {
   sourcesHomeActive: boolean;
   hasSessionCreds: boolean;
 }): HomeRouteSurface {
-  if (!input.tvLivingRoom) return "desktop-home";
   if (input.sourcesHomeActive && input.hasSessionCreds) {
-    return "tv-sources-home";
+    return input.tvLivingRoom ? "tv-sources-home" : "sources-home";
   }
-  return "tv-main-hub";
+  if (input.tvLivingRoom) return "tv-main-hub";
+  return "desktop-home";
 }
 
 export const LEGACY_HOME_HTML_MARKERS = [
