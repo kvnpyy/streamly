@@ -67,13 +67,14 @@ export default function HomePageClient({
     );
   }, [tvSimple, showRich, interactiveReady]);
 
+  if (tvSimple && showSourcesHome && hasProvider) {
+    if (!creds) {
+      return null;
+    }
+  }
+
   if (tvSimple) {
     if (showSourcesHome) {
-      if (hasProvider) {
-        if (!creds) {
-          return null;
-        }
-      }
       return (
         <div data-sources-home-client-ready>
           <HomePageLight
