@@ -2,7 +2,10 @@
 
 import type { CatalogBillboardSlide } from "@/lib/catalog-billboard";
 import { useRotatingIndex } from "@/lib/use-rotating-index";
-import { catalogHeroImageProxy } from "@/lib/catalog-hero-image";
+import {
+  catalogHeroImageProxy,
+  catalogHeroImageSrcSet,
+} from "@/lib/catalog-hero-image";
 import { buildImageProxy } from "@/lib/xtream";
 import { cn } from "@/lib/utils";
 import { MY_LIST_LABEL } from "@/lib/my-list";
@@ -58,6 +61,9 @@ function CatalogBillboardSlideView({
   enrichedGenres?: string[];
 }) {
   const backdropSrc = resolveBillboardBackdropSrc(slide, enrichedBackdrop);
+  const backdropSrcSet =
+    catalogHeroImageSrcSet(slide.backdrop ?? enrichedBackdrop ?? slide.poster) ??
+    undefined;
   const synopsis = enrichedSynopsis || slide.synopsis;
   const genres = enrichedGenres?.length ? enrichedGenres : slide.genres;
   const rating = slideRating(slide.rating);
@@ -95,8 +101,9 @@ function CatalogBillboardSlideView({
           <img
             data-catalog-billboard-backdrop
             src={backdropSrc}
+            srcSet={backdropSrcSet}
             alt=""
-            sizes="100vw"
+            sizes="(max-width: 640px) 100vw, 100vw"
             loading="eager"
             decoding="async"
             className="absolute inset-0 size-full object-cover"
@@ -140,7 +147,7 @@ function CatalogBillboardSlideView({
         >
           {slide.title}
         </h2>
-        <p className="flex flex-wrap items-center gap-2 mt-2 text-sm text-(--text-dim)">
+        <p className="flex flex-wrap items-center gap-2 mt-2 text-sm text-(--text-dim) min-h-[1.75rem]">
           {slide.year ? <span>{slide.year}</span> : null}
           {rating ? (
             <span className="inline-flex items-center gap-1 text-amber-300">

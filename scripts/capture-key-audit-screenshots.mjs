@@ -50,6 +50,13 @@ async function main() {
           .locator('[data-home-section="trending-movies"]')
           .waitFor({ timeout: 20_000 })
           .catch(() => undefined);
+        if (vp.tv) {
+          await page
+            .locator('[data-home-section="trending-movies"] h2')
+            .scrollIntoViewIfNeeded()
+            .catch(() => undefined);
+          await page.waitForTimeout(500);
+        }
       }
       await page
         .locator(

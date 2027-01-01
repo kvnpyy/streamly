@@ -14,8 +14,16 @@ const homePage = readFileSync(
   path.join(process.cwd(), "src/app/app/page.tsx"),
   "utf8"
 );
-const scrollBoot = readFileSync(
+const scrollRestore = readFileSync(
+  path.join(process.cwd(), "src/components/AppScrollRestore.tsx"),
+  "utf8"
+);
+const noopBoot = readFileSync(
   path.join(process.cwd(), "public/ethereum-provider-noop.js"),
+  "utf8"
+);
+const appLayout = readFileSync(
+  path.join(process.cwd(), "src/app/app/layout.tsx"),
   "utf8"
 );
 const appShell = readFileSync(
@@ -51,7 +59,11 @@ describe("Sources home round2 shift-left", () => {
     expect(home).toContain("initialMovieShelves");
     expect(home).toContain("TrendingMoviesShelfPlaceholder");
     expect(home).toContain("seenSeriesImdb");
-    expect(scrollBoot).toContain("streamly:scroll-map:v1");
+    expect(homePage).toContain("imageSrcSet");
+    expect(scrollRestore).toContain("streamly:scroll-map:v2");
+    expect(scrollRestore).toContain("SCROLL_STATE_ID");
+    expect(noopBoot).not.toContain("streamly:scroll-map");
+    expect(appLayout).toContain("AppScrollRestore");
   });
 
   it("hides community strip on Sources search", () => {

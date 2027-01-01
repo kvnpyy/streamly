@@ -41,15 +41,20 @@ async function fetchShelves(kind: VodCatalogKind): Promise<CatalogSourcesShelves
   return res.json() as Promise<CatalogSourcesShelvesPayload>;
 }
 
+const TRENDING_SHELF_SECTION_CLASS = "min-h-[340px]";
+
 function TrendingMoviesShelfPlaceholder() {
   return (
-    <div className="space-y-3 min-h-[300px]" aria-hidden>
-      <div className="h-7 w-44 rounded-md skeleton" />
+    <div className={TRENDING_SHELF_SECTION_CLASS} aria-hidden>
+      <div className="flex items-end justify-between mb-3">
+        <div className="h-5 w-40 rounded-md skeleton" />
+        <div className="h-4 w-14 rounded skeleton" />
+      </div>
       <div className="flex gap-3 overflow-hidden pb-2">
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] aspect-[2/3] rounded-xl skeleton"
+            className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] max-sm:w-[30vw] max-sm:min-w-[6.5rem] max-sm:max-w-[7.25rem] aspect-[2/3] rounded-xl skeleton"
           />
         ))}
       </div>
@@ -77,8 +82,8 @@ function toShelfItems(
 function SourcesBrowseSkeleton() {
   return (
     <div className="space-y-8" aria-hidden>
-      <div className="min-h-[56vh] sm:min-h-[62vh] rounded-2xl skeleton" />
-      <div className="space-y-3 min-h-[280px]">
+      <div className="min-h-[56vh] sm:min-h-[70vh] rounded-2xl skeleton" />
+      <div className={TRENDING_SHELF_SECTION_CLASS}>
         <div className="h-5 w-40 skeleton" />
         <div className="flex gap-3 overflow-hidden">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -123,8 +128,7 @@ export function SourcesHomeDashboard({
     queryFn: () => fetchShelves("series"),
   });
 
-  const loading =
-    (movies.isLoading && !movies.data) || (series.isLoading && !series.data);
+  const loading = movies.isLoading && !movies.data;
   const accountKey = useMemo(() => browseAccountKey(creds), [creds]);
 
   const heroPools = useMemo(() => {
@@ -340,7 +344,7 @@ export function SourcesHomeDashboard({
         <section
           data-home-section="trending-movies"
           data-tv-shelf-row
-          className="min-h-[340px]"
+          className={TRENDING_SHELF_SECTION_CLASS}
         >
           {(movies.data?.trending?.length ?? 0) > 0 ? (
             <MediaShelf

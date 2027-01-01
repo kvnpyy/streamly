@@ -2,11 +2,10 @@ import "server-only";
 
 import { auth } from "@/auth";
 import { pickCatalogBillboardSlides } from "@/lib/catalog-billboard";
-import { buildImageProxy } from "@/lib/image-proxy";
 import { resolveCanUseStreamSources } from "@/lib/stream-sources/grants";
 import { resolveSourcesModeActive } from "@/lib/stream-sources/mode";
 import { buildCatalogSourcesShelves } from "@/lib/stream-sources/catalog-browse";
-import { tmdbSizedImageUrl } from "@/lib/tmdb-image-size";
+import { catalogHeroPreloadFromUrl } from "@/lib/catalog-hero-image";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 
 export type CatalogSourcesShelvesPayload = {
@@ -31,6 +30,14 @@ function toShelfItemsForHero(
 export function catalogHeroPreloadHrefFromShelves(
   shelves: CatalogSourcesShelvesPayload
 ): string | undefined {
+  return catalogHeroPreloadFromShelves(shelves)?.href;
+}
+
+export function catalogHeroPreloadFromShelves(
+  shelves: CatalogSourcesShelvesPayload
+):
+  | { href: string; imageSrcSet: string; imageSizes: string }
+  | undefined {
   const slides = pickCatalogBillboardSlides(
     [toShelfItemsForHero(shelves.trending ?? [])],
     { limit: 1 }
@@ -38,9 +45,7 @@ export function catalogHeroPreloadHrefFromShelves(
   const slide = slides[0];
   if (!slide) return undefined;
   const raw = slide.backdrop ?? slide.poster;
-  if (!raw?.trim()) return undefined;
-  const sized = tmdbSizedImageUrl(raw.trim(), "w780");
-  return buildImageProxy(sized);
+  return catalogHeroPreloadFromUrl(raw);
 }
 
 export async function loadSourcesHomeInitial(): Promise<{
@@ -57,6 +62,6 @@ export async function loadSourcesHomeInitial(): Promise<{
   const movieShelves = await buildCatalogSourcesShelves("movie", "US");
   return {
     movieShelves,
-    heroPreload: catalogHeroPreloadHrefFromShelves(movieShelves),
+    heroPreload: catalogHeroPreloadFromShelves(movieShelves)?.href,
   };
 }

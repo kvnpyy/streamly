@@ -73,10 +73,6 @@
     "tailwind-merge": "^3.5.0",
     "zustand": "^5.0.13"
   },
-  "overrides": {
-    "axe-core": "4.11.4",
-    "zod": "4.4.3"
-  },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",
