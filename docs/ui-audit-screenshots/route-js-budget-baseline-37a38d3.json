@@ -1,0 +1,13 @@
+{
+  "sha": "37a38d3",
+  "routes": {
+    "/app/page": {
+      "bytes": 514736,
+      "budget": 409000
+    },
+    "/app/movies/page": {
+      "bytes": 624166,
+      "budget": 525000
+    }
+  }
+}

@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { HomePageLight } from "@/components/home/HomePageLight";
 import { HomeStaticShell } from "@/components/home/HomeStaticShell";
 import { TvMainHub } from "@/components/tv/TvMainHub";
 import {
@@ -25,7 +24,7 @@ const SourcesHomeDashboardLazy = dynamic(
   { ssr: false, loading: () => <HomeStaticShell /> }
 );
 
-const HomePageLightDeferred = dynamic(
+const HomePageLightLazy = dynamic(
   () =>
     import("@/components/home/HomePageLight").then((m) => ({
       default: m.HomePageLight,
@@ -85,7 +84,7 @@ export default function HomePageClient({
     if (showSourcesHome) {
       return (
         <div data-sources-home-client-ready>
-          <HomePageLight
+          <HomePageLightLazy
             creds={creds}
             showRichPrompt={false}
             onLoadRich={() => {}}
@@ -103,10 +102,7 @@ export default function HomePageClient({
   if (!creds) {
     if (showSourcesHome) {
       return (
-        <HomePageLight
-          creds={null}
-          showRichPrompt={false}
-          onLoadRich={() => {}}
+        <SourcesHomeDashboardLazy
           initial={initial ?? undefined}
         />
       );
@@ -131,7 +127,7 @@ export default function HomePageClient({
 
   return (
     <>
-      <HomePageLightDeferred
+      <HomePageLightLazy
         creds={creds}
         showRichPrompt={showRichPrompt}
         onLoadRich={() => setShowRich(true)}

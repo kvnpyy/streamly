@@ -1,6 +1,7 @@
 "use client";
 
 import { HomeRecentTile } from "@/components/home/HomeRecentTile";
+import { SourcesHomeDashboard } from "@/components/sources/SourcesHomeDashboard";
 import { SourcesHomeDashboardLazy } from "@/components/sources/SourcesHomeDashboardLazy";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { LibraryDiscordNudge } from "@/components/LibraryDiscordNudge";
@@ -49,6 +50,14 @@ export function HomePageLight(props: HomePageLightProps) {
     props.initial != null ||
     clientSourcesMode;
   if (sourcesMode) {
+    if (props.sourcesHomeFromServer) {
+      return (
+        <SourcesHomeDashboard
+          creds={props.creds ?? undefined}
+          initial={props.initial}
+        />
+      );
+    }
     return (
       <SourcesHomeDashboardLazy
         creds={props.creds ?? undefined}

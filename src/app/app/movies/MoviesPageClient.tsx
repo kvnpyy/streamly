@@ -9,6 +9,7 @@ import { useAuth } from "@/store/auth";
 import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { TvSimpleVodBrowse } from "@/components/tv/TvSimpleVodBrowse";
 import { MoviesPageSources } from "./MoviesPageSources";
+import { SourcesCatalogBrowseLazy } from "@/components/sources/SourcesCatalogBrowseLazy";
 import { useMemo } from "react";
 
 function MoviesBrowseAccessPending() {
@@ -63,7 +64,10 @@ export function MoviesPageClient({
   if (!creds) {
     if (sourcesMode) {
       return (
-        <SourcesCatalogBrowse kind="movie" initialPersonal={initialPersonal} />
+        <SourcesCatalogBrowseLazy
+          kind="movie"
+          initialPersonal={initialPersonal}
+        />
       );
     }
     return <MoviesBrowseAccessPending />;

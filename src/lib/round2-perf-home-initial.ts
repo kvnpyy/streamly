@@ -9,15 +9,19 @@ import { catalogHeroPreloadFromUrl } from "@/lib/catalog-hero-image";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 
-const AUDIT_BACKDROP = "/audit-fixtures/backdrop-hero.png";
+const ROUND2_HERO_BACKDROP = "/audit-fixtures/hero-w1280.jpg";
 
 function item(i: number, title: string): CatalogSourcesBrowseItem {
   const imdbId = `tt680000${i}`;
+  const poster =
+    i === 1
+      ? ROUND2_HERO_BACKDROP
+      : `/audit-fixtures/poster-${String((i % 12) + 1).padStart(2, "0")}.png`;
   return {
     imdbId,
     title,
     year: "2024",
-    poster: `/audit-fixtures/poster-${String((i % 12) + 1).padStart(2, "0")}.png`,
+    poster,
     rating: "8.1",
   };
 }
@@ -44,7 +48,7 @@ export function loadRound2PerfSourcesHomeInitial(): SourcesHomeInitialPayload {
   );
   const featured = heroPool[heroSlideIndex];
   const heroPreload = catalogHeroPreloadFromUrl(
-    featured?.poster ?? AUDIT_BACKDROP
+    featured?.backdrop ?? featured?.poster ?? ROUND2_HERO_BACKDROP
   );
   return {
     movieShelves,

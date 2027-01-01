@@ -94,6 +94,24 @@ function toShelfItems(
   }));
 }
 
+export function SourcesBelowHeroSkeleton() {
+  return (
+    <div className="space-y-8 pb-8" aria-busy="true">
+      <div className={TRENDING_SHELF_SECTION_CLASS}>
+        <div className="h-5 w-40 skeleton mb-3" />
+        <div className="flex gap-3 overflow-hidden">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="shrink-0 w-[clamp(6.75rem,30vw,10rem)] aspect-[2/3] rounded-xl skeleton"
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SourcesBrowseSkeleton() {
   return (
     <div className="space-y-8" aria-hidden>
@@ -410,7 +428,7 @@ export function SourcesHomeDashboard({
           )}
         </section>
 
-        {tailReady && movies.data && series.data ? (
+        {tailReady && movies.data && series.data && creds ? (
           <SourcesHomeDashboardTail
             creds={creds}
             movieShelves={movies.data}

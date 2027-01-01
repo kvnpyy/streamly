@@ -17,7 +17,7 @@ export function SourcesHomeDashboardLazy({
   creds,
   initial,
 }: {
-  creds: XtreamCredentials;
+  creds?: XtreamCredentials;
   initial?: SourcesHomeInitialPayload;
 }) {
   return <SourcesHomeDashboard creds={creds} initial={initial} />;
