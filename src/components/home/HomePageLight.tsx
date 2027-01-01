@@ -1,7 +1,7 @@
 "use client";
 
 import { HomeRecentTile } from "@/components/home/HomeRecentTile";
-import { SourcesHomeShelves } from "@/components/sources/SourcesHomeShelves";
+import { SourcesHomeDashboard } from "@/components/sources/SourcesHomeDashboard";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { LibraryDiscordNudge } from "@/components/LibraryDiscordNudge";
 import { TvHomeLight } from "@/components/home/TvHomeLight";
@@ -85,11 +85,7 @@ export function HomePageLight({
   );
 
   if (sourcesMode) {
-    return (
-      <div className="space-y-8">
-        <SourcesHomeShelves />
-      </div>
-    );
+    return <SourcesHomeDashboard creds={creds} />;
   }
 
   if (livingRoomHome) {

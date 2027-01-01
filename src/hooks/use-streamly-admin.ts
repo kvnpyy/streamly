@@ -9,7 +9,10 @@ export function useStreamlyAdmin() {
     queryKey: ["streamly-admin-me"],
     queryFn: async ({ signal }) => {
       const res = await fetch("/api/admin/me", { cache: "no-store", signal });
-      return res.ok;
+      if (res.status === 401) return false;
+      if (!res.ok) return false;
+      const body = (await res.json()) as { admin?: boolean };
+      return body.admin === true;
     },
     enabled: status === "authenticated",
     staleTime: 120_000,

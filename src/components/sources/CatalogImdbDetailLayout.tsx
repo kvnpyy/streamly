@@ -7,7 +7,10 @@ import type { VodCatalogMetadata } from "@/lib/vod-metadata/types";
 import { MY_LIST_LABEL } from "@/lib/my-list";
 import { cn } from "@/lib/utils";
 import { Clapperboard, Heart, Play } from "lucide-react";
+import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
+import { handleTvCatalogSpatialKeyDown } from "@/lib/tv-catalog-spatial-keydown";
 import type { ReactNode } from "react";
+import { useRef } from "react";
 
 type CatalogImdbDetailLayoutProps = {
   meta: VodCatalogMetadata;
@@ -36,9 +39,18 @@ export function CatalogImdbDetailLayout({
   playingLabel,
 }: CatalogImdbDetailLayoutProps) {
   const trailerKey = meta.trailerYoutubeKey?.trim();
+  const focusRootRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div className="pb-10">
+    <TvFocusRoot>
+    <div
+      ref={focusRootRef}
+      className="pb-10"
+      onKeyDown={(e) => {
+        const root = focusRootRef.current;
+        if (root) handleTvCatalogSpatialKeyDown(root, e.nativeEvent);
+      }}
+    >
       <CatalogDetailHero
         fullBleed
         title={meta.name ?? "Title"}
@@ -126,5 +138,6 @@ export function CatalogImdbDetailLayout({
         }
       />
     </div>
+    </TvFocusRoot>
   );
 }

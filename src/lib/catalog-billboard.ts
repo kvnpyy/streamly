@@ -48,7 +48,7 @@ export function pickCatalogBillboardSlides(
         ...auditArt,
         detailHref: item.href,
         onPlay: item.onClick,
-        playLabel: item.onClick ? "Play" : "Open",
+        playLabel: "Play",
         imdbId: imdbMatch?.[1] ?? null,
         eyebrow: "Featured",
       });

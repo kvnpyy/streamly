@@ -62,6 +62,7 @@ function CatalogBillboardSlideView({
   return (
     <section
       data-catalog-billboard-hero
+      {...(feature ? { "data-tv-shelf-row": "" } : {})}
       data-catalog-billboard-backdrop-src={backdropSrc ?? undefined}
       style={
         backdropSrc
@@ -97,14 +98,14 @@ function CatalogBillboardSlideView({
           />
           <div
             className={cn(
-              "absolute inset-0 bg-gradient-to-r from-(--bg-0) via-(--bg-0)/88 to-(--bg-0)/35",
-              feature && "max-sm:from-(--bg-0)/95 max-sm:via-(--bg-0)/50 max-sm:to-transparent"
+              "absolute inset-0 bg-gradient-to-r from-(--bg-0)/92 via-(--bg-0)/55 to-transparent",
+              feature && "max-sm:from-(--bg-0)/90 max-sm:via-(--bg-0)/35 max-sm:to-transparent"
             )}
           />
           <div
             className={cn(
-              "absolute inset-0 bg-gradient-to-t from-(--bg-0) via-(--bg-0)/40 to-transparent",
-              feature && "max-sm:from-(--bg-0) max-sm:via-(--bg-0)/75 max-sm:to-transparent/20"
+              "absolute inset-0 bg-gradient-to-t from-(--bg-0)/85 via-(--bg-0)/25 to-transparent",
+              feature && "max-sm:from-(--bg-0)/95 max-sm:via-(--bg-0)/45 max-sm:to-transparent/10"
             )}
           />
         </>
@@ -147,13 +148,13 @@ function CatalogBillboardSlideView({
             </span>
           ))}
         </p>
-        {synopsis && !compact && !feature ? (
-          <p className="mt-3 text-sm sm:text-base text-(--text) max-w-2xl line-clamp-3 leading-relaxed">
-            {synopsis}
-          </p>
-        ) : null}
-        {synopsis && feature ? (
-          <p className="mt-2 text-sm text-(--text-dim) max-w-md line-clamp-2 leading-relaxed max-sm:mx-auto sm:hidden">
+        {synopsis && !compact ? (
+          <p
+            className={cn(
+              "mt-3 text-sm sm:text-base text-(--text) max-w-2xl line-clamp-3 leading-relaxed",
+              feature && "max-sm:line-clamp-2 max-sm:max-w-md max-sm:mx-auto max-sm:text-(--text-dim)"
+            )}
+          >
             {synopsis}
           </p>
         ) : null}
@@ -180,7 +181,7 @@ function CatalogBillboardSlideView({
               className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-5 rounded-xl btn-brand font-medium text-sm"
             >
               <Play className="size-4 fill-white" aria-hidden />
-              Open
+              Play
             </Link>
           )}
           <Link

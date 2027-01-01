@@ -46,6 +46,7 @@
     "app:autostart": "bash scripts/run.sh autostart",
     "test:e2e-embed": "node scripts/run-e2e-embed.mjs",
     "test:ui-audit-tv": "node scripts/ui-audit-tv-navigation.mjs",
+    "test:round2-home-sections": "node scripts/round2-home-sections.mjs",
     "test:ui-audit-screenshots": "node scripts/run-ui-audit-screenshots.mjs",
     "generate:audit-fixtures": "node scripts/generate-audit-fixture-images.mjs"
   },

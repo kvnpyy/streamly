@@ -35,7 +35,7 @@ export function CatalogSimilarImdbShelf({
 
   return (
     <div data-catalog-more-like-this className="mt-8">
-      <MediaShelf eyebrow="More like this" title="Because you watched" items={shelfItems} />
+      <MediaShelf eyebrow="Recommendations" title="More like this" items={shelfItems} />
     </div>
   );
 }

@@ -76,9 +76,12 @@ describe("admin API authorization", () => {
     expect((await getMe()).status).toBe(401);
   });
 
-  it("returns 404 for non-admin on /api/admin/me", async () => {
+  it("returns admin false for non-admin on /api/admin/me", async () => {
     sessionEmail = "stranger@example.com";
-    expect((await getMe()).status).toBe(404);
+    const res = await getMe();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { admin?: boolean };
+    expect(body.admin).toBe(false);
   });
 
   it("allows owner on /api/admin/me", async () => {

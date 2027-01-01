@@ -33,6 +33,7 @@ import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/preferences";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
+import { searchResultsTotal } from "@/lib/search-sources-total";
 import { Suspense, useDeferredValue, useMemo, useRef } from "react";
 
 const MAX_PER_SECTION = 48;
@@ -170,20 +171,38 @@ function SearchInner() {
   const deferredVod = useDeferredValue(filteredVod);
   const deferredSeries = useDeferredValue(filteredSeries);
 
+  const catalogMovieCount = catalogMovieSearch.data?.items.length ?? 0;
+  const catalogSeriesCount = catalogSeriesSearch.data?.items.length ?? 0;
+
   const catalogLoading =
     searchEnabled &&
-    (liveSearch.isFetching || vodSearch.isFetching || seriesSearch.isFetching);
+    (liveSearch.isFetching ||
+      vodSearch.isFetching ||
+      seriesSearch.isFetching ||
+      (sourcesMode &&
+        (catalogMovieSearch.isFetching || catalogSeriesSearch.isFetching)));
 
-  const loading = catalogLoading && deferredLive.length + deferredVod.length + deferredSeries.length === 0;
+  const loading =
+    catalogLoading &&
+    deferredLive.length +
+      deferredVod.length +
+      deferredSeries.length +
+      catalogMovieCount +
+      catalogSeriesCount ===
+      0;
 
   const onAirCount = onAir.data?.matches.length ?? 0;
   const guidePending = searchEnabled && onAir.isLoading;
 
-  const total =
-    onAirCount +
-    deferredLive.length +
-    deferredVod.length +
-    deferredSeries.length;
+  const total = searchResultsTotal({
+    sourcesMode,
+    onAirCount,
+    live: deferredLive.length,
+    vod: deferredVod.length,
+    series: deferredSeries.length,
+    catalogMovies: catalogMovieCount,
+    catalogSeries: catalogSeriesCount,
+  });
 
   return (
     <div className="space-y-3 sm:space-y-5">
@@ -193,9 +212,13 @@ function SearchInner() {
         eyebrow="Find anything"
         title="Search"
         description={
-          tv
-            ? "Type a show, event, or channel. Matches appear as you search."
-            : "Search a show or event to see which channel has it on. Movies and series are here too."
+          sourcesMode
+            ? tv
+              ? "Search catalog movies and series. Live channels still use your IPTV guide."
+              : "Search catalog titles from your granted sources. Use Live TV for channel lineups."
+            : tv
+              ? "Type a show, event, or channel. Matches appear as you search."
+              : "Search a show or event to see which channel has it on. Movies and series are here too."
         }
       />
 
@@ -211,7 +234,11 @@ function SearchInner() {
         <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 text-center text-sm text-(--text-muted)">
           Type at least {MIN_SEARCH_QUERY_LEN} characters to search the catalog.
         </div>
-      ) : liveSearch.isError || vodSearch.isError || seriesSearch.isError ? (
+      ) : liveSearch.isError ||
+        vodSearch.isError ||
+        seriesSearch.isError ||
+        (sourcesMode &&
+          (catalogMovieSearch.isError || catalogSeriesSearch.isError)) ? (
         <div className="space-y-6">
           <OnAirSearchResults creds={creds} query={f} />
           <div className="rounded-xl border border-(--line) bg-(--bg-2)/80 px-4 py-6 text-center text-sm text-(--text-muted) space-y-3">
@@ -222,6 +249,10 @@ function SearchInner() {
               void liveSearch.refetch();
               void vodSearch.refetch();
               void seriesSearch.refetch();
+              if (sourcesMode) {
+                void catalogMovieSearch.refetch();
+                void catalogSeriesSearch.refetch();
+              }
             }}
             className="h-9 px-4 rounded-xl btn-brand text-sm font-medium"
           >

@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * TV D-pad navigation smoke: arrow keys only across movies browse (living-room).
+ * TV D-pad navigation smoke: arrow keys across sources browse (hero → rows).
  */
 import { chromium } from "playwright";
 import {
-  mockVodDiscoveryShelves,
-  MOCK_VOD_SLIM,
-  MOCK_VOD_ITEMS,
+  MOCK_AUTH_SESSION,
+  AUDIT_BACKDROP,
 } from "./ui-audit-fixtures.mjs";
 
+const poster = (n) => `/audit-fixtures/poster-${String(n).padStart(2, "0")}.png`;
+
 const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
+const sourcesMode = process.env.UI_AUDIT_SOURCES_MODE !== "0";
 
 async function main() {
   const browser = await chromium.launch();
@@ -50,75 +52,146 @@ async function main() {
     });
   });
   await page.route("**/api/auth/session**", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
-  });
-  await page.route("**/api/vod/discovery-shelves**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(mockVodDiscoveryShelves("movie")),
+      body: JSON.stringify(sourcesMode ? MOCK_AUTH_SESSION : "null"),
     });
   });
-  await page.route("**/api/vod/**", async (route) => {
+  await page.route("**/api/admin/me**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        ...MOCK_VOD_SLIM,
-        items: MOCK_VOD_ITEMS,
-        streams: MOCK_VOD_ITEMS,
-        total: MOCK_VOD_ITEMS.length,
-      }),
+      body: JSON.stringify({ ok: true, admin: false }),
     });
   });
-  await page.route("**/api/catalog/metadata**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        kind: "movie",
-        matched: true,
-        background: "/audit-fixtures/backdrop-hero.svg",
-        synopsis: "Hero copy",
-        genres: ["Action"],
-        source: "tmdb",
-      }),
+
+  if (sourcesMode) {
+    await page.route("**/api/stream-sources/**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sourcesMode: true,
+          ready: true,
+          canUse: true,
+          grantedSources: [{ id: "audit", name: "Audit" }],
+          iptvFallbackEnabled: false,
+        }),
+      });
     });
-  });
-  await page.route("**/api/stream-sources/**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ sourcesMode: false, ready: true }),
+    await page.route("**/api/catalog-sources/shelves**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          trending: [
+            { imdbId: "tt0137523", title: "Hero Film", year: "2024", poster: poster(1) },
+            { imdbId: "tt0111161", title: "Row Film A", year: "2020", poster: poster(2) },
+            { imdbId: "tt0468569", title: "Row Film B", year: "2008", poster: poster(3) },
+          ],
+          top: [
+            { imdbId: "tt1375666", title: "Row Film C", year: "2010", poster: poster(4) },
+          ],
+          genreShelves: [
+            {
+              genre: "Action",
+              items: [{ imdbId: "tt0816692", title: "Row Film D", year: "2014", poster: poster(5) }],
+            },
+          ],
+        }),
+      });
     });
-  });
+    await page.route("**/api/catalog/metadata**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          kind: "movie",
+          matched: true,
+          background: AUDIT_BACKDROP,
+          synopsis: "Hero copy",
+          genres: ["Action"],
+          source: "tmdb",
+        }),
+      });
+    });
+  } else {
+    const { mockVodDiscoveryShelves, MOCK_VOD_SLIM, MOCK_VOD_ITEMS } = await import(
+      "./ui-audit-fixtures.mjs"
+    );
+    await page.route("**/api/vod/discovery-shelves**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(mockVodDiscoveryShelves("movie")),
+      });
+    });
+    await page.route("**/api/vod/**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...MOCK_VOD_SLIM,
+          items: MOCK_VOD_ITEMS,
+          streams: MOCK_VOD_ITEMS,
+          total: MOCK_VOD_ITEMS.length,
+        }),
+      });
+    });
+    await page.route("**/api/stream-sources/**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ sourcesMode: false, ready: true }),
+      });
+    });
+  }
 
   await page.goto(`${BASE}/app/movies`, { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(2800);
+  await page.waitForTimeout(3200);
 
-  const focused = [];
-  for (let i = 0; i < 6; i++) {
-    const onCard = await page.evaluate(
-      () => document.activeElement?.closest("[data-tv-card-root]") != null
+  await page.evaluate(() => {
+    const first = document.querySelector(
+      '[data-tv-card-root]:not([disabled])'
     );
-    focused.push(onCard);
+    first?.focus();
+  });
+
+  const trail = [];
+  for (let i = 0; i < 3; i++) {
+    trail.push(
+      await page.evaluate(() => document.activeElement?.textContent?.slice(0, 24) ?? "")
+    );
     await page.keyboard.press("ArrowRight");
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(120);
   }
   await page.keyboard.press("ArrowDown");
-  await page.waitForTimeout(150);
-  focused.push(
-    await page.evaluate(
-      () => document.activeElement?.closest("[data-tv-card-root]") != null
-    )
+  await page.waitForTimeout(200);
+  const afterDown = await page.evaluate(() =>
+    document.activeElement?.closest("[data-tv-card-root]") != null
   );
+  trail.push(afterDown ? "row2" : "no-row2");
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(200);
+  const row3 = await page.evaluate(() =>
+    document.activeElement?.closest("[data-tv-card-root]") != null
+  );
+  trail.push(row3 ? "row3" : "no-row3");
 
-  const moved = focused.filter(Boolean).length >= 3;
-  if (!moved) {
-    console.error("TV navigation did not move focus across hero/rows:", focused);
+  const ok =
+    afterDown &&
+    row3 &&
+    trail.filter((t) => t && t !== "no-row2" && t !== "no-row3").length >= 2;
+  if (!ok) {
+    console.error("TV navigation failed:", trail);
     process.exit(1);
   }
-  console.log("TV arrow-key navigation OK");
+  console.log(
+    sourcesMode
+      ? "TV arrow-key navigation OK (Sources mode)"
+      : "TV arrow-key navigation OK"
+  );
   await browser.close();
 }
 

@@ -269,6 +269,43 @@ export function mergeMetadata(
   };
 }
 
+export function mergeEpisodesTmdbRich(
+  cinemetaEps: EnrichedEpisode[] | undefined,
+  tmdbEps: EnrichedEpisode[] | undefined
+): EnrichedEpisode[] | undefined {
+  const tmdb = tmdbEps ?? [];
+  const cine = cinemetaEps ?? [];
+  if (tmdb.length === 0) return cine.length ? cine : undefined;
+  const byKey = new Map<string, EnrichedEpisode>();
+  for (const ep of tmdb) {
+    byKey.set(`${ep.season}:${ep.episode}`, ep);
+  }
+  const out: EnrichedEpisode[] = [];
+  const keys = new Set<string>();
+  for (const ep of cine) {
+    const key = `${ep.season}:${ep.episode}`;
+    keys.add(key);
+    const rich = byKey.get(key);
+    out.push(
+      rich
+        ? {
+            ...ep,
+            title: rich.title || ep.title,
+            released: rich.released || ep.released,
+            thumbnail: rich.thumbnail || ep.thumbnail,
+            overview: rich.overview || ep.overview,
+            runtimeMinutes: rich.runtimeMinutes ?? ep.runtimeMinutes,
+          }
+        : ep
+    );
+  }
+  for (const ep of tmdb) {
+    const key = `${ep.season}:${ep.episode}`;
+    if (!keys.has(key)) out.push(ep);
+  }
+  return out.length ? out : undefined;
+}
+
 /** TMDB art and copy win; Cinemeta fills ids and episode lists when TMDB is thin. */
 export function mergeMetadataTmdbPrimary(
   tmdb: VodCatalogMetadata,
@@ -289,7 +326,8 @@ export function mergeMetadataTmdbPrimary(
     rating: tmdb.rating || cinemeta.rating,
     genres: tmdb.genres.length ? tmdb.genres : cinemeta.genres,
     runtime: tmdb.runtime || cinemeta.runtime,
-    episodes: cinemeta.episodes?.length ? cinemeta.episodes : tmdb.episodes,
+    episodes:
+      mergeEpisodesTmdbRich(cinemeta.episodes, tmdb.episodes) ?? tmdb.episodes,
     nextEpisode: cinemeta.nextEpisode ?? tmdb.nextEpisode,
     logo: tmdb.logo || cinemeta.logo,
     director: tmdb.director || cinemeta.director,

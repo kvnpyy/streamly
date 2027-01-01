@@ -11,6 +11,7 @@ import { buildImageProxy } from "@/lib/xtream";
 import { browseAccountKey } from "@/store/preferences";
 import { useAuth } from "@/store/auth";
 import { usePrefs } from "@/store/preferences";
+import { formatCatalogEpisodeAirDate } from "@/lib/catalog-episode-display";
 import { Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -21,23 +22,6 @@ function formatEpisodeRuntime(minutes?: number | null): string | null {
   if (h > 0 && m > 0) return `${h}h ${m}m`;
   if (h > 0) return `${h}h`;
   return `${m}m`;
-}
-
-function formatAirDate(released?: string): string | null {
-  if (!released?.trim()) return null;
-  const d = released.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
-    try {
-      return new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch {
-      return d;
-    }
-  }
-  return d;
 }
 
 type CatalogSourcesEpisodeListProps = {
@@ -81,12 +65,12 @@ export function CatalogSourcesEpisodeList({
         value={activeSeason}
         onChange={onSeasonChange}
       />
-      <ul className="space-y-3">
+      <ul className="space-y-3" data-tv-shelf-row>
         {episodes.map((ep) => {
           const thumbSrc =
             buildImageProxy(ep.thumbnail) ?? stillFallback ?? undefined;
           const runtime = formatEpisodeRuntime(ep.runtimeMinutes);
-          const airDate = formatAirDate(ep.released);
+          const airDate = formatCatalogEpisodeAirDate(ep.released);
           const resumeKey = catalogSeriesEpisodeResumeKey(
             accountKey,
             tmdbId,
