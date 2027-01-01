@@ -6,6 +6,8 @@ import Link from "next/link";
 
 export function TvHomeQuickNav({
   items,
+  className,
+  onGridKeyDown,
 }: {
   items: Array<{
     href: string;
@@ -13,9 +15,22 @@ export function TvHomeQuickNav({
     icon: LucideIcon;
     accent?: string;
   }>;
+  className?: string;
+  onGridKeyDown?: (
+    target: HTMLElement,
+    event: React.KeyboardEvent<HTMLElement>
+  ) => void;
 }) {
   return (
-    <nav className="tv-home-quick-nav" aria-label="Quick destinations">
+    <nav
+      className={cn("tv-home-quick-nav", className)}
+      aria-label="Quick destinations"
+      onKeyDown={
+        onGridKeyDown
+          ? (e) => onGridKeyDown(e.currentTarget, e)
+          : undefined
+      }
+    >
       {items.map(({ href, label, icon: Icon, accent }) => (
         <Link
           key={href}
