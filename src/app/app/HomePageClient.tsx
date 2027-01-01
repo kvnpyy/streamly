@@ -127,6 +127,17 @@ export default function HomePageClient({
   }
 
   if (showSourcesHome) {
+    if (sourcesHomeFromServer) {
+      return (
+        <HomePageLightLazy
+          creds={creds}
+          showRichPrompt={false}
+          onLoadRich={() => setShowRich(true)}
+          initial={initial ?? undefined}
+          sourcesHomeFromServer
+        />
+      );
+    }
     return (
       <SourcesHomeDashboardLazy
         creds={creds}
