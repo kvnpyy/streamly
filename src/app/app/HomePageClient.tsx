@@ -21,7 +21,7 @@ const SourcesHomeDashboardLazy = dynamic(
     import("@/components/sources/SourcesHomeDashboardLazy").then((m) => ({
       default: m.SourcesHomeDashboardLazy,
     })),
-  { ssr: false, loading: () => <HomeStaticShell /> }
+  { ssr: false, loading: () => null }
 );
 
 const HomePageLightLazy = dynamic(
@@ -29,7 +29,7 @@ const HomePageLightLazy = dynamic(
     import("@/components/home/HomePageLight").then((m) => ({
       default: m.HomePageLight,
     })),
-  { ssr: false, loading: () => <HomeStaticShell /> }
+  { ssr: false, loading: () => null }
 );
 
 const HomePageRich = dynamic(
@@ -62,6 +62,10 @@ export default function HomePageClient({
     homeSurface === "sources-home" ||
     sourcesHomeActive ||
     clientSourcesMode;
+  const sourcesHomeFromServer =
+    sourcesHomeActive ||
+    homeSurface === "tv-sources-home" ||
+    homeSurface === "sources-home";
   const interactiveReady = useDeferredMount(160, 2_200);
   const [showRich, setShowRich] = useState(false);
 
@@ -84,19 +88,13 @@ export default function HomePageClient({
   if (tvSimple) {
     if (showSourcesHome) {
       return (
-        <div data-sources-home-client-ready>
-          <HomePageLightLazy
-            creds={creds}
-            showRichPrompt={false}
-            onLoadRich={() => {}}
-            initial={initial ?? undefined}
-            sourcesHomeFromServer={
-              sourcesHomeActive ||
-              homeSurface === "tv-sources-home" ||
-              homeSurface === "sources-home"
-            }
-          />
-        </div>
+        <HomePageLightLazy
+          creds={creds}
+          showRichPrompt={false}
+          onLoadRich={() => {}}
+          initial={initial ?? undefined}
+          sourcesHomeFromServer={sourcesHomeFromServer}
+        />
       );
     }
     return <TvMainHub />;
@@ -107,19 +105,13 @@ export default function HomePageClient({
       return null;
     }
     return (
-      <div data-sources-home-client-ready>
-        <HomePageLightLazy
-          creds={creds}
-          showRichPrompt={false}
-          onLoadRich={() => setShowRich(true)}
-          initial={initial ?? undefined}
-          sourcesHomeFromServer={
-            sourcesHomeActive ||
-            homeSurface === "tv-sources-home" ||
-            homeSurface === "sources-home"
-          }
-        />
-      </div>
+      <HomePageLightLazy
+        creds={creds}
+        showRichPrompt={false}
+        onLoadRich={() => setShowRich(true)}
+        initial={initial ?? undefined}
+        sourcesHomeFromServer={sourcesHomeFromServer}
+      />
     );
   }
 

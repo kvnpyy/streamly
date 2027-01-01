@@ -10,7 +10,7 @@ const SourcesHomeDashboard = dynamic(
     import("@/components/sources/SourcesHomeDashboard").then((m) => ({
       default: m.SourcesHomeDashboard,
     })),
-  { ssr: false, loading: () => <SourcesBrowseSkeleton /> }
+  { ssr: false, loading: () => null }
 );
 
 export function SourcesHomeDashboardLazy({

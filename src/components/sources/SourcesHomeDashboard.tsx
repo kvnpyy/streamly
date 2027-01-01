@@ -332,6 +332,7 @@ export function SourcesHomeDashboard({
   if (loading) return <SourcesBrowseSkeleton />;
 
   return (
+    <div data-sources-home-client-ready>
     <TvFocusRoot>
       <div className="space-y-6 pb-8">
         {livingRoomHome ? <SourcesTvHomeChrome /> : null}
@@ -446,5 +447,6 @@ export function SourcesHomeDashboard({
         </div>
       </div>
     </TvFocusRoot>
+    </div>
   );
 }

@@ -198,6 +198,40 @@ export const MOCK_TMDB_CAST = [
   },
 ];
 
+export function mockAuditIptvSeriesInfo(seriesId = 901) {
+  const mkSeason = (season, count, idBase) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: String(idBase + i),
+      episode_num: i + 1,
+      season: String(season),
+      title: `Season ${season} · Episode ${i + 1}`,
+      container_extension: "mp4",
+      info: {
+        duration_secs: 2400,
+        movie_image: POSTER((i % 12) + 1),
+      },
+    }));
+  return {
+    info: {
+      series_id: seriesId,
+      name: "Audit Harbor Line",
+      cover: POSTER(1),
+      backdrop_path: [AUDIT_BACKDROP],
+      plot:
+        "IPTV audit synopsis that must stay visible above the season picker when a series title page opens on mobile.",
+      genre: "Drama",
+      rating: "8.7",
+      releaseDate: "2019",
+      category_id: "10",
+    },
+    episodes: {
+      "1": mkSeason(1, 10, 9100),
+      "2": mkSeason(2, 8, 9200),
+      "3": mkSeason(3, 6, 9300),
+    },
+  };
+}
+
 export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
   const isSeries = kind === "series";
   const seriesName =

@@ -81,6 +81,14 @@ const playwrightSteps = [
     name: "home-sources-no-duplicate-featured",
     script: "scripts/home-sources-no-duplicate-featured.mjs",
   },
+  {
+    name: "series-detail-mobile-scroll",
+    script: "scripts/series-detail-mobile-scroll.mjs",
+  },
+  {
+    name: "home-sources-first-paint-dom",
+    script: "scripts/home-sources-first-paint-dom.mjs",
+  },
   { name: "route-js-budget", script: "scripts/route-js-budget.mjs" },
 ];
 
