@@ -373,7 +373,9 @@ export function FavoritesSyncBootstrap({ children }: { children: ReactNode }) {
     }
   }, [onStaleCloudSession, prefsHydrated, streamSignedIn]);
 
-  pullCloudRef.current = pullCloud;
+  useEffect(() => {
+    pullCloudRef.current = pullCloud;
+  }, [pullCloud]);
 
   useEffect(() => {
     if (!streamSignedIn || !accountKey || !prefsHydrated) return;

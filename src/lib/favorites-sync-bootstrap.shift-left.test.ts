@@ -16,8 +16,8 @@ describe("FavoritesSyncBootstrap shift-left", () => {
     expect(source).not.toContain("setCloudPrefsReady");
   });
 
-  it("keeps useEffect count at or below pre-round5 baseline", () => {
-    const count = (source.match(/useEffect/g) ?? []).length;
-    expect(count).toBeLessThanOrEqual(7);
+  it("keeps useEffect count at or below pre-PR-52 regression", () => {
+    const count = (source.match(/useEffect\(/g) ?? []).length;
+    expect(count).toBeLessThanOrEqual(6);
   });
 });
