@@ -27,4 +27,18 @@ describe("pickCatalogBillboardSlides", () => {
     ]);
     expect(slides[0]?.imdbId).toBe("tt1234567");
   });
+
+  it("wires audit fixture backdrop for local poster art", () => {
+    const slides = pickCatalogBillboardSlides([
+      [
+        item({
+          id: 1,
+          title: "Audit",
+          href: "/app/movies/501",
+          poster: "/audit-fixtures/poster-01.png",
+        }),
+      ],
+    ]);
+    expect(slides[0]?.backdrop).toBe("/audit-fixtures/backdrop-hero.png");
+  });
 });

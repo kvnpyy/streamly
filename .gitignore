@@ -67,3 +67,4 @@ next-env.d.ts
 
 # generated store listing exports
 tv-apps/dist/
+.tmp/

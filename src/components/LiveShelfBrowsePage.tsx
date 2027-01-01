@@ -1,6 +1,7 @@
 "use client";
 
 import { LiveGuidePanel } from "@/components/live/LiveGuidePanel";
+import { LiveSpotlightHero } from "@/components/live/LiveSpotlightHero";
 import { LiveTrendingOnTvBlock } from "@/components/live/LiveTrendingOnTvBlock";
 import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
 import { WebLiveBrowsePaged } from "@/components/WebLiveBrowsePaged";
@@ -117,16 +118,30 @@ export function LiveShelfBrowsePage({
     return scheduleLiveBrowseUiReady(() => setGuideReady(true), 400);
   }, [view]);
 
+  const shouldLoadChannels =
+    catalog.isFetched && !catalog.isError && !deferredQLower;
+
   const guideChannelsQuery = useQuery(
     liveCategoryChannelsQueryOptions(
       creds,
       "all",
       LIVE_GUIDE_MAX_CHANNELS,
-      view === "guide" && catalog.isFetched && !catalog.isError,
+      shouldLoadChannels && view === "guide",
       tvRegion
     )
   );
   const guideChannels = guideChannelsQuery.data ?? [];
+
+  const spotlightChannelsQuery = useQuery(
+    liveCategoryChannelsQueryOptions(
+      creds,
+      "all",
+      48,
+      shouldLoadChannels && view === "list",
+      tvRegion
+    )
+  );
+  const spotlightStream = spotlightChannelsQuery.data?.[0] ?? null;
 
   const guidePlayChannel = useCallback(
     (c: LiveStream) => {
@@ -247,6 +262,24 @@ export function LiveShelfBrowsePage({
   return (
     <TvFocusRoot className={tvLivingRoom ? "tv-live-browse tv-live-browse--living-room" : undefined}>
     <div className={tvLivingRoom ? "space-y-3 flex-1 flex flex-col min-h-0" : "space-y-5"}>
+      {spotlightStream && view === "list" && !deferredQLower ? (
+        <LiveSpotlightHero
+          stream={spotlightStream}
+          categoryLine={categoryNameById[String(spotlightStream.category_id)]}
+          isFavorite={isFavorite("live", spotlightStream.stream_id)}
+          onToggleFavorite={() =>
+            toggleFavorite({
+              kind: "live",
+              id: spotlightStream.stream_id,
+              name: spotlightStream.name,
+              icon: spotlightStream.stream_icon,
+            })
+          }
+          onPlay={() => shelfOpenChannel(spotlightStream)}
+          compact={tvLivingRoom}
+          className="-mx-4 sm:mx-0"
+        />
+      ) : null}
       <SectionHeader
         hideDescriptionOnMobile
         titleHidden={tvLivingRoom}

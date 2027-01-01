@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * UI audit screenshots for Movies, Series, Live TV (desktop / mobile / TV).
- * Usage: node scripts/ui-audit-screenshots.mjs --phase before|after
+ * Captures viewport-only PNGs (above-the-fold) unless --full-page is passed.
+ *
+ * Usage: node scripts/ui-audit-screenshots.mjs --phase before|after [--full-page]
  */
 import { chromium } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -14,9 +16,11 @@ import {
   MOCK_SERIES_SLIM,
   MOCK_LIVE_STREAMS,
   MOCK_LIVE_CATEGORIES,
+  LIVE_COUNT_BY_CAT,
   mockVodDiscoveryShelves,
   mockLiveShelfBatch,
   mockCatalogMetadata,
+  mockShortEpgListings,
   AUDIT_BACKDROP,
 } from "./ui-audit-fixtures.mjs";
 
@@ -24,7 +28,10 @@ const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 const phase = process.argv.includes("--phase")
   ? process.argv[process.argv.indexOf("--phase") + 1]
   : "after";
+const fullPage = process.argv.includes("--full-page");
 const OUT = path.join(process.cwd(), "docs", "ui-audit-screenshots", phase);
+
+const BROWSE_ACCOUNT_KEY = "http://mock-panel.local|demo";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -45,11 +52,31 @@ function authPayload() {
   });
 }
 
-async function seedAuth(page, tv) {
+function prefsPayload(extraBrowse = {}) {
+  return JSON.stringify({
+    state: {
+      favorites: [],
+      recents: [],
+      browseByAccount: {
+        [BROWSE_ACCOUNT_KEY]: {
+          liveCategory: "all",
+          liveView: "list",
+          ...extraBrowse,
+        },
+      },
+      hideAdult: false,
+      parentalUnlocked: false,
+    },
+    version: 8,
+  });
+}
+
+async function seedAuth(page, { tv, liveView = "list" }) {
   await page.addInitScript(
-    ({ payload, tvMode }) => {
+    ({ payload, prefs, tvMode }) => {
       try {
         localStorage.setItem("iptv-auth", payload);
+        localStorage.setItem("iptv-prefs", prefs);
         sessionStorage.setItem(
           "iptv-auth-bridge-v1",
           JSON.stringify({
@@ -70,11 +97,15 @@ async function seedAuth(page, tv) {
         /* noop */
       }
     },
-    { payload: authPayload(), tvMode: Boolean(tv) }
+    {
+      payload: authPayload(),
+      prefs: prefsPayload({ liveView }),
+      tvMode: Boolean(tv),
+    }
   );
 }
 
-async function wireMocks(page) {
+async function wireMocks(page, { sourcesMode = false } = {}) {
   await page.route("**/api/iptv/session**", async (route) => {
     await route.fulfill({
       status: 200,
@@ -86,13 +117,57 @@ async function wireMocks(page) {
     await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
   });
 
-  await page.route("**/api/vod/**", async (route) => {
-    const url = route.request().url();
-    if (url.includes("discovery-shelves")) {
+  await page.route("**/api/xtream**", async (route) => {
+    const url = new URL(route.request().url());
+    const action = url.searchParams.get("action");
+    if (action === "get_short_epg") {
+      const streamId = Number(url.searchParams.get("stream_id") || "1001");
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(mockVodDiscoveryShelves("movie")),
+        body: JSON.stringify({ epg_listings: mockShortEpgListings(streamId) }),
+      });
+      return;
+    }
+    if (action === "get_vod_info") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          info: {
+            name: "Audit Film 1",
+            plot: "Detail synopsis for audit.",
+            genre: "Action, Drama",
+            rating: "8.4",
+            movie_image: MOCK_VOD_ITEMS[0].stream_icon,
+            backdrop_path: [AUDIT_BACKDROP],
+          },
+          movie_data: {
+            stream_id: 501,
+            name: "Audit Film 1",
+            year: "2024",
+            category_id: "10",
+            container_extension: "mp4",
+          },
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ user_info: { status: "Active" }, server_info: {} }),
+    });
+  });
+
+  await page.route("**/api/vod/**", async (route) => {
+    const url = route.request().url();
+    if (url.includes("discovery-shelves")) {
+      const kind = url.includes("series") ? "series" : "movie";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(mockVodDiscoveryShelves(kind)),
       });
       return;
     }
@@ -150,7 +225,7 @@ async function wireMocks(page) {
   });
 
   await page.route("**/api/live/catalog/shelf-batch**", async (route) => {
-    const shelves = mockLiveShelfBatch(6);
+    const shelves = mockLiveShelfBatch(8);
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -179,34 +254,45 @@ async function wireMocks(page) {
   });
 
   await page.route("**/api/live/catalog/channels**", async (route) => {
+    const url = new URL(route.request().url());
+    const ids = url.searchParams.get("ids");
+    let streams = MOCK_LIVE_STREAMS;
+    if (ids) {
+      const wanted = new Set(ids.split(",").map((x) => Number(x.trim())));
+      streams = MOCK_LIVE_STREAMS.filter((s) => wanted.has(s.stream_id));
+    }
+    const categoryId = url.searchParams.get("categoryId");
+    if (categoryId && categoryId !== "all") {
+      streams = streams.filter((s) => String(s.category_id) === String(categoryId));
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ streams: MOCK_LIVE_STREAMS }),
+      body: JSON.stringify({ streams }),
+    });
+  });
+
+  await page.route("**/api/live/catalog/search**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ matches: [], scanPool: MOCK_LIVE_STREAMS }),
     });
   });
 
   await page.route("**/api/live/catalog**", async (route) => {
-    if (route.request().url().includes("channels")) return route.fallback();
-    if (route.request().url().includes("shelf")) return route.fallback();
+    const url = route.request().url();
+    if (url.includes("channels") || url.includes("shelf") || url.includes("search")) {
+      return route.fallback();
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
         categories: MOCK_LIVE_CATEGORIES,
-        countByCategoryId: Object.fromEntries(
-          MOCK_LIVE_CATEGORIES.map((c) => [String(c.category_id), 3])
-        ),
-        streams: MOCK_LIVE_STREAMS,
+        countByCategoryId: LIVE_COUNT_BY_CAT,
+        streams: [],
       }),
-    });
-  });
-
-  await page.route("**/api/live/**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ epg_listings: [] }),
     });
   });
 
@@ -227,10 +313,7 @@ async function wireMocks(page) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        movieTrending: [],
-        tvTrending: [],
-      }),
+      body: JSON.stringify({ movieTrending: [], tvTrending: [] }),
     });
   });
 
@@ -238,89 +321,101 @@ async function wireMocks(page) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ sourcesMode: false, canUseSources: false, ready: true }),
+      body: JSON.stringify({
+        sourcesMode,
+        canUse: true,
+        canUseSources: sourcesMode,
+        ready: true,
+        grantedSources: sourcesMode ? [{ id: "audit", name: "Audit source" }] : [],
+        iptvFallbackEnabled: true,
+      }),
     });
   });
 
   await page.route("**/api/catalog/metadata**", async (route) => {
-    const kind = route.request().url().includes("kind=series") ? "series" : "movie";
+    const url = route.request().url();
+    const kind = url.includes("kind=series") ? "series" : "movie";
+    const imdbId = new URL(url).searchParams.get("imdbId") ?? "tt1234567";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(mockCatalogMetadata(kind)),
-    });
-  });
-
-  await page.route("**/player_api.php**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        info: {
-          name: "Audit Film 1",
-          plot: "Detail synopsis for audit.",
-          genre: "Action, Drama",
-          rating: "8.4",
-          movie_image: MOCK_VOD_ITEMS[0].stream_icon,
-          backdrop_path: [AUDIT_BACKDROP],
-        },
-        movie_data: {
-          stream_id: 501,
-          name: "Audit Film 1",
-          year: "2024",
-          category_id: "10",
-          container_extension: "mp4",
-        },
-      }),
+      body: JSON.stringify(mockCatalogMetadata(kind, imdbId)),
     });
   });
 }
 
 const PAGES = [
-  { name: "movies", path: "/app/movies" },
-  { name: "series", path: "/app/series" },
-  { name: "live", path: "/app/live" },
-  { name: "movie-detail", path: "/app/movies/501" },
+  { name: "movies", path: "/app/movies", liveView: "list", sourcesMode: false },
+  { name: "series", path: "/app/series", liveView: "list", sourcesMode: false },
+  { name: "live", path: "/app/live", liveView: "list", sourcesMode: false },
+  { name: "live-guide", path: "/app/live", liveView: "guide", sourcesMode: false },
+  { name: "movie-detail", path: "/app/movies/501", liveView: "list", sourcesMode: false },
+  {
+    name: "series-detail-sources",
+    path: "/app/series/tt0903747",
+    liveView: "list",
+    sourcesMode: true,
+  },
 ];
 
-async function shot(page, file) {
-  await page.waitForTimeout(tvWait());
-  await page.screenshot({ path: file, fullPage: true });
+async function waitForHeroArt(page) {
+  await page
+    .locator('img[src*="/audit-fixtures/backdrop-hero"]')
+    .first()
+    .waitFor({ state: "visible", timeout: 25_000 })
+    .catch(() => undefined);
+  await page
+    .locator('[style*="audit-fixtures/poster"]')
+    .first()
+    .waitFor({ state: "attached", timeout: 25_000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(2000);
 }
 
-function tvWait() {
-  return phase === "after" ? 2200 : 1800;
+async function shot(page, file) {
+  await page.screenshot({ path: file, fullPage });
 }
 
 async function main() {
   await mkdir(OUT, { recursive: true });
   const browser = await chromium.launch();
   for (const vp of VIEWPORTS) {
-    const context = await browser.newContext({
-      viewport: { width: vp.width, height: vp.height },
-      ...(vp.tv
-        ? {
-            userAgent:
-              "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 StreamlyAudit/1.0",
-            isMobile: false,
-            hasTouch: false,
-          }
-        : {}),
-    });
-    const page = await context.newPage();
-    await seedAuth(page, vp.tv);
-    await wireMocks(page);
     for (const p of PAGES) {
-      await page.goto(`${BASE}${p.path}`, { waitUntil: "networkidle", timeout: 60_000 }).catch(
-        () => page.goto(`${BASE}${p.path}`, { waitUntil: "domcontentloaded" })
-      );
+      const context = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        ...(vp.tv
+          ? {
+              userAgent:
+                "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 StreamlyAudit/1.0",
+              isMobile: false,
+              hasTouch: false,
+            }
+          : {}),
+      });
+      const page = await context.newPage();
+      await seedAuth(page, { tv: vp.tv, liveView: p.liveView });
+      await wireMocks(page, { sourcesMode: p.sourcesMode });
+      await page.goto(`${BASE}${p.path}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       const err = await page.locator("text=Cannot read properties").count();
       if (err > 0) {
         throw new Error(`Page ${p.path} shows a runtime error at ${vp.name}`);
       }
+      if (["movies", "series", "live", "movie-detail", "series-detail-sources"].includes(p.name)) {
+        await waitForHeroArt(page);
+      }
+      if (p.name === "live" || p.name === "live-guide") {
+        await page
+          .getByRole("heading", { name: /Audit Channel 1/i })
+          .first()
+          .waitFor({ state: "visible", timeout: 25_000 })
+          .catch(() => undefined);
+        await page.waitForTimeout(p.liveView === "guide" ? 2800 : 2000);
+      } else {
+        await page.waitForTimeout(1800);
+      }
       await shot(page, path.join(OUT, `${p.name}-${vp.name}.png`));
+      await context.close();
     }
-    await context.close();
   }
   await browser.close();
   await writeFile(
@@ -330,6 +425,7 @@ async function main() {
         phase,
         base: BASE,
         capturedAt: new Date().toISOString(),
+        viewportOnly: !fullPage,
         viewports: VIEWPORTS.map((v) => v.name),
         pages: PAGES.map((p) => p.name),
       },

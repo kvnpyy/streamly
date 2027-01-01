@@ -45,7 +45,8 @@
     "app:install": "bash scripts/run.sh install",
     "app:autostart": "bash scripts/run.sh autostart",
     "test:e2e-embed": "node scripts/run-e2e-embed.mjs",
-    "test:ui-audit-tv": "node scripts/ui-audit-tv-navigation.mjs"
+    "test:ui-audit-tv": "node scripts/ui-audit-tv-navigation.mjs",
+    "generate:audit-fixtures": "node scripts/generate-audit-fixture-images.mjs"
   },
   "dependencies": {
     "@marsidev/react-turnstile": "^1.5.2",

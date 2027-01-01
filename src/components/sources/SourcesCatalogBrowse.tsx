@@ -87,7 +87,7 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
   return (
     <div className="space-y-10">
       {!searching && billboardSlides.length > 0 ? (
-        <CatalogBillboardHero slides={billboardSlides} kind={kind} />
+        <CatalogBillboardHero slides={billboardSlides} kind={kind} feature />
       ) : null}
       <div>
         <h1 className="text-2xl font-semibold">{title}</h1>

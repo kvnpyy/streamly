@@ -29,6 +29,23 @@ describe("buildImageProxy", () => {
   it("returns undefined for relative URLs without panel server", () => {
     expect(buildImageProxy("/logo.png")).toBeUndefined();
   });
+
+  it("passes through same-origin audit fixture paths", () => {
+    expect(buildImageProxy("/audit-fixtures/poster-01.png")).toBe(
+      "/audit-fixtures/poster-01.png"
+    );
+    expect(
+      buildImageProxy("/audit-fixtures/backdrop-hero.png", "http://panel:8080")
+    ).toBe("/audit-fixtures/backdrop-hero.png");
+  });
+});
+
+describe("proxiedCssBackground audit fixtures", () => {
+  it("emits direct url for audit fixtures", () => {
+    expect(proxiedCssBackground("/audit-fixtures/poster-02.png")).toBe(
+      'url("/audit-fixtures/poster-02.png")'
+    );
+  });
 });
 
 describe("proxiedCssBackground", () => {

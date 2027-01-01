@@ -1,7 +1,7 @@
 "use client";
 
 import { cn, safeStr } from "@/lib/utils";
-import { proxiedCssBackground } from "@/lib/image-proxy";
+import { isAppPublicMediaPath, proxiedCssBackground } from "@/lib/image-proxy";
 import { Heart, Info, Play, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -77,6 +77,8 @@ export function MediaCard({
         : undefined;
 
   const posterBg = proxiedCssBackground(poster, panelServer);
+  const directPoster =
+    poster && isAppPublicMediaPath(poster) ? poster : undefined;
   const hue = titleHue(title);
   const initials = titleInitials(title);
   const infoHref = detailHref ?? (onClick ? href : undefined);
@@ -127,7 +129,14 @@ export function MediaCard({
           </span>
         </div>
 
-        {posterBg && (
+        {directPoster ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={directPoster}
+            alt=""
+            className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          />
+        ) : posterBg ? (
           <div
             className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.04]"
             style={{
@@ -137,7 +146,7 @@ export function MediaCard({
               backgroundRepeat: "no-repeat",
             }}
           />
-        )}
+        ) : null}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/0 to-black/0 opacity-90" />
 

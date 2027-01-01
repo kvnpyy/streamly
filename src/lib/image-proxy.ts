@@ -3,6 +3,12 @@
  * (avoids mixed-content blocks and console spam on https://iptvwebplayer.org).
  */
 
+/** Same-origin audit / demo assets under `public/` (not proxied through IPTV). */
+export function isAppPublicMediaPath(url: string): boolean {
+  const t = url.trim();
+  return t.startsWith("/audit-fixtures/");
+}
+
 /** Resolve Xtream relative / protocol-relative media paths against the panel base URL. */
 export function resolveProviderMediaUrl(
   raw: string | undefined | null,
@@ -28,12 +34,16 @@ export function buildImageProxy(
   const trimmed = (url ?? "").trim();
   if (!trimmed) return undefined;
   if (trimmed.startsWith("/api/img")) return trimmed;
+  if (isAppPublicMediaPath(trimmed)) return trimmed;
 
   const resolved = panelServer
-    ? resolveProviderMediaUrl(trimmed, panelServer)
+    ? isAppPublicMediaPath(trimmed)
+      ? trimmed
+      : resolveProviderMediaUrl(trimmed, panelServer)
     : trimmed;
 
   if (!resolved) return undefined;
+  if (isAppPublicMediaPath(resolved)) return resolved;
   if (!/^https?:\/\//i.test(resolved)) return undefined;
 
   return `/api/img?u=${encodeURIComponent(resolved)}`;
@@ -45,7 +55,8 @@ export function proxiedCssBackground(
   panelServer?: string | null
 ): string | undefined {
   const src = buildImageProxy(url, panelServer);
-  if (!src?.startsWith("/api/img?")) return undefined;
+  if (!src) return undefined;
+  if (!src.startsWith("/api/img?") && !isAppPublicMediaPath(src)) return undefined;
   const escaped = src.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return `url("${escaped}")`;
 }

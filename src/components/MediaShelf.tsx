@@ -49,7 +49,7 @@ function ShelfCards({
           className={
             tv
               ? "tv-home-shelf-card shrink-0"
-              : "shrink-0 w-[clamp(7.5rem,28vw,10rem)] snap-start snap-always"
+              : "shrink-0 w-[clamp(6.75rem,30vw,10rem)] max-sm:w-[30vw] max-sm:min-w-[6.5rem] max-sm:max-w-[7.25rem] snap-start snap-always"
           }
         >
           <MediaCard

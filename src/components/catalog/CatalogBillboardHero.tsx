@@ -4,7 +4,8 @@ import type { CatalogBillboardSlide } from "@/lib/catalog-billboard";
 import { useRotatingIndex } from "@/lib/use-rotating-index";
 import { buildImageProxy } from "@/lib/xtream";
 import { cn } from "@/lib/utils";
-import { Info, Play, Star } from "lucide-react";
+import { MY_LIST_LABEL } from "@/lib/my-list";
+import { Heart, Info, Play, Star } from "lucide-react";
 import Link from "next/link";
 import type { VodCatalogKind } from "@/lib/vod-metadata/types";
 import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
@@ -13,6 +14,8 @@ type CatalogBillboardHeroProps = {
   slides: CatalogBillboardSlide[];
   kind: VodCatalogKind;
   compact?: boolean;
+  /** Desktop/TV feature height (~70vh) and Netflix-style mobile layout (~60vh). */
+  feature?: boolean;
   className?: string;
 };
 
@@ -26,12 +29,14 @@ function slideRating(rating?: string | number): string | null {
 function CatalogBillboardSlideView({
   slide,
   compact,
+  feature,
   enrichedBackdrop,
   enrichedSynopsis,
   enrichedGenres,
 }: {
   slide: CatalogBillboardSlide;
   compact: boolean;
+  feature?: boolean;
   enrichedBackdrop?: string | null;
   enrichedSynopsis?: string | null;
   enrichedGenres?: string[];
@@ -47,9 +52,11 @@ function CatalogBillboardSlideView({
     <section
       className={cn(
         "relative overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border border-(--line)",
-        compact
-          ? "min-h-[200px] sm:min-h-[240px]"
-          : "min-h-[280px] sm:min-h-[380px] lg:min-h-[440px]"
+        feature
+          ? "min-h-[60vh] sm:min-h-[70vh]"
+          : compact
+            ? "min-h-[200px] sm:min-h-[240px]"
+            : "min-h-[280px] sm:min-h-[380px] lg:min-h-[440px]"
       )}
       aria-label={`Featured ${slide.title}`}
     >
@@ -62,8 +69,18 @@ function CatalogBillboardSlideView({
             className="absolute inset-0 size-full object-cover"
             fetchPriority="high"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-(--bg-0) via-(--bg-0)/88 to-(--bg-0)/35" />
-          <div className="absolute inset-0 bg-gradient-to-t from-(--bg-0) via-(--bg-0)/40 to-transparent" />
+          <div
+            className={cn(
+              "absolute inset-0 bg-gradient-to-r from-(--bg-0) via-(--bg-0)/88 to-(--bg-0)/35",
+              feature && "max-sm:from-(--bg-0)/95 max-sm:via-(--bg-0)/50 max-sm:to-transparent"
+            )}
+          />
+          <div
+            className={cn(
+              "absolute inset-0 bg-gradient-to-t from-(--bg-0) via-(--bg-0)/40 to-transparent",
+              feature && "max-sm:from-(--bg-0) max-sm:via-(--bg-0)/75 max-sm:to-transparent/20"
+            )}
+          />
         </>
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-(--brand)/30 via-(--bg-2) to-(--bg-0)" />
@@ -72,6 +89,8 @@ function CatalogBillboardSlideView({
       <div
         className={cn(
           "relative flex flex-col justify-end min-h-[inherit]",
+          feature &&
+            "max-sm:justify-end max-sm:items-center max-sm:text-center max-sm:px-4 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]",
           compact ? "p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))]" : "p-5 sm:p-8 lg:p-10 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         )}
       >
@@ -102,12 +121,22 @@ function CatalogBillboardSlideView({
             </span>
           ))}
         </p>
-        {synopsis && !compact ? (
+        {synopsis && !compact && !feature ? (
           <p className="mt-3 text-sm sm:text-base text-(--text) max-w-2xl line-clamp-3 leading-relaxed">
             {synopsis}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2 mt-5">
+        {synopsis && feature ? (
+          <p className="mt-2 text-sm text-(--text-dim) max-w-md line-clamp-2 leading-relaxed max-sm:mx-auto sm:hidden">
+            {synopsis}
+          </p>
+        ) : null}
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2 mt-5",
+            feature && "max-sm:justify-center"
+          )}
+        >
           {slide.onPlay ? (
             <button
               type="button"
@@ -133,8 +162,19 @@ function CatalogBillboardSlideView({
             data-tv-card-root
             className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-sm font-medium transition-colors focus-ring"
           >
-            <Info className="size-4" aria-hidden />
-            More info
+            {feature ? (
+              <>
+                <Heart className="size-4 sm:hidden" aria-hidden />
+                <Info className="size-4 hidden sm:block" aria-hidden />
+                <span className="sm:hidden">{MY_LIST_LABEL}</span>
+                <span className="hidden sm:inline">More info</span>
+              </>
+            ) : (
+              <>
+                <Info className="size-4" aria-hidden />
+                More info
+              </>
+            )}
           </Link>
         </div>
       </div>
@@ -146,11 +186,13 @@ function CatalogBillboardSlideWithMeta({
   slide,
   kind,
   compact,
+  feature,
   className,
 }: {
   slide: CatalogBillboardSlide;
   kind: VodCatalogKind;
   compact: boolean;
+  feature?: boolean;
   className?: string;
 }) {
   const enriched = useVodCatalogMetadata({
@@ -167,6 +209,7 @@ function CatalogBillboardSlideWithMeta({
       <CatalogBillboardSlideView
         slide={slide}
         compact={compact}
+        feature={feature}
         enrichedBackdrop={meta?.background}
         enrichedSynopsis={meta?.synopsis ?? undefined}
         enrichedGenres={meta?.genres}
@@ -179,6 +222,7 @@ export function CatalogBillboardHero({
   slides,
   kind,
   compact = false,
+  feature = false,
   className,
 }: CatalogBillboardHeroProps) {
   const index = useRotatingIndex(Math.max(slides.length, 1));
@@ -190,6 +234,7 @@ export function CatalogBillboardHero({
       slide={slide}
       kind={kind}
       compact={compact}
+      feature={feature}
       className={className}
     />
   );

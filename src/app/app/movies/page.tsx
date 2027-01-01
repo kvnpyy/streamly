@@ -507,6 +507,7 @@ function MoviesPageInner({
           slides={billboardSlides}
           kind="movie"
           compact={tvPresentation}
+          feature={!tvPresentation}
         />
       ) : null}
       <header className="space-y-3">

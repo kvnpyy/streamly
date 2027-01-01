@@ -8,8 +8,8 @@ export const MOCK_CREDS = {
   password: "demo",
 };
 
-const POSTER = (n) => `/audit-fixtures/poster-${String(n).padStart(2, "0")}.svg`;
-export const AUDIT_BACKDROP = "/audit-fixtures/backdrop-hero.svg";
+const POSTER = (n) => `/audit-fixtures/poster-${String(n).padStart(2, "0")}.png`;
+export const AUDIT_BACKDROP = "/audit-fixtures/backdrop-hero.png";
 
 export const MOCK_VOD_CATEGORIES = [
   { category_id: "10", category_name: "Action", parent_id: 0 },
@@ -43,14 +43,17 @@ export const MOCK_SERIES_ITEMS = Array.from({ length: 12 }, (_, i) => ({
   num: i + 1,
 }));
 
+const VOD_COUNT_BY_CAT = { "10": 3, "20": 3, "30": 3, "40": 3 };
+const LIVE_COUNT_BY_CAT = { "1": 6, "2": 6, "3": 6, "4": 6, "5": 6 };
+
 export const MOCK_VOD_SLIM = {
   categories: MOCK_VOD_CATEGORIES,
-  countByCategoryId: { "10": 3, "20": 3, "30": 3, "40": 3 },
+  countByCategoryId: VOD_COUNT_BY_CAT,
 };
 
 export const MOCK_SERIES_SLIM = {
   categories: MOCK_VOD_CATEGORIES,
-  countByCategoryId: { "10": 3, "20": 3, "30": 3, "40": 3 },
+  countByCategoryId: VOD_COUNT_BY_CAT,
 };
 
 export const MOCK_LIVE_CATEGORIES = [
@@ -58,22 +61,44 @@ export const MOCK_LIVE_CATEGORIES = [
   { category_id: "2", category_name: "News", parent_id: 0 },
   { category_id: "3", category_name: "Sports", parent_id: 0 },
   { category_id: "4", category_name: "Movies", parent_id: 0 },
+  { category_id: "5", category_name: "Kids", parent_id: 0 },
 ];
 
-export const MOCK_LIVE_STREAMS = Array.from({ length: 12 }, (_, i) => ({
-  stream_id: 101 + i,
+export const MOCK_LIVE_STREAMS = Array.from({ length: 30 }, (_, i) => ({
+  stream_id: 1001 + i,
   name: `Audit Channel ${i + 1}`,
-  category_id: String(1 + (i % 4)),
+  category_id: String(1 + (i % 5)),
   stream_icon: POSTER((i % 12) + 1),
   num: i + 1,
   stream_type: "live",
-  epg_channel_id: "",
+  epg_channel_id: `audit-ch-${1001 + i}`,
   added: "",
   custom_sid: "",
   tv_archive: 0,
   direct_source: "",
   tv_archive_duration: 0,
 }));
+
+export function mockShortEpgListings(streamId) {
+  const now = Math.floor(Date.now() / 1000);
+  const hour = 3600;
+  return [
+    {
+      id: `${streamId}-1`,
+      title: "Live evening news",
+      start: String(now - hour),
+      end: String(now + hour),
+      description: "Audit EPG fixture",
+    },
+    {
+      id: `${streamId}-2`,
+      title: "Featured programme",
+      start: String(now + hour),
+      end: String(now + hour * 3),
+      description: "Audit EPG fixture",
+    },
+  ];
+}
 
 function movieShelfDto(m) {
   return {
@@ -131,28 +156,32 @@ export function mockLiveShelfBatch(limit = 6) {
   }));
 }
 
-export function mockCatalogMetadata(kind = "movie") {
+export function mockCatalogMetadata(kind = "movie", imdbId = "tt1234567") {
+  const isSeries = kind === "series";
   return {
     kind,
     matched: true,
-    imdbId: "tt1234567",
-    tmdbId: "550",
-    name: "Audit Film 1",
-    year: "2024",
-    poster: POSTER(1),
+    imdbId,
+    tmdbId: isSeries ? "1396" : "550",
+    name: isSeries ? "Audit Series Prime" : "Audit Film 1",
+    year: isSeries ? "2019" : "2024",
+    poster: POSTER(isSeries ? 2 : 1),
     background: AUDIT_BACKDROP,
     synopsis:
       "A cinematic audit fixture with enough synopsis text to fill the hero billboard and detail layout naturally.",
     rating: "8.4",
     genres: ["Action", "Thriller", "Drama"],
     source: "tmdb",
-    episodes:
-      kind === "series"
-        ? [
-            { season: 1, episode: 1, title: "Pilot" },
-            { season: 1, episode: 2, title: "Aftermath" },
-            { season: 2, episode: 1, title: "Return" },
-          ]
-        : undefined,
+    episodes: isSeries
+      ? [
+          { season: 1, episode: 1, title: "Pilot", overview: "Season one opens." },
+          { season: 1, episode: 2, title: "Aftermath", overview: "Fallout continues." },
+          { season: 1, episode: 3, title: "Crossroads", overview: "Choices matter." },
+          { season: 2, episode: 1, title: "Return", overview: "Season two begins." },
+          { season: 2, episode: 2, title: "Reckoning", overview: "Stakes rise." },
+        ]
+      : undefined,
   };
 }
+
+export { LIVE_COUNT_BY_CAT };
