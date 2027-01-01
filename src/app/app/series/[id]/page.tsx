@@ -1,4 +1,239 @@
-[... earlier output omitted: 236 lines, 8018 characters dropped from the start ...]
+"use client";
+
+import {
+  cn,
+  formatTime,
+  normalizeContainerExt,
+  parsePositiveRouteId,
+  vodContainerUiHint,
+} from "@/lib/utils";
+import { useTvBrowser } from "@/components/TvBrowserProvider";
+import { proxiedCssBackground } from "@/lib/image-proxy";
+import {
+  findSeriesResumeTarget,
+  markSeriesEpisodeUnwatched,
+  markSeriesEpisodeWatched,
+  parseEpisodeDurationSec,
+  parseRecentEpisodeMeta,
+  seriesEpisodeRecentMeta,
+  seriesEpisodeResumeKey,
+  seriesEpisodeWatchState,
+  seriesSeasonResumeKeys,
+  seriesSeasonWatchedWrites,
+} from "@/lib/continue-watching";
+import { MY_LIST_LABEL } from "@/lib/my-list";
+import { buildImageProxy, buildSeriesEpisodePlayUrl, xtream } from "@/lib/xtream";
+import { resolveSeriesEpisodePlayUrl } from "@/lib/vod-format-probe";
+import { inferVodContainerExtFromProxyUrl, warmVodTranscodePlay } from "@/lib/vod-transcode-url";
+import { lockedSeriesSeason, resolveSeriesListFocus, seriesBrowseFocusStorageKey, sortSeriesEpisodes } from "@/lib/series-episodes";
+import { seriesExternalIds } from "@/lib/tmdb-episode-titles";
+import { useSeriesEpisodeTitles } from "@/hooks/use-series-episode-titles";
+import type { SeriesEpisode } from "@/lib/xtream-types";
+import { useAuth } from "@/store/auth";
+import { usePlayer, type PlayerPlaylist } from "@/store/player";
+import { browseAccountKey, usePrefs } from "@/store/preferences";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { catalogKeys } from "@/lib/catalog-queries";
+import type { SeriesCatalogBundle } from "@/lib/vod-catalog-bundle";
+import { CastGallery } from "@/components/CastGallery";
+import { SimilarTitlesShelf } from "@/components/SimilarTitlesShelf";
+import { VirtualEpisodeList } from "@/components/VirtualEpisodeList";
+import { GenreChips } from "@/components/GenreChips";
+import { seriesCategoryPreviewQueryOptions } from "@/lib/catalog-items-search";
+import { pickSimilarSeries } from "@/lib/similar-titles";
+import {
+  ArrowLeft,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  Circle,
+  Heart,
+  Play,
+  Star,
+} from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { VodNextEpisodeCard } from "@/components/VodNextEpisodeCard";
+import { useVodCatalogMetadata } from "@/hooks/use-vod-catalog-metadata";
+import { CatalogImdbSeriesDetail } from "@/components/sources/CatalogImdbSeriesDetail";
+import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
+import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
+import { resolveCatalogStreamPlayback, type PlayFromChoice } from "@/lib/stream-source-playback-client";
+import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
+import { parseCatalogImdbRouteId } from "@/lib/vod-metadata/match-id";
+import {
+  displayEpisodeTitle,
+  lookupEpisodeTitle,
+  type EpisodeTitleCatalog,
+} from "@/lib/tmdb-episode-titles";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+function SeriesDetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="skeleton h-8 w-32 rounded-lg" />
+      <div className="grid grid-cols-12 gap-6">
+        <div className="col-span-12 md:col-span-4 lg:col-span-3">
+          <div className="skeleton aspect-[2/3] rounded-2xl" />
+        </div>
+        <div className="col-span-12 md:col-span-8 lg:col-span-9 space-y-3">
+          <div className="skeleton h-8 w-2/3" />
+          <div className="skeleton h-4 w-1/3" />
+          <div className="skeleton h-4 w-full" />
+          <div className="skeleton h-4 w-3/4" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function SeriesDetail() {
+  const params = useParams<{ id: string }>();
+  const access = useSourcesAccessState();
+  const imdbRoute = parseCatalogImdbRouteId(params.id);
+  if (imdbRoute && !access.ready) {
+    return <p className="text-sm text-(--text-dim)">Loading…</p>;
+  }
+  if (imdbRoute && access.sourcesMode) {
+    return <CatalogImdbSeriesDetail imdbId={imdbRoute} />;
+  }
+  return <IptvSeriesDetail routeId={params.id} />;
+}
+
+function IptvSeriesDetail({ routeId }: { routeId: string }) {
+  const seriesId = parsePositiveRouteId(routeId);
+  const creds = useAuth((s) => s.creds);
+  const { play } = usePlayer();
+  const tvBrowser = useTvBrowser();
+  const {
+    isFavorite,
+    toggleFavorite,
+    addRecent,
+    vodResumeSec,
+    saveVodResume,
+    clearVodResume,
+    hideAdult,
+    parentalUnlocked,
+    recents,
+    seriesBrowseFocus,
+    rememberSeriesFocus,
+    saveVodResumeMany,
+    clearVodResumeMany,
+  } = usePrefs();
+  const [imgErr, setImgErr] = useState(false);
+  const accountKey = useMemo(
+    () => (creds ? browseAccountKey(creds) : ""),
+    [creds]
+  );
+
+  const info = useQuery({
+    queryKey: ["series-info", creds?.server, creds?.username, seriesId],
+    queryFn: ({ signal }) => xtream.seriesInfo(creds!, seriesId!, signal),
+    enabled: Boolean(creds && seriesId != null),
+    retry: 2,
+    retryDelay: (n) => Math.min(1000 * 2 ** n, 8000),
+  });
+
+  const categoryId =
+    info.data?.info?.category_id != null
+      ? String(info.data.info.category_id)
+      : undefined;
+
+  const categoryPreview = useQuery(
+    seriesCategoryPreviewQueryOptions(
+      creds!,
+      categoryId,
+      Boolean(creds && seriesId != null && info.data && categoryId)
+    )
+  );
+
+  const similarSeries = useMemo(() => {
+    const meta = info.data?.info;
+    if (!meta || seriesId == null) return [];
+    return pickSimilarSeries(
+      categoryPreview.data?.items,
+      seriesId,
+      meta.genre,
+      { hideAdult, parentalUnlocked }
+    );
+  }, [
+    info.data,
+    categoryPreview.data?.items,
+    seriesId,
+    hideAdult,
+    parentalUnlocked,
+  ]);
+
+  const seasons = useMemo(() => {
+    if (!info.data) return [] as string[];
+    return Object.keys(info.data.episodes || {}).sort(
+      (a, b) => parseInt(a, 10) - parseInt(b, 10)
+    );
+  }, [info.data]);
+
+  const showInfo = info.data?.info;
+  const externalIds = seriesExternalIds(showInfo ?? null);
+  const episodeTitleFor = useSeriesEpisodeTitles({
+    title: showInfo?.name,
+    year: showInfo?.releaseDate || showInfo?.release_date,
+    tmdbId: externalIds.tmdbId,
+    imdbId: externalIds.imdbId,
+    seasons,
+    seriesName: showInfo?.name,
+  });
+
+  const [watchedToggles, setWatchedToggles] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [manualSeason, setManualSeason] = useState<string | null>(null);
+
+  /** All seasons in order — used for next/previous episode in the player (like live channel flip). */
+  const orderedEpisodes = useMemo(() => {
+    const data = info.data;
+    if (!data?.episodes) return [] as { season: string; ep: SeriesEpisode }[];
+    const seasonKeys = Object.keys(data.episodes).sort(
+      (a, b) => parseInt(a, 10) - parseInt(b, 10)
+    );
+    const out: { season: string; ep: SeriesEpisode }[] = [];
+    for (const season of seasonKeys) {
+      const sorted = sortSeriesEpisodes(data.episodes[season] || []);
+      for (const ep of sorted) out.push({ season, ep });
+    }
+    return out;
+  }, [info.data]);
+
+  const resumeTarget = useMemo(() => {
+    if (!accountKey || seriesId == null || orderedEpisodes.length === 0) {
+      return null;
+    }
+    return findSeriesResumeTarget(
+      accountKey,
+      seriesId,
+      orderedEpisodes,
+      vodResumeSec
+    );
+  }, [accountKey, seriesId, orderedEpisodes, vodResumeSec]);
+
+  const resumeSeasonNum =
+    resumeTarget != null ? parseInt(resumeTarget.season, 10) : null;
+  const resumeEpisodeNum =
+    resumeTarget != null
+      ? parseInt(String(resumeTarget.episode.episode_num), 10)
+      : null;
+
+  const catalogMeta = useVodCatalogMetadata({
+    kind: "series",
+    title: showInfo?.name,
+    year: showInfo?.releaseDate || showInfo?.release_date,
+    imdbId: externalIds.imdbId,
+    tmdbId: externalIds.tmdbId,
+    resumeSeason: resumeSeasonNum,
+    resumeEpisode: resumeEpisodeNum,
+    enabled: Boolean(showInfo?.name && seriesId != null),
+  });
+
+  const queryClient = useQueryClient();
+  const cachedSeriesTitle = useMemo(() => {
     if (!creds || seriesId == null) return null;
     const bundle = queryClient.getQueryData<SeriesCatalogBundle>(
       catalogKeys.seriesCatalog(creds)
