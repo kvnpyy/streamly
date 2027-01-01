@@ -60,6 +60,7 @@ import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { resolveCatalogStreamPlayback, type PlayFromChoice } from "@/lib/stream-source-playback-client";
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
+import { playFromPickerSources } from "@/lib/stream-sources/play-from-visibility";
 import { parseCatalogImdbRouteId } from "@/lib/vod-metadata/match-id";
 import {
   displayEpisodeTitle,
@@ -625,7 +626,7 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
           <div className="flex justify-center">
             <PlayFromSourceMenu
               disabled={!access.ready}
-              sources={access.grantedSources}
+              sources={playFromPickerSources(access.sourcesMode, access.grantedSources)}
               playLabel="Play embed"
               onPlay={(pick) => {
                 void (async () => {
@@ -819,7 +820,7 @@ function IptvSeriesDetail({ routeId }: { routeId: string }) {
             {orderedEpisodes.length > 0 && (
               <PlayFromSourceMenu
                 disabled={!access.ready}
-                sources={canUseSources ? access.grantedSources : []}
+                sources={playFromPickerSources(access.sourcesMode, canUseSources ? access.grantedSources : [])}
                 playLabel={
                   resumeTarget
                     ? `Continue S${resumeTarget.season} · E${resumeTarget.episode.episode_num}`

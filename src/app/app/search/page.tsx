@@ -26,6 +26,8 @@ import {
   buildLiveFlipPlaylist,
   liveStreamToPlayerSource,
 } from "@/lib/live-flip-playlist";
+import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
+import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import { useAuth } from "@/store/auth";
 import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/preferences";
@@ -43,6 +45,7 @@ function SearchInner() {
   useSlashFocusSearch(slashRef);
 
   const creds = useAuth((s) => s.creds)!;
+  const sourcesMode = useStreamSourcesAccess().data?.sourcesMode === true;
   const { play } = usePlayer();
   const { playMovie, movieDetailHref, seriesDetailHref } = useCatalogPlay();
   const { isFavorite, toggleFavorite, addRecent, hideAdult, parentalUnlocked } =
@@ -64,11 +67,31 @@ function SearchInner() {
     )
   );
   const vodSearch = useQuery(
-    vodCatalogSearchQueryOptions(creds, f, searchEnabled)
+    vodCatalogSearchQueryOptions(creds, f, searchEnabled && !sourcesMode)
   );
   const seriesSearch = useQuery(
-    seriesCatalogSearchQueryOptions(creds, f, searchEnabled)
+    seriesCatalogSearchQueryOptions(creds, f, searchEnabled && !sourcesMode)
   );
+
+  const catalogMovieSearch = useQuery({
+    queryKey: ["catalog-sources-search", "movie", f],
+    enabled: sourcesMode && searchEnabled,
+    queryFn: async () => {
+      const res = await fetch(`/api/catalog-sources/search?kind=movie&q=${encodeURIComponent(f)}`, { cache: "no-store" });
+      if (!res.ok) return { items: [] as CatalogSourcesBrowseItem[] };
+      return res.json() as Promise<{ items: CatalogSourcesBrowseItem[] }>;
+    },
+  });
+  const catalogSeriesSearch = useQuery({
+    queryKey: ["catalog-sources-search", "series", f],
+    enabled: sourcesMode && searchEnabled,
+    queryFn: async () => {
+      const res = await fetch(`/api/catalog-sources/search?kind=series&q=${encodeURIComponent(f)}`, { cache: "no-store" });
+      if (!res.ok) return { items: [] as CatalogSourcesBrowseItem[] };
+      return res.json() as Promise<{ items: CatalogSourcesBrowseItem[] }>;
+    },
+  });
+
 
   const liveScanPool =
     liveSearch.data?.scanPool ?? liveSearch.data?.matches ?? EMPTY_LIVE_STREAMS;
@@ -285,7 +308,47 @@ function SearchInner() {
             </section>
           )}
 
-          {deferredVod.length > 0 && (
+          {sourcesMode && (catalogMovieSearch.data?.items.length ?? 0) > 0 && (
+            <section>
+              <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
+                Movies ({catalogMovieSearch.data?.items.length})
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                {(catalogMovieSearch.data?.items ?? []).map((m) => (
+                  <MediaCard
+                    key={m.imdbId}
+                    href={`/app/movies/${m.imdbId}`}
+                    poster={m.poster}
+                    title={m.title}
+                    subtitle={m.year}
+                    rating={m.rating}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {sourcesMode && (catalogSeriesSearch.data?.items.length ?? 0) > 0 && (
+            <section>
+              <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
+                Series ({catalogSeriesSearch.data?.items.length})
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                {(catalogSeriesSearch.data?.items ?? []).map((s) => (
+                  <MediaCard
+                    key={s.imdbId}
+                    href={`/app/series/${s.imdbId}`}
+                    poster={s.poster}
+                    title={s.title}
+                    subtitle={s.year}
+                    rating={s.rating}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {!sourcesMode && deferredVod.length > 0 && (
             <section>
               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
                 Movies ({deferredVod.length})
@@ -321,7 +384,7 @@ function SearchInner() {
             </section>
           )}
 
-          {deferredSeries.length > 0 && (
+          {!sourcesMode && deferredSeries.length > 0 && (
             <section>
               <h3 className="text-sm uppercase tracking-wider text-(--text-muted) mb-3">
                 Series ({deferredSeries.length})

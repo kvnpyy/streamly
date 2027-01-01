@@ -1,7 +1,12 @@
 "use client";
 
 import { PlayFromSourceMenu } from "@/components/sources/PlayFromSourceMenu";
+import { playFromPickerSources } from "@/lib/stream-sources/play-from-visibility";
 import { GenreChips } from "@/components/GenreChips";
+import { CastGallery } from "@/components/CastGallery";
+import { MediaCard } from "@/components/MediaCard";
+import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
+import { useQuery } from "@tanstack/react-query";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import {
@@ -122,10 +127,17 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
               {meta.synopsis}
             </p>
           ) : null}
+          <CastGallery
+            tmdbId={meta.tmdbId}
+            title={meta.name ?? ""}
+            year={meta.year}
+            mediaType="movie"
+          />
+
           <div className="mt-7">
             <PlayFromSourceMenu
               disabled={!access.ready}
-              sources={access.grantedSources}
+              sources={playFromPickerSources(access.sourcesMode, access.grantedSources)}
               currentLabel={playingLabel}
               onPlay={(pick) => void runPlay(pick)}
             />
@@ -142,6 +154,37 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
           ) : null}
         </div>
       </div>
+      <CatalogSimilarMovies imdbId={imdbId} />
     </div>
+  );
+}
+
+function CatalogSimilarMovies({ imdbId }: { imdbId: string }) {
+  const shelves = useQuery({
+    queryKey: ["catalog-sources-shelves", "movie"],
+    queryFn: async () => {
+      const res = await fetch("/api/catalog-sources/shelves?kind=movie", { cache: "no-store" });
+      if (!res.ok) return { trending: [] as CatalogSourcesBrowseItem[], top: [] as CatalogSourcesBrowseItem[] };
+      return res.json() as Promise<{ trending: CatalogSourcesBrowseItem[]; top: CatalogSourcesBrowseItem[] }>;
+    },
+  });
+  const items = (shelves.data?.trending?.length ? shelves.data.trending : shelves.data?.top ?? []).filter((item) => item.imdbId !== imdbId).slice(0, 12);
+  if (!items.length) return null;
+  return (
+    <section className="mt-4">
+      <h2 className="text-lg font-semibold mb-3">Similar movies</h2>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+        {items.map((item) => (
+          <MediaCard
+            key={item.imdbId}
+            href={`/app/movies/${item.imdbId}`}
+            title={item.title}
+            subtitle={item.year}
+            poster={item.poster}
+            rating={item.rating}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
