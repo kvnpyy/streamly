@@ -57,6 +57,15 @@ describe("/app home must not serialize provider secrets (shift-left)", () => {
     expect(html).not.toContain(`"username":"${SECRET_USER}"`);
   });
 
+  it("home route does not use :has() to hide the server preview", () => {
+    const css = readFileSync(
+      path.join(process.cwd(), "src/app/globals.css"),
+      "utf8"
+    );
+    expect(css).not.toContain(":has(");
+    expect(css).toContain("~ [data-sources-home-server-preview]");
+  });
+
   it("TV Sources client path waits for /api/iptv/session creds, not server props", () => {
     const clientSrc = readFileSync(homeClientPath, "utf8");
     expect(clientSrc).toMatch(/if\s*\(!creds\)\s*\{\s*return null/);

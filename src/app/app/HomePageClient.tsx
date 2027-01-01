@@ -68,7 +68,7 @@ export default function HomePageClient({
   }, [tvSimple, showRich, interactiveReady]);
 
   if (tvSimple) {
-    if (showSourcesHome && hasProvider) {
+    if (showSourcesHome && (hasProvider || creds)) {
       if (!creds) {
         return null;
       }

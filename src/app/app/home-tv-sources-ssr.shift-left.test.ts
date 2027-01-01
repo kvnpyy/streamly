@@ -59,6 +59,21 @@ describe("TV Sources home SSR (shift-left)", () => {
     const pageSrc = readFileSync(appPagePath, "utf8");
     expect(pageSrc).toContain("SourcesHomeServerPreview");
     expect(pageSrc).not.toContain("serverCreds");
+    const previewIdx = pageSrc.indexOf("<SourcesHomeServerPreview");
+    const clientIdx = pageSrc.indexOf("<HomePageClient");
+    expect(clientIdx).toBeGreaterThan(-1);
+    expect(previewIdx).toBeGreaterThan(clientIdx);
+  });
+
+  it("hides server preview via sibling selector, not :has()", () => {
+    const css = readFileSync(
+      path.join(process.cwd(), "src/app/globals.css"),
+      "utf8"
+    );
+    expect(css).toContain(
+      "[data-sources-home-client-ready] ~ [data-sources-home-server-preview]"
+    );
+    expect(css).not.toContain(":has(");
   });
 
   it("Sources loading shell matches redesign markers, not legacy library home", () => {

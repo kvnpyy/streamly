@@ -1610,8 +1610,7 @@ html[data-player-open] [data-mobile-bottom-nav] {
   outline-offset: 3px;
 }
 
-.home-route:has([data-sources-home-client-ready])
-  [data-sources-home-server-preview] {
+.home-route [data-sources-home-client-ready] ~ [data-sources-home-server-preview] {
   display: none;
 }
 

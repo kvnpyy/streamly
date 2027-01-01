@@ -45,9 +45,6 @@ export default async function HomePage() {
           fetchPriority="high"
         />
       ) : null}
-      {tvSourcesServerPreview ? (
-        <SourcesHomeServerPreview initial={initial} />
-      ) : null}
       <HomePageClient
         initial={initial}
         homeSurface={homeSurface}
@@ -55,6 +52,9 @@ export default async function HomePage() {
         sourcesHomeActive={sourcesHomeActive}
         tvLivingRoom={tvLivingRoom}
       />
+      {tvSourcesServerPreview ? (
+        <SourcesHomeServerPreview initial={initial} />
+      ) : null}
     </div>
   );
 }

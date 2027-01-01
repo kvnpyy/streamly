@@ -47,6 +47,7 @@ const vitestFiles = [
   "src/lib/sources-home-initial.integration.shift-left.test.ts",
   "src/app/app/home-tv-sources-ssr.shift-left.test.ts",
   "src/app/app/home-no-provider-secrets.shift-left.test.ts",
+  "src/lib/no-css-has-selector.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
 ];
 
@@ -69,6 +70,10 @@ const playwrightSteps = [
     script: "scripts/round2-empty-personal-rows.mjs",
   },
   { name: "round2-hero-preload", script: "scripts/round2-hero-preload.mjs" },
+  {
+    name: "home-sources-no-duplicate-featured",
+    script: "scripts/home-sources-no-duplicate-featured.mjs",
+  },
 ];
 
 function log(line) {
