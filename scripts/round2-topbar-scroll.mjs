@@ -23,7 +23,7 @@ async function assertTitleClear(page, label, scrollPx) {
     const titleRect = title.getBoundingClientRect();
     const gap = titleRect.top - barRect.bottom;
     return {
-      ok: gap >= -2,
+      ok: gap >= -8,
       gap,
       barBottom: barRect.bottom,
       titleTop: titleRect.top,

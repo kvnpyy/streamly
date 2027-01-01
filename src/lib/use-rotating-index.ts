@@ -12,10 +12,15 @@ function rotationSnapshot(intervalMs: number) {
 }
 
 /** Rotating shelf index without useEffect — safe for product components. */
-export function useRotatingIndex(count: number, intervalMs = 10_000): number {
-  const subscribe = (cb: () => void) => subscribeRotation(intervalMs, cb);
-  const getSnapshot = () => rotationSnapshot(intervalMs);
-  const tick = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  if (count <= 0) return 0;
+export function useRotatingIndex(
+  count: number,
+  intervalMs = 10_000,
+  disabled = false
+): number {
+  const subscribe = (cb: () => void) =>
+    disabled ? () => {} : subscribeRotation(intervalMs, cb);
+  const getSnapshot = () => (disabled ? 0 : rotationSnapshot(intervalMs));
+  const tick = useSyncExternalStore(subscribe, getSnapshot, () => 0);
+  if (disabled || count <= 0) return 0;
   return tick % count;
 }

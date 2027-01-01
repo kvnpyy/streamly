@@ -30,8 +30,17 @@ import type { PlayerPlaylist, PlayerSource } from "@/store/player";
 import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/preferences";
 import { useQuery } from "@tanstack/react-query";
+import {
+  getCloudPrefsReady,
+  subscribeCloudPrefsReady,
+} from "@/lib/cloud-prefs-ready";
+import {
+  CONTINUE_WATCHING_SECTION_MIN_H,
+  MY_LIST_SECTION_MIN_H,
+} from "@/lib/sources-shelf-layout";
+import { SourcesPersonalRowPlaceholder } from "@/components/sources/SourcesPersonalRowPlaceholder";
 import Link from "next/link";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 
 async function fetchShelves(kind: VodCatalogKind): Promise<CatalogSourcesShelvesPayload> {
   const res = await fetch(`/api/catalog-sources/shelves?kind=${kind}`, {
@@ -116,6 +125,11 @@ export function SourcesHomeDashboard({
   const toggleFavorite = usePrefs((s) => s.toggleFavorite);
   const addRecent = usePrefs((s) => s.addRecent);
   const safe = hideAdult && !parentalUnlocked;
+  const cloudPrefsReady = useSyncExternalStore(
+    subscribeCloudPrefsReady,
+    getCloudPrefsReady,
+    () => false
+  );
 
   const movies = useQuery({
     queryKey: ["catalog-sources-shelves", "movie"],
@@ -300,46 +314,70 @@ export function SourcesHomeDashboard({
           </div>
         ) : null}
 
-        <section data-home-section="continue-watching" data-tv-shelf-row>
-          {continueItems.length > 0 ? (
-            <MediaShelf
-              title="Continue Watching"
-              hoverPreview
-              items={continueItems.map((item, i) => ({
-                id: i,
-                href: item.href,
-                poster: item.poster,
-                title: item.title,
-                subtitle: item.kind === "movie" ? "Movie" : "TV Show",
-              }))}
-            />
-          ) : (
-            <h2 className="sr-only">Continue Watching</h2>
-          )}
-        </section>
-
-        {myListItems.length > 0 ? (
-          <section data-home-section="my-list" data-tv-shelf-row>
-            <MediaShelf
-              title={MY_LIST_LABEL}
-              seeAllHref="/app/favorites"
-              items={myListItems.map((item) => ({
-                id: item.id,
-                href: item.href,
-                poster: item.poster,
-                title: item.title,
-                isFavorite: true,
-                onToggleFavorite: () =>
-                  toggleFavorite({
-                    kind: item.kind as "movie" | "series",
-                    id: item.id,
-                    name: item.title,
-                    icon: item.poster,
-                  }),
-              }))}
-            />
+        {cloudPrefsReady && continueItems.length === 0 ? null : (
+          <section
+            data-home-section="continue-watching"
+            data-tv-shelf-row
+            className={
+              !cloudPrefsReady || continueItems.length > 0
+                ? CONTINUE_WATCHING_SECTION_MIN_H
+                : undefined
+            }
+          >
+            {cloudPrefsReady && continueItems.length > 0 ? (
+              <MediaShelf
+                title="Continue Watching"
+                hoverPreview
+                items={continueItems.map((item, i) => ({
+                  id: i,
+                  href: item.href,
+                  poster: item.poster,
+                  title: item.title,
+                  subtitle: item.kind === "movie" ? "Movie" : "TV Show",
+                }))}
+              />
+            ) : !cloudPrefsReady ? (
+              <SourcesPersonalRowPlaceholder titleWidth="w-40" />
+            ) : (
+              <h2 className="sr-only">Continue Watching</h2>
+            )}
           </section>
-        ) : null}
+        )}
+
+        {cloudPrefsReady && myListItems.length === 0 ? null : (
+          <section
+            data-home-section="my-list"
+            data-tv-shelf-row
+            className={
+              !cloudPrefsReady || myListItems.length > 0
+                ? MY_LIST_SECTION_MIN_H
+                : undefined
+            }
+          >
+            {cloudPrefsReady && myListItems.length > 0 ? (
+              <MediaShelf
+                title={MY_LIST_LABEL}
+                seeAllHref="/app/favorites"
+                items={myListItems.map((item) => ({
+                  id: item.id,
+                  href: item.href,
+                  poster: item.poster,
+                  title: item.title,
+                  isFavorite: true,
+                  onToggleFavorite: () =>
+                    toggleFavorite({
+                      kind: item.kind as "movie" | "series",
+                      id: item.id,
+                      name: item.title,
+                      icon: item.poster,
+                    }),
+                }))}
+              />
+            ) : !cloudPrefsReady ? (
+              <SourcesPersonalRowPlaceholder titleWidth="w-32" />
+            ) : null}
+          </section>
+        )}
 
         <section
           data-home-section="trending-movies"

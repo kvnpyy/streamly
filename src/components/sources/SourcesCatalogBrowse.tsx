@@ -14,7 +14,13 @@ import { CONTINUE_PROGRESS_MIN_SEC } from "@/lib/continue-watching";
 import { vodResumeStorageKey } from "@/lib/player-vod-resume";
 import { useAuth } from "@/store/auth";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
-import { useMemo, useRef } from "react";
+import {
+  getCloudPrefsReady,
+  subscribeCloudPrefsReady,
+} from "@/lib/cloud-prefs-ready";
+import { CONTINUE_WATCHING_SECTION_MIN_H } from "@/lib/sources-shelf-layout";
+import { SourcesPersonalRowPlaceholder } from "@/components/sources/SourcesPersonalRowPlaceholder";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import type { MediaShelfItem } from "@/components/MediaShelf";
 
 async function fetchShelves(kind: VodCatalogKind) {
@@ -96,6 +102,11 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
   const accountKey = useMemo(
     () => (creds ? browseAccountKey(creds) : undefined),
     [creds]
+  );
+  const cloudPrefsReady = useSyncExternalStore(
+    subscribeCloudPrefsReady,
+    getCloudPrefsReady,
+    () => false
   );
   const { qFilter } = useCatalogBrowseSearch();
   const shelves = useQuery({
@@ -232,12 +243,28 @@ export function SourcesCatalogBrowse({ kind }: { kind: VodCatalogKind }) {
             <p className="text-sm text-(--danger)">Could not load catalog shelves.</p>
           ) : (
             <>
-              {continueItems.length > 0 ? (
-                <section data-tv-shelf-row>
-                  <MediaShelf title="Continue Watching" items={continueItems} hoverPreview />
+              {cloudPrefsReady && continueItems.length === 0 ? null : (
+                <section
+                  data-home-section="continue-watching"
+                  data-tv-shelf-row
+                  className={
+                    !cloudPrefsReady || continueItems.length > 0
+                      ? CONTINUE_WATCHING_SECTION_MIN_H
+                      : undefined
+                  }
+                >
+                  {cloudPrefsReady && continueItems.length > 0 ? (
+                    <MediaShelf
+                      title="Continue Watching"
+                      items={continueItems}
+                      hoverPreview
+                    />
+                  ) : !cloudPrefsReady ? (
+                    <SourcesPersonalRowPlaceholder />
+                  ) : null}
                 </section>
-              ) : null}
-              <section data-tv-shelf-row>
+              )}
+              <section data-tv-shelf-row data-home-section="top-10">
                 <MediaShelf
                   eyebrow="Today"
                   title="Top 10"

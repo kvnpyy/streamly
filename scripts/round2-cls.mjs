@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 import { chromium } from "playwright";
 import { applyRound2Mocks, seedRound2Browser } from "./round2-mock-routes.mjs";
+import {
+  MOCK_CLS_FAVORITES,
+  MOCK_CLS_RECENTS,
+  MOCK_CLS_VOD_RESUME,
+} from "./round2-mock-cls-prefs.mjs";
 
 const BASE = process.env.P0_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 const MAX_CLS = Number(process.env.ROUND2_MAX_CLS ?? "0.1");
 const SHELF_DELAY_MS = Number(process.env.ROUND2_CLS_SHELF_DELAY_MS ?? "900");
 const META_DELAY_MS = Number(process.env.ROUND2_CLS_META_DELAY_MS ?? "750");
 const IMAGE_DELAY_MS = Number(process.env.ROUND2_CLS_IMAGE_DELAY_MS ?? "400");
+const CLOUD_PREFS_DELAY_MS = Number(process.env.ROUND2_CLS_CLOUD_DELAY_MS ?? "2500");
 
 async function measureCls(page, path, extraWaitMs = 0) {
   await page.goto(`${BASE}${path}`, { waitUntil: "load", timeout: 60_000 });
@@ -44,8 +50,25 @@ async function measureCls(page, path, extraWaitMs = 0) {
   return result;
 }
 
+async function seedEmptyPrefs(page) {
+  await page.addInitScript(() => {
+    try {
+      const raw = localStorage.getItem("iptv-prefs");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.state) {
+        parsed.state.recents = [];
+        parsed.state.favorites = [];
+        parsed.state.vodResumeSec = {};
+        localStorage.setItem("iptv-prefs", JSON.stringify(parsed));
+      }
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
 async function installDelayedMocks(page, { homeSeriesOnly = false } = {}) {
-  let heroMetaDelayed = false;
   await page.route("**/api/catalog/metadata**", async (route) => {
     await new Promise((r) => setTimeout(r, META_DELAY_MS));
     const url = route.request().url();
@@ -57,7 +80,6 @@ async function installDelayedMocks(page, { homeSeriesOnly = false } = {}) {
       contentType: "application/json",
       body: JSON.stringify(mockCatalogMetadata(kind, imdbId)),
     });
-    heroMetaDelayed = true;
   });
   await page.route("**/api/catalog-sources/shelves**", async (route) => {
     const url = route.request().url();
@@ -72,6 +94,25 @@ async function installDelayedMocks(page, { homeSeriesOnly = false } = {}) {
       body: JSON.stringify(mockCatalogSourcesShelves(kind)),
     });
   });
+  await page.route("**/api/favorites**", async (route) => {
+    await new Promise((r) => setTimeout(r, CLOUD_PREFS_DELAY_MS));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ favorites: MOCK_CLS_FAVORITES }),
+    });
+  });
+  await page.route("**/api/watch-state**", async (route) => {
+    await new Promise((r) => setTimeout(r, CLOUD_PREFS_DELAY_MS));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        recents: MOCK_CLS_RECENTS,
+        ...MOCK_CLS_VOD_RESUME,
+      }),
+    });
+  });
   await page.route(
     (url) => url.pathname.includes("/api/img") || /\.(jpe?g|png|webp)(\?|$)/i.test(url.pathname),
     async (route) => {
@@ -79,7 +120,6 @@ async function installDelayedMocks(page, { homeSeriesOnly = false } = {}) {
       await route.continue();
     }
   );
-  return () => heroMetaDelayed;
 }
 
 async function main() {
@@ -97,10 +137,12 @@ async function main() {
         viewport: { width: vp.width, height: vp.height },
       });
       await seedRound2Browser(page);
+      await seedEmptyPrefs(page);
       await applyRound2Mocks(page);
       await installDelayedMocks(page, { homeSeriesOnly });
       const label = `${vp.name}${path === "/app/movies" ? "-movies" : ""}`;
-      const { cls, attributions } = await measureCls(page, path, 800);
+      const extra = vp.name === "mobile" ? 1200 : 800;
+      const { cls, attributions } = await measureCls(page, path, extra);
       await page.close();
       if (cls > MAX_CLS) {
         console.error(

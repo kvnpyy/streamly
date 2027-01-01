@@ -58,10 +58,12 @@ describe("Sources home round2 shift-left", () => {
     expect(homePage).toContain("initialMovieShelves");
     expect(home).toContain("initialMovieShelves");
     expect(home).toContain("TrendingMoviesShelfPlaceholder");
+    expect(home).toContain("CONTINUE_WATCHING_SECTION_MIN_H");
+    expect(home).toContain("subscribeCloudPrefsReady");
     expect(home).toContain("seenSeriesImdb");
     expect(homePage).toContain("imageSrcSet");
-    expect(scrollRestore).toContain("streamly:scroll-map:v2");
-    expect(scrollRestore).toContain("SCROLL_STATE_ID");
+    expect(scrollRestore).toContain("bootAppScrollRestore");
+    expect(scrollRestore).not.toContain("useLayoutEffect");
     expect(noopBoot).not.toContain("streamly:scroll-map");
     expect(appLayout).toContain("AppScrollRestore");
   });

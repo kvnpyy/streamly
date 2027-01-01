@@ -35,6 +35,7 @@ const vitestFiles = [
   "src/lib/catalog-continue-movie-started.shift-left.test.ts",
   "src/lib/tmdb-image-size.test.ts",
   "src/lib/app-shell-scroll.shift-left.test.ts",
+  "src/lib/app-scroll-restore.shift-left.test.ts",
   "src/hooks/use-live-discovery-epg.stable-deps.shift-left.test.ts",
   "src/lib/catalog-hero-image.preload.shift-left.test.ts",
 ];
@@ -49,6 +50,7 @@ const playwrightSteps = [
   { name: "round2-home-navigation", script: "scripts/round2-home-navigation.mjs" },
   { name: "round2-admin-console", script: "scripts/round2-admin-console.mjs" },
   { name: "round2-cls", script: "scripts/round2-cls.mjs" },
+  { name: "round2-hero-preload", script: "scripts/round2-hero-preload.mjs" },
 ];
 
 function log(line) {

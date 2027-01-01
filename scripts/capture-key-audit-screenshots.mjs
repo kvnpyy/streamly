@@ -51,11 +51,17 @@ async function main() {
           .waitFor({ timeout: 20_000 })
           .catch(() => undefined);
         if (vp.tv) {
+          await page.evaluate(() =>
+            window.scrollTo({
+              top: 720,
+              behavior: "instant",
+            })
+          );
+          await page.waitForTimeout(700);
           await page
             .locator('[data-home-section="trending-movies"] h2')
-            .scrollIntoViewIfNeeded()
+            .waitFor({ timeout: 15_000 })
             .catch(() => undefined);
-          await page.waitForTimeout(500);
         }
       }
       await page

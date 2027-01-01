@@ -1,4 +1,9 @@
 import {
+  MOCK_CLS_FAVORITES,
+  MOCK_CLS_RECENTS,
+  MOCK_CLS_VOD_RESUME,
+} from "./round2-mock-cls-prefs.mjs";
+import {
   MOCK_AUTH_SESSION,
   MOCK_CREDS,
   MOCK_LIVE_CATEGORIES,
@@ -168,14 +173,17 @@ export async function applyRound2Mocks(
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ favorites: [] }),
+      body: JSON.stringify({ favorites: MOCK_CLS_FAVORITES }),
     });
   });
   await routeOn.route("**/api/watch-state**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ vodResumeSec: {}, seriesProgress: {} }),
+      body: JSON.stringify({
+        ...MOCK_CLS_VOD_RESUME,
+        recents: MOCK_CLS_RECENTS,
+      }),
     });
   });
   await routeOn.route("**/api/provider-accounts**", async (route) => {
@@ -205,48 +213,57 @@ export async function applyRound2Mocks(
 }
 
 export async function seedRound2Browser(page, { tv = false } = {}) {
-  await page.addInitScript(({ tvMode }) => {
-    localStorage.setItem(
-      "iptv-auth",
-      JSON.stringify({
-        state: {
-          creds: {
-            server: "http://mock-panel.local",
-            username: "demo",
-            password: "demo",
-          },
-          account: {
-            user_info: { status: "Active" },
-            server_info: { time_now: "2026-06-13" },
-          },
-        },
-        version: 1,
-      })
-    );
-    localStorage.setItem(
-      "iptv-prefs",
-      JSON.stringify({
-        state: {
-          favorites: [],
-          recents: [
-            {
-              kind: "live",
-              id: 1001,
-              name: "Audit Channel 1",
-              icon: "/audit-fixtures/poster-01.png",
-              watchedAt: Date.now(),
+  const liveRecent = {
+    kind: "live",
+    id: 1001,
+    name: "Audit Channel 1",
+    icon: "/audit-fixtures/poster-01.png",
+    watchedAt: Date.now(),
+    lastAt: Date.now(),
+    addedAt: Date.now(),
+  };
+  await page.addInitScript(
+    ({ tvMode, clsRecents, clsFavorites, liveRecent }) => {
+      localStorage.setItem(
+        "iptv-auth",
+        JSON.stringify({
+          state: {
+            creds: {
+              server: "http://mock-panel.local",
+              username: "demo",
+              password: "demo",
             },
-          ],
-          hideAdult: false,
-          parentalUnlocked: false,
-        },
-        version: 8,
-      })
-    );
-    if (tvMode) {
-      localStorage.setItem("iptv-tv-browser", "1");
-      localStorage.setItem("iptv-living-room", "1");
-      localStorage.setItem("iptv-comfort-tv", "1");
+            account: {
+              user_info: { status: "Active" },
+              server_info: { time_now: "2026-06-13" },
+            },
+          },
+          version: 1,
+        })
+      );
+      localStorage.setItem(
+        "iptv-prefs",
+        JSON.stringify({
+          state: {
+            favorites: clsFavorites,
+            recents: [...clsRecents, liveRecent],
+            hideAdult: false,
+            parentalUnlocked: false,
+          },
+          version: 8,
+        })
+      );
+      if (tvMode) {
+        localStorage.setItem("iptv-tv-browser", "1");
+        localStorage.setItem("iptv-living-room", "1");
+        localStorage.setItem("iptv-comfort-tv", "1");
+      }
+    },
+    {
+      tvMode: Boolean(tv),
+      clsRecents: MOCK_CLS_RECENTS,
+      clsFavorites: MOCK_CLS_FAVORITES,
+      liveRecent,
     }
-  }, { tvMode: Boolean(tv) });
+  );
 }

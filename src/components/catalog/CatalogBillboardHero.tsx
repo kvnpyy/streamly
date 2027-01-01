@@ -142,12 +142,14 @@ function CatalogBillboardSlideView({
         <h2
           className={cn(
             "font-semibold tracking-tight text-(--text) max-w-3xl text-balance",
-            compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-4xl lg:text-5xl"
+            compact
+              ? "text-xl sm:text-2xl"
+              : "text-2xl sm:text-4xl lg:text-5xl max-sm:min-h-[4rem] max-sm:line-clamp-2 leading-tight"
           )}
         >
           {slide.title}
         </h2>
-        <p className="flex flex-wrap items-center gap-2 mt-2 text-sm text-(--text-dim) min-h-[1.75rem]">
+        <p className="flex flex-wrap items-center justify-start gap-2 mt-2 text-sm text-(--text-dim) min-h-[2.75rem] max-sm:min-h-[3.25rem] max-sm:justify-center">
           {slide.year ? <span>{slide.year}</span> : null}
           {rating ? (
             <span className="inline-flex items-center gap-1 text-amber-300">
@@ -274,7 +276,7 @@ export function CatalogBillboardHero({
   feature = false,
   className,
 }: CatalogBillboardHeroProps) {
-  const index = useRotatingIndex(Math.max(slides.length, 1));
+  const index = useRotatingIndex(Math.max(slides.length, 1), 10_000, feature);
   if (slides.length === 0) return null;
   const slide = slides[index % slides.length]!;
 
