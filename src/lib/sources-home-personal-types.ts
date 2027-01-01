@@ -1,4 +1,4 @@
-import type { Favorite, RecentItem } from "@/store/preferences";
+import type { Favorite, RecentItem } from "@/lib/prefs-item-types";
 
 export type SourcesHomePersonalPayload =
   | { resolved: false }

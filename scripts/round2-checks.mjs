@@ -43,6 +43,9 @@ const vitestFiles = [
   "src/lib/cloud-prefs-ready.shift-left.test.ts",
   "src/lib/favorites-sync-bootstrap.shift-left.test.ts",
   "src/lib/catalog-personal-rows.test.ts",
+  "src/lib/server-only-no-store-import.shift-left.test.ts",
+  "src/lib/sources-home-initial.integration.shift-left.test.ts",
+  "src/lib/browse-account-key.test.ts",
 ];
 
 const playwrightSteps = [
@@ -52,6 +55,10 @@ const playwrightSteps = [
   { name: "round2-topbar-scroll", script: "scripts/round2-topbar-scroll.mjs" },
   { name: "round2-document-scroll", script: "scripts/round2-document-scroll.mjs" },
   { name: "round2-home-sections", script: "scripts/round2-home-sections.mjs" },
+  {
+    name: "round2-sources-provider-pages",
+    script: "scripts/round2-sources-provider-pages.mjs",
+  },
   { name: "round2-home-navigation", script: "scripts/round2-home-navigation.mjs" },
   { name: "round2-admin-console", script: "scripts/round2-admin-console.mjs" },
   { name: "round2-cls", script: "scripts/round2-cls.mjs" },

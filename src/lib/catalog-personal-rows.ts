@@ -1,7 +1,7 @@
 import { CONTINUE_PROGRESS_MIN_SEC } from "@/lib/continue-watching";
 import { vodResumeStorageKey } from "@/lib/player-vod-resume";
 import { catalogSeriesEpisodeResumeKey, catalogSeriesStreamId } from "@/lib/catalog-sources-resume";
-import type { Favorite, RecentItem } from "@/store/preferences";
+import type { Favorite, RecentItem } from "@/lib/prefs-item-types";
 
 export function catalogMyListCount(favorites: Favorite[]): number {
   return favorites.filter((f) => f.kind === "movie" || f.kind === "series").length;

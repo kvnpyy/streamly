@@ -1,0 +1,7 @@
+# server-only-no-store-import.shift-left (sources-home-personal-server @ 9e8f669)
+
+npm run test -- src/lib/server-only-no-store-import.shift-left.test.ts
+
+Result: 1 failed | 42 passed (43)
+Failure: @lib/sources-home-personal-server.ts has no @/store imports
+  import { browseAccountKey, type Favorite, type RecentItem } from "@/store/preferences"

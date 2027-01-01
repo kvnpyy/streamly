@@ -8,11 +8,8 @@ import {
   parseStoredVodResume,
   sanitizeRecents,
 } from "@/lib/watch-state-sync";
-import {
-  browseAccountKey,
-  type Favorite,
-  type RecentItem,
-} from "@/store/preferences";
+import { browseAccountKey } from "@/lib/browse-account-key";
+import type { Favorite, RecentItem } from "@/lib/prefs-item-types";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-types";
 import { and, eq } from "drizzle-orm";
