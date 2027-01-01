@@ -25,6 +25,7 @@ import { LiveSearchProvider } from "@/lib/live-search-context";
 import { LIVE_PAGE_PATH } from "@/lib/use-live-page-search";
 import { usePlayerDocumentOpen } from "@/lib/use-player-open";
 import { usePlayer } from "@/store/player";
+import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useGeoDefaultsBootstrap } from "@/hooks/use-geo-defaults-bootstrap";
 import { useCatalogOnlyBrowse } from "@/hooks/use-catalog-only-browse";
 import { resolveAppShellNoCredsGate } from "@/lib/app-shell-no-creds-view";
@@ -57,6 +58,8 @@ export function AppShell({
   const isTvHub = pathname === "/app";
   /** Unmount browse UI during playback so EPG scans, virtual lists, and images don't compete with video. */
   const playerOpen = usePlayer((s) => s.open);
+  const playerChunkReady = useDeferredMount(1_800, 15_000);
+  const showPlayerShell = playerOpen || playerChunkReady;
   usePlayerDocumentOpen();
   const creds = useAuth((s) => s.creds);
   const persistReady = useAuthStoreHydrated();
@@ -142,7 +145,7 @@ export function AppShell({
               ) : null}
             </div>
           </main>
-          <PlayerOverlay />
+          {showPlayerShell ? <PlayerOverlay /> : null}
           <AppVersionBadge />
         </div>
       );
@@ -206,8 +209,8 @@ export function AppShell({
           )}
           <SiteAnnouncementBanner />
           <CatalogBrowseSearchProvider>{mainInner}</CatalogBrowseSearchProvider>
-          <PlayerOverlay />
-          {isLivePage ? <LiveCategoryOverlayHost /> : null}
+          {showPlayerShell ? <PlayerOverlay /> : null}
+          {showPlayerShell && isLivePage ? <LiveCategoryOverlayHost /> : null}
           <AppVersionBadge />
         </div>
       </LiveSearchProvider>
@@ -254,8 +257,8 @@ export function AppShell({
         <Sidebar />
         <CatalogBrowseSearchProvider>{mainColumn}</CatalogBrowseSearchProvider>
         <MobileBottomNav />
-        <PlayerOverlay />
-        {isLivePage ? <LiveCategoryOverlayHost /> : null}
+        {showPlayerShell ? <PlayerOverlay /> : null}
+        {showPlayerShell && isLivePage ? <LiveCategoryOverlayHost /> : null}
         <AppVersionBadge />
       </div>
     </LiveSearchProvider>

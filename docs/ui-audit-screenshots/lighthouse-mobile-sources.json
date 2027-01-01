@@ -1,0 +1,45 @@
+{
+  "capturedAt": "2027-01-01T17:54:32.356Z",
+  "rows": [
+    {
+      "route": "home",
+      "preset": "mobile",
+      "perfMedian": 82,
+      "lcpMs": 4578.058000000002,
+      "fcpMs": 1064.4232,
+      "tbtMs": 54,
+      "siMs": 1392.6726670961145,
+      "cls": 0.09048895969001088
+    },
+    {
+      "route": "movies",
+      "preset": "mobile",
+      "perfMedian": 80,
+      "lcpMs": 4737.1899,
+      "fcpMs": 1065.0633,
+      "tbtMs": 59.000000000000455,
+      "siMs": 1331.534699401461,
+      "cls": 0.09048895969001088
+    },
+    {
+      "route": "home",
+      "preset": "desktop",
+      "perfMedian": 99,
+      "lcpMs": 961.3465,
+      "fcpMs": 292.3786,
+      "tbtMs": 0,
+      "siMs": 477.2701239988478,
+      "cls": 0.02315884773662551
+    },
+    {
+      "route": "movies",
+      "preset": "desktop",
+      "perfMedian": 99,
+      "lcpMs": 966.36715,
+      "fcpMs": 296.3736,
+      "tbtMs": 0,
+      "siMs": 487.768666416909,
+      "cls": 0.02315884773662551
+    }
+  ]
+}

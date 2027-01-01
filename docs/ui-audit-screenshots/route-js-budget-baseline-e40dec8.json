@@ -1,0 +1,13 @@
+{
+  "sha": "e40dec8",
+  "routes": {
+    "/app/page": {
+      "bytes": 430000,
+      "budget": 408000
+    },
+    "/app/movies/page": {
+      "bytes": 600000,
+      "budget": 525000
+    }
+  }
+}

@@ -17,6 +17,14 @@ import { useAuth } from "@/store/auth";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
 import { useEffect, useState } from "react";
 
+const SourcesHomeDashboardLazy = dynamic(
+  () =>
+    import("@/components/sources/SourcesHomeDashboardLazy").then((m) => ({
+      default: m.SourcesHomeDashboardLazy,
+    })),
+  { ssr: false, loading: () => <HomeStaticShell /> }
+);
+
 const HomePageLightDeferred = dynamic(
   () =>
     import("@/components/home/HomePageLight").then((m) => ({
@@ -104,6 +112,15 @@ export default function HomePageClient({
       );
     }
     return <HomeStaticShell />;
+  }
+
+  if (showSourcesHome) {
+    return (
+      <SourcesHomeDashboardLazy
+        creds={creds}
+        initial={initial ?? undefined}
+      />
+    );
   }
 
   if (!interactiveReady) {

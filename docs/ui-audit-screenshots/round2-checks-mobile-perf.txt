@@ -1,0 +1,25 @@
+# round2-checks capture
+# cwd: /agent/repos/streamly
+# date: 2027-01-01T17:47:49.200Z
+# origin: http://127.0.0.1:3194
+
+[PASS] vitest-round2-unit
+[PASS] round2-search-results
+[PASS] round2-genre-distinct
+[PASS] ui-audit-tv-navigation
+[PASS] round2-topbar-scroll
+[PASS] round2-document-scroll
+[PASS] round2-home-sections
+[PASS] round2-sources-provider-pages
+[PASS] round2-home-navigation
+[PASS] round2-admin-console
+[PASS] round2-cls
+[PASS] round2-empty-personal-rows
+[PASS] round2-hero-preload
+[FAIL] route-js-budget (exit 1)
+--- route-js-budget output ---
+route-js-budget /app/page: 455082 bytes (26 unique chunks) budget 408000 FAIL
+route-js-budget /app/movies/page: 541103 bytes (32 unique chunks) budget 525000 FAIL
+
+
+Summary: 13 passed, 1 failed (14 steps)

@@ -53,6 +53,7 @@ const vitestFiles = [
   "src/app/app/home-no-provider-secrets.shift-left.test.ts",
   "src/lib/no-css-has-selector.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
+  "src/lib/route-js-budget.shift-left.test.ts",
 ];
 
 const playwrightSteps = [
@@ -78,6 +79,7 @@ const playwrightSteps = [
     name: "home-sources-no-duplicate-featured",
     script: "scripts/home-sources-no-duplicate-featured.mjs",
   },
+  { name: "route-js-budget", script: "scripts/route-js-budget.mjs" },
 ];
 
 function log(line) {

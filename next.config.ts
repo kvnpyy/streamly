@@ -107,6 +107,13 @@ const noStoreDocument = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "framer-motion",
+      "@tanstack/react-query",
+    ],
+  },
   env: {
     NEXT_PUBLIC_APP_VERSION: publicAppVersion,
     NEXT_PUBLIC_BUILD_SHA: publicBuildSha,
