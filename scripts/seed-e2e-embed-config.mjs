@@ -13,7 +13,13 @@ const dbPath = process.env.SQLITE_PATH ?? path.join(root, "data", "stream.db");
 const email = (process.env.E2E_EMAIL ?? "demo-admin@streamly.test").trim().toLowerCase();
 const embedScheme = process.env.EMBED_SCHEME ?? "http";
 const embedBase =
-  embedScheme === "https" ? "https://media.local:8443" : "http://media.local:8080";
+  process.env.EMBED_REPRO_HTTP_BASE ??
+  (embedScheme === "https" ? "https://media.local:8443" : "http://media.local:8080");
+const gated = process.env.EMBED_REPRO_GATED === "1";
+const moviePath = gated ? "/embed/gated/movie/{tmdbId}" : "/embed/movie/{tmdbId}";
+const tvPath = gated
+  ? "/embed/gated/tv/{tmdbId}/{season}/{episode}"
+  : "/embed/tv/{tmdbId}/{season}/{episode}";
 
 const SOURCE_ID = "repro-embed";
 const sourcesPayload = {
@@ -24,8 +30,8 @@ const sourcesPayload = {
       enabled: true,
       baseUrl: "",
       protocol: "embed_player",
-      embedMovieUrlTemplate: `${embedBase}/embed/movie/{tmdbId}`,
-      embedTvUrlTemplate: `${embedBase}/embed/tv/{tmdbId}/{season}/{episode}`,
+      embedMovieUrlTemplate: `${embedBase}${moviePath}`,
+      embedTvUrlTemplate: `${embedBase}${tvPath}`,
       sortOrder: 0,
     },
   ],
@@ -47,7 +53,10 @@ const upsertSetting = db.prepare(
 upsertSetting.run("admin_stream_sources", JSON.stringify(sourcesPayload), now);
 upsertSetting.run(
   "admin_stream_sources_options",
-  JSON.stringify({ iptvFallbackEnabled: false }),
+  JSON.stringify({
+    iptvFallbackEnabled: false,
+    braveEmbedProxyEnabled: process.env.EMBED_REPRO_PROXY !== "0",
+  }),
   now
 );
 

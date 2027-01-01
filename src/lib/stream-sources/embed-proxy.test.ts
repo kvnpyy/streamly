@@ -28,6 +28,7 @@ vi.mock("@/lib/stream-sources/store", () => ({
 }));
 
 import {
+  buildProxyBootstrapScript,
   clearEmbedProxyRateLimitBuckets,
   createEmbedProxyToken,
   filterUpstreamRequestCookies,
@@ -96,6 +97,13 @@ describe("embed-proxy token and redaction", () => {
     expect(verifyEmbedProxyToken(`${token}x`, 1_500)).toBeNull();
   });
 
+  it("does not strip the proxy prefix from location (reload stays proxied)", () => {
+    const script = buildProxyBootstrapScript("/api/sources/embed-proxy/tok1");
+    expect(script).not.toContain("history.replaceState");
+    expect(script).not.toContain("location.pathname");
+    expect(script).toContain("L.assign");
+  });
+
   it("scrubs upstream origin from HTML and JS and rewrites root-relative assets", () => {
     const prefix = "/api/sources/embed-proxy/tok1";
     const html = `<html><head><link href="/_next/a.css" /><script src="https://embed.example.test/_next/b.js"></script></head><body></body></html>`;
@@ -103,7 +111,7 @@ describe("embed-proxy token and redaction", () => {
     expect(outHtml).not.toContain("embed.example.test");
     expect(outHtml).toContain(`href="${prefix}/_next/a.css"`);
     expect(outHtml).toContain(`src="${prefix}/_next/b.js"`);
-    expect(outHtml).toContain("history.replaceState");
+    expect(outHtml).not.toContain("history.replaceState");
 
     const js = `fetch("https://embed.example.test/api/c/bootstrap");`;
     const outJs = rewriteProxiedJs(js, "https://embed.example.test", prefix, false);

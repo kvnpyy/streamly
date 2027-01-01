@@ -33,6 +33,7 @@ type PlayerEmbedSurfaceProps = {
   onBack: () => void;
   onFullscreen: () => void;
   onPlaybackFailed?: () => void;
+  onTryAnotherSource?: () => void;
   onEmbedProgress?: (seconds: number) => void;
   onEmbedStarted?: () => void;
 };
@@ -61,6 +62,7 @@ export function PlayerEmbedSurface({
   onBack,
   onFullscreen,
   onPlaybackFailed,
+  onTryAnotherSource,
   onEmbedProgress,
   onEmbedStarted,
 }: PlayerEmbedSurfaceProps) {
@@ -370,11 +372,11 @@ export function PlayerEmbedSurface({
                 >
                   Retry
                 </button>
-                {onPlaybackFailed ? (
+                {onTryAnotherSource ? (
                   <button
                     type="button"
                     data-embed-stall-next-source=""
-                    onClick={onPlaybackFailed}
+                    onClick={onTryAnotherSource}
                     className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15"
                   >
                     Try another source

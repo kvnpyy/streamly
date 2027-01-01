@@ -3342,8 +3342,15 @@ export function PlayerOverlay() {
                 onBack={requestClose}
                 onFullscreen={fullscreenGestureToggle}
                 onPlaybackFailed={() => {
-                  if (embedFallbackEnabled) tryNextPlaybackFallback();
+                  tryNextPlaybackFallback();
                 }}
+                onTryAnotherSource={
+                  (current.playbackFallbacks?.length ?? 0) > 0
+                    ? () => {
+                        tryNextPlaybackFallback();
+                      }
+                    : undefined
+                }
                 onEmbedStarted={() => {
                   if (!current) return;
                   recordCatalogSourcesPlayback(current);

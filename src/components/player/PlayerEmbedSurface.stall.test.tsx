@@ -41,14 +41,14 @@ describe("PlayerEmbedSurface stall flow", () => {
   });
 
   it("remounts once then shows Retry and Try another source", () => {
-    const onPlaybackFailed = vi.fn();
+    const onTryAnotherSource = vi.fn();
     const { container } = render(
       <PlayerEmbedSurface
         src={DIRECT}
         proxySrc={PROXY}
         onBack={() => {}}
         onFullscreen={() => {}}
-        onPlaybackFailed={onPlaybackFailed}
+        onTryAnotherSource={onTryAnotherSource}
       />
     );
 
@@ -81,6 +81,6 @@ describe("PlayerEmbedSurface stall flow", () => {
     });
     expect(screen.getByRole("dialog")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try another source" }));
-    expect(onPlaybackFailed).toHaveBeenCalledTimes(1);
+    expect(onTryAnotherSource).toHaveBeenCalledTimes(1);
   });
 });
