@@ -127,6 +127,7 @@ export async function getCachedVodCatalogEntry(creds: {
   if (diskHit) {
     const entry = normalizeVodBundle(diskHit);
     vodCache.set(key, entry);
+    trimMap(vodCache);
     return entry;
   }
 
@@ -136,6 +137,7 @@ export async function getCachedVodCatalogEntry(creds: {
   if (staleDisk) {
     const entry = normalizeVodBundle(staleDisk);
     vodCache.set(key, entry);
+    trimMap(vodCache);
     refreshVodCatalogInBackground(creds, key);
     return entry;
   }
@@ -152,6 +154,21 @@ export async function getCachedVodCatalogEntry(creds: {
   }
 }
 
+export function __vodCatalogCacheSizeForTests(): number {
+  return vodCache.size;
+}
+
+export function __seriesCatalogCacheSizeForTests(): number {
+  return seriesCache.size;
+}
+
+/** Force TTL misses on next lookup (production soak / tests). */
+export function __expireVodAndSeriesCatalogMemoryForTests(): void {
+  const stale = 0;
+  for (const e of vodCache.values()) e.at = stale;
+  for (const e of seriesCache.values()) e.at = stale;
+}
+
 export async function getCachedSeriesCatalogEntry(creds: {
   server: string;
   username: string;
@@ -166,6 +183,7 @@ export async function getCachedSeriesCatalogEntry(creds: {
   if (diskHit) {
     const entry = normalizeSeriesBundle(diskHit);
     seriesCache.set(key, entry);
+    trimMap(seriesCache);
     return entry;
   }
 
@@ -175,6 +193,7 @@ export async function getCachedSeriesCatalogEntry(creds: {
   if (staleDisk) {
     const entry = normalizeSeriesBundle(staleDisk);
     seriesCache.set(key, entry);
+    trimMap(seriesCache);
     refreshSeriesCatalogInBackground(creds, key);
     return entry;
   }

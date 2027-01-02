@@ -1617,6 +1617,27 @@ async function reapOrphanFfmpegProcesses(): Promise<void> {
   killStrayFfmpegFromProcessTable(processTable, unownedDirs);
 }
 
+export async function evictIdleFinishedTranscodeJobsFromMemory(): Promise<number> {
+  let n = 0;
+  for (const [key, job] of [...jobs.entries()]) {
+    if (job.proc && job.proc.exitCode == null) continue;
+    if (jobViewerActive(job) || job.hasPlayerViewer) continue;
+    let playlistComplete = false;
+    try {
+      const raw = await fsp.readFile(path.join(job.dir, MANIFEST_NAME), "utf8");
+      playlistComplete = await isPlaylistFullyEncoded(job, raw);
+    } catch {
+      playlistComplete = false;
+    }
+    if (!playlistComplete) continue;
+    timelineAlignState.delete(job.dir);
+    timelineAlignChain.delete(job.dir);
+    jobs.delete(key);
+    n += 1;
+  }
+  return n;
+}
+
 async function sweepIdleTranscodeJobs(): Promise<void> {
   if (idleSweepInFlight) return;
   idleSweepInFlight = true;
@@ -1647,6 +1668,7 @@ async function sweepIdleTranscodeJobs(): Promise<void> {
       }
       stopTranscodeProcOnly(job, "idle");
     }
+    await evictIdleFinishedTranscodeJobsFromMemory();
   } finally {
     idleSweepDepthForTests -= 1;
     idleSweepInFlight = false;
@@ -3107,6 +3129,7 @@ async function wipeTranscodeJobDir(
   }
   jobs.delete(key);
   timelineAlignState.delete(dir);
+  timelineAlignChain.delete(dir);
   try {
     await fsp.rm(dir, { recursive: true, force: true });
   } catch {
@@ -4110,6 +4133,19 @@ export function __getVodTranscodeJobForTests(
   key: string
 ): TranscodeJob | undefined {
   return jobs.get(key);
+}
+
+export function __timelineAlignStateSizeForTests(): number {
+  return timelineAlignState.size;
+}
+
+export function __timelineAlignStateSetForTests(dir: string): void {
+  timelineAlignState.set(dir, {
+    through: 1,
+    prevEndSec: 4,
+    durations: new Map([["seg_00000.m4s", 4]]),
+  });
+  timelineAlignChain.set(dir, Promise.resolve());
 }
 
 export function __activeTranscodeCountForTests(): number {

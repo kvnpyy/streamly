@@ -280,3 +280,11 @@ export async function getCachedLiveCatalogEntry(
   inflightEntry.set(key, load);
   return load;
 }
+
+export function __liveCatalogCacheSizeForTests(): number {
+  return cache.size;
+}
+
+export function __expireLiveCatalogMemoryForTests(): void {
+  for (const e of cache.values()) e.at = 0;
+}
