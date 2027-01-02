@@ -26,6 +26,7 @@ export const LiveChannelGridTile = memo(function LiveChannelGridTile({
   return (
     <LiveChannelTile
       streamId={stream.stream_id}
+      epgChannelId={stream.epg_channel_id}
       knownNowPlaying={knownNowPlaying}
       categoryLine={categoryLine}
       fallbackSubtitle={categoryLine}

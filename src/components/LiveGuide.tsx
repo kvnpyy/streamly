@@ -515,6 +515,7 @@ function GuideRow({
     streamId: channel.stream_id,
     channelName: channel.name,
     country,
+    epgChannelId: channel.epg_channel_id,
     viewportSec,
     epgEnabled: guideEpgOn && rowInScrollport,
   });

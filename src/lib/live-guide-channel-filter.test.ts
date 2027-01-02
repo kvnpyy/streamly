@@ -36,6 +36,11 @@ describe("live guide channel filter", () => {
     ).toBe(1);
   });
 
+  it("recognizes iptv-org coverage when the channel name names a country", () => {
+    const ch = stream({ stream_id: 6, name: "[US] CNN HD" });
+    expect(channelHasGuideInNext24h(ch, now, null)).toBe(true);
+  });
+
   it("treats fresh cached titles as guide coverage", () => {
     const ch = stream({ stream_id: 5, name: "Local" });
     expect(

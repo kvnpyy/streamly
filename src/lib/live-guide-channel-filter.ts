@@ -3,10 +3,13 @@
  */
 
 import { isEpgTitleCacheFresh } from "@/lib/epg-cache-fresh";
+import { parseChannelMeta } from "@/lib/channel-meta";
+import { getStreamCountryIso } from "@/lib/geo-continent";
 import {
   iptvOrgChannelHasPublishedGuide,
   resolveIptvOrgChannel,
 } from "@/lib/iptv-org-epg-index";
+import type { LiveShelfMeta } from "@/lib/live-category-shelf";
 import type { EpgTitleCacheRow } from "@/lib/epg-cache-fresh";
 import type { LiveStream } from "@/lib/xtream-types";
 
@@ -24,10 +27,14 @@ export function channelHasGuideInNext24h(
     if (cached.title?.trim()) return true;
   }
 
+  const countryCode =
+    getStreamCountryIso(stream.name) ??
+    parseChannelMeta(stream.name).countryCode ??
+    null;
   const org = resolveIptvOrgChannel({
     epgChannelId: stream.epg_channel_id,
     rawName: stream.name,
-    countryCode: null,
+    countryCode,
   });
   if (org && iptvOrgChannelHasPublishedGuide(org.channelId)) return true;
 
@@ -48,4 +55,30 @@ export function filterLiveStreamsForGuideCoverage(
 
 export function guideHorizonSec(): number {
   return GUIDE_HORIZON_SEC;
+}
+
+/** Apply guide-only rules to shelf rows (preview tiles). */
+export function filterLiveShelvesForGuideCoverage(
+  shelves: LiveShelfMeta[],
+  showAllChannels: boolean,
+  readCache: (streamId: number) => EpgTitleCacheRow | null,
+  nowSec = Math.floor(Date.now() / 1000)
+): LiveShelfMeta[] {
+  if (showAllChannels) return shelves;
+  const out: LiveShelfMeta[] = [];
+  for (const shelf of shelves) {
+    const preview = filterLiveStreamsForGuideCoverage(
+      shelf.preview,
+      false,
+      readCache,
+      nowSec
+    );
+    if (!preview.length) continue;
+    out.push({
+      ...shelf,
+      preview,
+      total: Math.min(shelf.total, preview.length),
+    });
+  }
+  return out;
 }
