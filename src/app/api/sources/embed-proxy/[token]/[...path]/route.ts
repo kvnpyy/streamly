@@ -6,9 +6,12 @@ import {
   isEmbedProxyRequestHost,
 } from "@/lib/stream-sources/embed-proxy-config";
 import {
+  buildEmbedProxyDirectHandoffHtml,
   embedProxyTokenLogHash,
   extractTemplateOrigin,
+  isEmbedProxyPageChallengeRefusal,
   limitEmbedProxyRequest,
+  logEmbedProxyDirectHandoff,
   logEmbedProxyError,
   logEmbedProxyUpstreamResponse,
   parseSafeExtTargetUrl,
@@ -342,6 +345,32 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
   }
 
   if (lowerCt.includes("text/html")) {
+    const cfMitigated = upstream.headers.get("cf-mitigated");
+    if (
+      !isExt &&
+      isEmbedProxyPageChallengeRefusal({
+        upstreamStatus: upstream.status,
+        pathKind,
+        contentType: upCt,
+        cfMitigated,
+      })
+    ) {
+      logEmbedProxyDirectHandoff({
+        userId,
+        tokenHash: embedProxyTokenLogHash(token),
+        upstreamStatus: upstream.status,
+        pathKind,
+      });
+      const handoff = buildEmbedProxyDirectHandoffHtml(
+        verified.sourceId,
+        targetUrl.href
+      );
+      outHeaders.set("cache-control", "private, no-store");
+      return new Response(handoff, {
+        status: 200,
+        headers: outHeaders,
+      });
+    }
     const text = await upstream.text();
     const rewritten = rewriteProxiedHtml(text, upstreamOrigin, proxyPrefix, token);
     maybeLogEmbedProxyUpstream(logCtx);

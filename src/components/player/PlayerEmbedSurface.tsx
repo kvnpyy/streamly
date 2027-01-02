@@ -18,6 +18,7 @@ import {
   EMBED_STALL_TIMEOUT_MS,
   EMBED_STALL_TITLE,
   embedFrameAttrs,
+  embedSessionPrefersDirectEmbed,
   embedStallOverlayVisible,
   embedStallShouldAutoRetry,
   embedTestPanelVisible,
@@ -87,10 +88,12 @@ export function PlayerEmbedSurface({
     : null;
   const testPanel = embedTestPanelVisible({ requested: testRequested, isAdmin });
   const activeVariant: EmbedFrameVariant = testPanel ? variant : "default";
+  const skipProxyForSession = embedSessionPrefersDirectEmbed(filledProxySrc);
   const selected = selectEmbedFrameSrc({
     directSrc: directFrameSrc,
     proxySrc: filledProxySrc,
     activeVariant,
+    skipProxyForSession,
   });
   const frameSrc = selected.src;
   const mixedBlocked =
@@ -301,14 +304,8 @@ export function PlayerEmbedSurface({
             title="Embed playback"
             loading="eager"
             className="absolute inset-0 z-[20] h-full w-full border-0 bg-black"
-            sandbox="allow-scripts allow-same-origin allow-presentation"
-            referrerPolicy="no-referrer"
-            {...(activeVariant === "default"
-              ? {}
-              : {
-                  sandbox: frameAttrs.sandbox,
-                  referrerPolicy: frameAttrs.referrerPolicy,
-                })}
+            {...(frameAttrs.sandbox ? { sandbox: frameAttrs.sandbox } : {})}
+            referrerPolicy={frameAttrs.referrerPolicy}
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
             onLoad={() => {
@@ -385,6 +382,20 @@ export function PlayerEmbedSurface({
                     Try another source
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  data-embed-stall-open-tab=""
+                  onClick={() => {
+                    try {
+                      window.open(directFrameSrc, "_blank", "noopener,noreferrer");
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15"
+                >
+                  Open in new tab
+                </button>
                 <button
                   type="button"
                   onClick={onBack}

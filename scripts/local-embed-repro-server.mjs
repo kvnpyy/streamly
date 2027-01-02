@@ -82,6 +82,41 @@ function handler(req, res) {
     res.end(embedHtml(pathname, { gated: true, gateOk: true }));
     return;
   }
+  if (pathname.startsWith("/embed/cf-challenge/")) {
+    const sfd = (req.headers["sec-fetch-dest"] || "").toLowerCase();
+    const browserLike =
+      sfd === "iframe" ||
+      sfd === "document" ||
+      sfd === "nested-navigate" ||
+      Boolean(req.headers["upgrade-insecure-requests"]);
+    if (!browserLike) {
+      res.writeHead(403, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        "<html><head><title>403 Forbidden</title></head><body><h1>403 Forbidden</h1><center>nginx/1.28.3 (Ubuntu)</center></body></html>"
+      );
+      return;
+    }
+    const cookies = parseCookieHeader(req.headers.cookie);
+    if (cookies.cf_ok !== "1") {
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Checking</title></head><body><script>document.cookie="cf_ok=1; path=/";setTimeout(function(){location.reload();},400);</script><p>Checking your browser…</p></body></html>`
+      );
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(embedHtml(pathname, { gated: true, gateOk: true }));
+    return;
+  }
   if (pathname.startsWith("/embed/stall/")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     res.end(embedHtml(pathname, { withProgress: false }));

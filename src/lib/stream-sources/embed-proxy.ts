@@ -329,6 +329,56 @@ export function shouldLogEmbedProxyUpstreamStatus(status: number): boolean {
   return status < 200 || status >= 400;
 }
 
+/** Top-level embed HTML that the VPS cannot load (Cloudflare / edge refusal). */
+export function isEmbedProxyPageChallengeRefusal(input: {
+  upstreamStatus: number;
+  pathKind: EmbedProxyPathKind;
+  contentType: string;
+  cfMitigated: string | null;
+}): boolean {
+  if (input.pathKind !== "page") return false;
+  const mitigated = (input.cfMitigated ?? "").trim().toLowerCase();
+  if (mitigated === "challenge") return true;
+  const ct = input.contentType.toLowerCase();
+  if (input.upstreamStatus === 403 && ct.includes("text/html")) return true;
+  return false;
+}
+
+export function buildEmbedProxyDirectHandoffHtml(
+  sourceId: string,
+  directUrl: string
+): string {
+  const key = `streamly_embed_direct:${sourceId}`;
+  const safeKey = JSON.stringify(key);
+  const safeUrl = JSON.stringify(directUrl);
+  return [
+    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Loading</title></head>",
+    "<body><script>",
+    `try{sessionStorage.setItem(${safeKey},"1");}catch(e){}`,
+    `location.replace(${safeUrl});`,
+    "</script></body></html>",
+  ].join("");
+}
+
+export function logEmbedProxyDirectHandoff(input: {
+  userId: string;
+  tokenHash: string;
+  upstreamStatus: number;
+  pathKind: EmbedProxyPathKind;
+}): void {
+  console.warn(
+    JSON.stringify(
+      redactSource({
+        event: "embed_proxy_direct_handoff",
+        userId: input.userId,
+        tokenHash: input.tokenHash,
+        upstreamStatus: input.upstreamStatus,
+        pathKind: input.pathKind,
+      })
+    )
+  );
+}
+
 export function logEmbedProxyUpstreamResponse(input: {
   userId: string;
   tokenHash: string;

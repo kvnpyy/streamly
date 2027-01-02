@@ -36,6 +36,8 @@ import {
   rewriteProxiedHtml,
   rewriteProxiedJs,
   rewriteProxiedM3u8,
+  buildEmbedProxyDirectHandoffHtml,
+  isEmbedProxyPageChallengeRefusal,
   shouldLogEmbedProxyUpstreamStatus,
   verifyEmbedProxyToken,
 } from "@/lib/stream-sources/embed-proxy";
@@ -78,6 +80,36 @@ function makeProxyRequest(
   headers.set("host", host);
   return new NextRequest(url, { method: "GET", headers });
 }
+
+describe("embed-proxy challenge refusal detection", () => {
+  it("detects nginx-style html 403 on page paths", () => {
+    expect(
+      isEmbedProxyPageChallengeRefusal({
+        upstreamStatus: 403,
+        pathKind: "page",
+        contentType: "text/html; charset=utf-8",
+        cfMitigated: null,
+      })
+    ).toBe(true);
+    expect(
+      isEmbedProxyPageChallengeRefusal({
+        upstreamStatus: 403,
+        pathKind: "_ext",
+        contentType: "text/html",
+        cfMitigated: null,
+      })
+    ).toBe(false);
+  });
+
+  it("builds session handoff markup without echoing upstream error bodies", () => {
+    const html = buildEmbedProxyDirectHandoffHtml(
+      "src-1",
+      "https://embed.example.test/embed/movie/550"
+    );
+    expect(html).toContain("streamly_embed_direct:src-1");
+    expect(html).not.toContain("403 Forbidden");
+  });
+});
 
 describe("embed-proxy token and redaction", () => {
   it("creates an opaque token without leaking any source URL or host", () => {
@@ -184,13 +216,16 @@ describe("embed-proxy token and redaction", () => {
       makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
     expect(shouldLogEmbedProxyUpstreamStatus(403)).toBe(true);
     expect(shouldLogEmbedProxyUpstreamStatus(302)).toBe(false);
 
     const logged = warnSpy.mock.calls
       .map((c) => c[0])
-      .find((line) => typeof line === "string" && line.includes("embed_proxy_upstream"));
+      .find(
+        (line) =>
+          typeof line === "string" && line.includes("embed_proxy_direct_handoff")
+      );
     expect(logged).toBeDefined();
     const parsed = JSON.parse(String(logged));
     expect(parsed.upstreamStatus).toBe(403);
@@ -412,6 +447,54 @@ describe("embed-proxy route gating", () => {
     expect(second.status).toBe(200);
     const hop2Headers = fetchSpy.mock.calls[1]?.[1]?.headers as Headers;
     expect(hop2Headers.get("cookie")).toBe("gate=1");
+    fetchSpy.mockRestore();
+  });
+
+  it("hands off to direct embed URL when upstream returns a page-level 403 HTML refusal", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        "<html><head><title>403 Forbidden</title></head><body><h1>403 Forbidden</h1><center>nginx/1.28.3 (Ubuntu)</center></body></html>",
+        {
+          status: 403,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }
+      )
+    );
+
+    const res = await GET(
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
+      { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain("nginx/1.28.3");
+    expect(body).toContain("streamly_embed_direct:src-1");
+    expect(body).toContain("https://embed.example.test/embed/movie/550");
+    expect(body).toContain("location.replace");
+    fetchSpy.mockRestore();
+  });
+
+  it("hands off when Cloudflare marks the response cf-mitigated: challenge", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html><body>cf</body></html>", {
+        status: 503,
+        headers: {
+          "content-type": "text/html",
+          "cf-mitigated": "challenge",
+        },
+      })
+    );
+
+    const res = await GET(
+      makeProxyRequest(token, "embed/movie/550", { ua: DESKTOP_UA }),
+      { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("location.replace");
+    expect(body).toContain("embed.example.test");
     fetchSpy.mockRestore();
   });
 
