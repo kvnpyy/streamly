@@ -44,7 +44,7 @@ import {
 } from "@/lib/live-catalog-server-cache";
 import { materializeLiveCatalogStreams } from "@/lib/live-catalog-stream-map";
 import { collectRegionalChannelSample } from "@/lib/live-regional-channel-sample";
-import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
+import { streamIdsForCatalogCategory } from "@/lib/live-catalog-server-cache";
 import { liveCatalogDiskKey } from "@/lib/xtream-catalog-disk-cache";
 import type { TvRegion } from "@/lib/geo-continent";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
@@ -137,7 +137,7 @@ function collectRegionalStreams(
 
   for (const cat of categories.slice(0, MAX_CATEGORIES_SAMPLE)) {
     const catId = String(cat.category_id);
-    const ids = lookupStreamIdsForCategory(index, catId) ?? [];
+    const ids = streamIdsForCatalogCategory(streamSource, catId);
     const streams = materializeLiveCatalogStreams(
       streamSource,
       ids,

@@ -8,8 +8,8 @@ import { getShelfCategoriesForRegion } from "@/lib/live-catalog-shelf-category-c
 import {
   catalogStreamLookup,
   getCachedLiveCatalogEntry,
+  streamIdsForCatalogCategory,
 } from "@/lib/live-catalog-server-cache";
-import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import { liveCatalogDiskKey } from "@/lib/xtream-catalog-disk-cache";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
       const catId = String(category.category_id);
       if (!categoryPassesRegionGate(category.category_name, region)) continue;
 
-      const ids = lookupStreamIdsForCategory(index, catId) ?? [];
+      const ids = streamIdsForCatalogCategory(entry, catId);
       if (!ids.length) continue;
 
       const preview = collectRegionalShelfPreview(

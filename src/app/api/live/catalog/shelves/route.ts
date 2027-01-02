@@ -6,8 +6,8 @@ import type { TvRegion } from "@/lib/geo-continent";
 import {
   catalogStreamLookup,
   getCachedLiveCatalogEntry,
+  streamIdsForCatalogCategory,
 } from "@/lib/live-catalog-server-cache";
-import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import type { ShelfPreviewPayload } from "@/lib/live-catalog-shelves";
 import type { Category } from "@/lib/xtream-types";
 import { NextRequest, NextResponse } from "next/server";
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const entry = await getCachedLiveCatalogEntry(creds);
-    const { bundle, index } = entry;
+    const { bundle } = entry;
     const byId = catalogStreamLookup(entry);
     const counts = bundle.countByCategoryId ?? {};
     const shelves: Record<string, ShelfPreviewPayload> = {};
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
       if (!category) continue;
       if (!categoryPassesRegionGate(category.category_name, region)) continue;
 
-      const ids = lookupStreamIdsForCategory(index, catId) ?? [];
+      const ids = streamIdsForCatalogCategory(entry, catId);
       if (!ids.length) continue;
 
       const streams = collectRegionalShelfPreview(

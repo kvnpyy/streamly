@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   materializeM3uLiveStream,
   m3uCatalogStreamCount,
+  lookupM3uStreamIdsForCategory,
 } from "@/lib/m3u-compact-catalog";
 import {
   buildM3uLiveCatalogFromStream,
@@ -35,6 +36,9 @@ describe("buildM3uLiveCatalogFromStream", () => {
       "News",
       "Sports",
     ]);
+    const newsId = String(columns.categories.find((c) => c.category_name === "News")!.category_id);
+    expect(lookupM3uStreamIdsForCategory(columns, newsId)).toEqual([1]);
+    expect(lookupM3uStreamIdsForCategory(columns, "missing")).toEqual([]);
   });
 
   it("skips VOD-looking entries", async () => {

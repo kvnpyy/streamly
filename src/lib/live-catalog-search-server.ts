@@ -10,7 +10,9 @@ import type { LiveStream } from "@/lib/xtream-types";
 import { looksAdult } from "@/lib/utils";
 import type { LiveCatalogBundle } from "@/lib/xtream";
 import {
+  lookupM3uStreamIdsForCategory,
   materializeM3uLiveStream,
+  m3uCatalogStreamCount,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
 
@@ -123,7 +125,9 @@ export function streamsInScope(
   const catNames = categoryNameById(bundle.categories);
 
   if (categoryId !== "all") {
-    const ids = lookupStreamIdsForCategory(index, String(categoryId)) ?? [];
+    const ids = source.m3uColumns
+      ? lookupM3uStreamIdsForCategory(source.m3uColumns, String(categoryId))
+      : (lookupStreamIdsForCategory(index, String(categoryId)) ?? []);
     const out: LiveStream[] = [];
     for (const id of ids) {
       const s = lookupCatalogStream(source, id);
@@ -134,13 +138,18 @@ export function streamsInScope(
     return out;
   }
 
-  if (tvRegion !== "All" && index && Object.keys(index).length > 0) {
+  if (
+    tvRegion !== "All" &&
+    (source.m3uColumns || (index && Object.keys(index).length > 0))
+  ) {
     const out: LiveStream[] = [];
     const seen = new Set<number>();
     for (const cat of bundle.categories ?? []) {
       const catId = String(cat.category_id);
       if (allowedCategoryIds && !allowedCategoryIds.has(catId)) continue;
-      const ids = lookupStreamIdsForCategory(index, catId) ?? [];
+      const ids = source.m3uColumns
+        ? lookupM3uStreamIdsForCategory(source.m3uColumns, catId)
+        : (lookupStreamIdsForCategory(index, catId) ?? []);
       for (const id of ids) {
         if (seen.has(id)) continue;
         const s = lookupCatalogStream(source, id);
@@ -162,6 +171,19 @@ export function streamsInScope(
   }
 
   const out: LiveStream[] = [];
+  if (source.m3uColumns) {
+    const n = m3uCatalogStreamCount(source.m3uColumns);
+    for (let i = 0; i < n; i++) {
+      const id = i + 1;
+      const s = lookupCatalogStream(source, id);
+      if (!s) continue;
+      if (allowedCategoryIds && !allowedCategoryIds.has(String(s.category_id))) {
+        continue;
+      }
+      out.push(s);
+    }
+    return out;
+  }
   for (const ids of Object.values(index)) {
     if (!ids?.length) continue;
     for (const id of ids) {

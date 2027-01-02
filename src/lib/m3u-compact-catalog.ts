@@ -335,6 +335,29 @@ export function m3uPathAt(columns: M3uCatalogColumnsV1, row: number): string {
   return utf8At(columns.paths, columns.pathOff, row);
 }
 
+/** Scan category column — avoids retaining a full id index in memory for plain M3U. */
+export function lookupM3uStreamIdsForCategory(
+  columns: M3uCatalogColumnsV1,
+  categoryId: string
+): number[] {
+  const key = String(categoryId);
+  let catRow = -1;
+  for (let i = 0; i < columns.categories.length; i++) {
+    const cid = String(columns.categories[i]!.category_id);
+    if (cid === key || cid === String(Number(key))) {
+      catRow = i;
+      break;
+    }
+  }
+  if (catRow < 0) return [];
+  const out: number[] = [];
+  const n = m3uCatalogStreamCount(columns);
+  for (let i = 0; i < n; i++) {
+    if (columns.cat[i] === catRow) out.push(i + 1);
+  }
+  return out;
+}
+
 export function buildM3uStreamIndex(
   columns: M3uCatalogColumnsV1
 ): Record<string, number[]> {

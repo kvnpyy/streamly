@@ -1,10 +1,9 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 import { XTREAM_CATALOG_CACHE_MAX_AGE_SEC } from "@/lib/xtream-catalog-cache";
 import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { iptvPlaylistCacheKey } from "@/lib/iptv-playlist-cache-key";
-import { buildM3uStreamIndex } from "@/lib/m3u-compact-catalog";
 import {
   decodeM3uCatalogDiskFile,
   encodeM3uCatalogDiskFile,
@@ -79,7 +78,6 @@ async function readLegacyJsonM3uBundle(
           categories: cols.categories,
           streams: [],
           countByCategoryId: cols.countByCategoryId,
-          streamIdsByCategory: buildM3uStreamIndex(cols),
           m3uStreamUrlPrefix: cols.m3uStreamUrlPrefix,
           m3uColumns: cols,
         };
@@ -114,7 +112,6 @@ export async function readLiveCatalogDisk(
         categories: columns.categories,
         streams: [],
         countByCategoryId,
-        streamIdsByCategory: buildM3uStreamIndex(columns),
         m3uStreamUrlPrefix: columns.m3uStreamUrlPrefix,
         m3uColumns: columns,
       };
@@ -123,6 +120,14 @@ export async function readLiveCatalogDisk(
     // fall through to legacy JSON
   }
   return readLegacyJsonM3uBundle(key, nowMs, opts);
+}
+
+/** Remove on-disk live catalog for a cache key (`.m3ubin` and legacy `.json`). */
+export async function deleteLiveCatalogDiskFiles(key: string): Promise<void> {
+  await Promise.allSettled([
+    unlink(m3uBinFilePath(key)).catch(() => {}),
+    unlink(jsonFilePath(key)).catch(() => {}),
+  ]);
 }
 
 export async function writeLiveCatalogDisk(

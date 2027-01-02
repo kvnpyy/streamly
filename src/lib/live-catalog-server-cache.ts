@@ -1,16 +1,19 @@
 import {
-  buildM3uStreamIndex,
+  lookupM3uStreamIdsForCategory,
   materializeM3uLiveStream,
+  m3uCatalogStreamCount,
+  type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
+import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import {
   liveCatalogTotalStreams,
   materializeLiveCatalogStreams,
   streamByIdMapForCatalog,
 } from "@/lib/live-catalog-stream-map";
 import { buildStreamIdsByCategory } from "@/lib/live-stream-index";
-import type { M3uCatalogColumnsV1 } from "@/lib/m3u-compact-catalog";
 import type { LiveCatalogBundle } from "@/lib/xtream";
 import {
+  deleteLiveCatalogDiskFiles,
   liveCatalogDiskKey,
   readLiveCatalogDisk,
   writeLiveCatalogDisk,
@@ -41,13 +44,12 @@ function bundleFromDisk(
     categories: disk.categories,
     streams: disk.streams,
     countByCategoryId: disk.countByCategoryId,
-    streamIdsByCategory:
-      disk.streamIdsByCategory ??
-      (disk.m3uColumns
-        ? buildM3uStreamIndex(disk.m3uColumns)
-        : disk.streams.length
+    streamIdsByCategory: disk.m3uColumns
+      ? undefined
+      : (disk.streamIdsByCategory ??
+        (disk.streams.length
           ? buildStreamIdsByCategory(disk.streams)
-          : undefined),
+          : undefined)),
     m3uStreamUrlPrefix:
       disk.m3uStreamUrlPrefix ?? disk.m3uColumns?.m3uStreamUrlPrefix,
     m3uColumns: disk.m3uColumns,
@@ -60,7 +62,7 @@ function normalizeBundle(bundle: LiveCatalogBundle): CacheEntry {
     Object.keys(bundle.streamIdsByCategory).length > 0
       ? bundle.streamIdsByCategory
       : bundle.m3uColumns
-        ? buildM3uStreamIndex(bundle.m3uColumns)
+        ? {}
         : bundle.streams.length
           ? buildStreamIdsByCategory(bundle.streams)
           : {};
@@ -154,6 +156,70 @@ export function catalogStreamLookup(
 }
 
 export { liveCatalogTotalStreams };
+
+export function streamIdsForCatalogCategory(
+  entry: LiveCatalogCacheEntry,
+  categoryId: string
+): number[] {
+  if (entry.m3uColumns) {
+    return lookupM3uStreamIdsForCategory(entry.m3uColumns, categoryId);
+  }
+  return lookupStreamIdsForCategory(entry.index, categoryId) ?? [];
+}
+
+export function streamIdsForCatalogAll(
+  entry: LiveCatalogCacheEntry,
+  limit: number,
+  allowedCategoryIds?: ReadonlySet<string>
+): number[] {
+  if (entry.m3uColumns) {
+    return m3uStreamIdsAll(entry.m3uColumns, limit, allowedCategoryIds);
+  }
+  const { index } = entry;
+  const out: number[] = [];
+  for (const [catId, ids] of Object.entries(index)) {
+    if (!ids?.length) continue;
+    if (allowedCategoryIds && !allowedCategoryIds.has(String(catId))) continue;
+    for (let i = 0; i < ids.length && out.length < limit; i++) {
+      out.push(ids[i]!);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function m3uStreamIdsAll(
+  columns: M3uCatalogColumnsV1,
+  limit: number,
+  allowedCategoryIds?: ReadonlySet<string>
+): number[] {
+  const out: number[] = [];
+  const n = m3uCatalogStreamCount(columns);
+  for (let i = 0; i < n && out.length < limit; i++) {
+    if (allowedCategoryIds) {
+      const catIdx = columns.cat[i]!;
+      const catId = String(columns.categories[catIdx]!.category_id);
+      if (!allowedCategoryIds.has(catId)) continue;
+    }
+    out.push(i + 1);
+  }
+  return out;
+}
+
+export function evictLiveCatalogMemoryCache(
+  creds: IptvPlaylistCredentials
+): void {
+  cache.delete(liveCatalogDiskKey(creds));
+}
+
+/** Drop in-memory and on-disk cached catalog for this playlist (delete / URL change). */
+export async function purgeLiveCatalogCacheForPlaylist(
+  creds: IptvPlaylistCredentials
+): Promise<void> {
+  const key = liveCatalogDiskKey(creds);
+  evictLiveCatalogMemoryCache(creds);
+  await deleteLiveCatalogDiskFiles(key);
+}
 
 /**
  * In-memory live catalog for API routes — avoids re-reading and re-parsing the

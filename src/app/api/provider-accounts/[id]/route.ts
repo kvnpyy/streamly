@@ -20,6 +20,7 @@ import {
   isPlainM3uPlaylistCredentials,
   normalizeIptvPlaylistCredentials,
 } from "@/lib/iptv-provider-creds";
+import { purgeLiveCatalogCacheForPlaylist } from "@/lib/live-catalog-server-cache";
 import { verifyIptvPlaylistCredentials } from "@/lib/iptv-playlist-server";
 import { recordIptvApiError } from "@/lib/iptv-api-error-metrics";
 import { and, eq } from "drizzle-orm";
@@ -204,6 +205,7 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx) {
 
   let accountResponse;
   if (credsChanged) {
+    await purgeLiveCatalogCacheForPlaylist(existingCreds);
     const verified = await verifyIptvPlaylistCredentials(nextCreds);
     if (!verified.ok) {
       recordIptvApiError("provider_verify_failed");
@@ -293,16 +295,29 @@ export async function DELETE(_req: NextRequest, ctx: RouteCtx) {
   }
   const { id } = await ctx.params;
 
-  const rows = await getDb()
-    .delete(iptvProviderAccounts)
+  const existing = await getDb()
+    .select()
+    .from(iptvProviderAccounts)
     .where(
       and(eq(iptvProviderAccounts.id, id), eq(iptvProviderAccounts.userId, uid))
     )
-    .returning({ id: iptvProviderAccounts.id });
-
-  if (!rows.length) {
+    .limit(1);
+  const row = existing[0];
+  if (!row) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  const existingCreds = decryptProviderCredentials(uid, id, row.payload);
+  if (existingCreds) {
+    await purgeLiveCatalogCacheForPlaylist(existingCreds);
+  }
+
+  await getDb()
+    .delete(iptvProviderAccounts)
+    .where(
+      and(eq(iptvProviderAccounts.id, id), eq(iptvProviderAccounts.userId, uid))
+    );
+
   await clearUserActiveIptvProviderIfMatches(uid, id);
   return NextResponse.json({ ok: true });
 }

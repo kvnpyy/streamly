@@ -356,6 +356,9 @@ async function fetchLiveCatalogBundle(
   signal?: AbortSignal
 ): Promise<LiveCatalogBundle> {
   const headers: Record<string, string> = iptvPlaylistRequestHeaders(c);
+  if (isPlainM3uPlaylistCredentials(c)) {
+    headers["x-live-catalog-slim"] = "1";
+  }
   const res = await fetch("/api/live/catalog", {
     method: "GET",
     headers,
