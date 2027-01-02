@@ -4,6 +4,11 @@ import {
   m3uCatalogStreamCount,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
+import { m3uColumnStoreByteLength } from "@/lib/m3u-column-binary";
+import {
+  cancelLiveCatalogInflightBuild,
+  fetchLiveCatalogForPlaylistDeduped,
+} from "@/lib/live-catalog-fetch-inflight";
 import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import {
   liveCatalogTotalStreams,
@@ -18,7 +23,6 @@ import {
   readLiveCatalogDisk,
   writeLiveCatalogDisk,
 } from "@/lib/xtream-catalog-disk-cache";
-import { fetchLiveCatalogForPlaylist } from "@/lib/iptv-playlist-server";
 import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import type { LiveStream } from "@/lib/xtream-types";
 
@@ -33,8 +37,40 @@ export type LiveCatalogCacheEntry = {
 type CacheEntry = LiveCatalogCacheEntry;
 
 const TTL_MS = 180_000;
+/** Retain at most one in-memory live catalog (~20–50MB plain M3U columns). */
+const MAX_MEMORY_CACHE_BYTES = 56 * 1024 * 1024;
 const cache = new Map<string, CacheEntry>();
 const refreshingKeys = new Set<string>();
+const inflightEntry = new Map<string, Promise<LiveCatalogCacheEntry>>();
+
+function cacheEntryBytes(entry: LiveCatalogCacheEntry): number {
+  if (entry.m3uColumns) return m3uColumnStoreByteLength(entry.m3uColumns);
+  let n = 0;
+  for (const s of entry.bundle.streams) {
+    n +=
+      64 +
+      String(s.name).length * 2 +
+      String(s.direct_source ?? "").length * 2;
+  }
+  return n;
+}
+
+function setMemoryCacheEntry(key: string, entry: LiveCatalogCacheEntry): void {
+  entry.at = Date.now();
+  cache.set(key, entry);
+  for (const k of [...cache.keys()]) {
+    if (k !== key) cache.delete(k);
+  }
+  let bytes = cacheEntryBytes(entry);
+  while (bytes > MAX_MEMORY_CACHE_BYTES && cache.size > 1) {
+    const oldest = [...cache.entries()]
+      .filter(([k]) => k !== key)
+      .sort((a, b) => a[1].at - b[1].at)[0];
+    if (!oldest) break;
+    cache.delete(oldest[0]);
+    bytes = [...cache.values()].reduce((s, e) => s + cacheEntryBytes(e), 0);
+  }
+}
 
 function bundleFromDisk(
   disk: Awaited<ReturnType<typeof readLiveCatalogDisk>>
@@ -92,23 +128,16 @@ function normalizeBundle(bundle: LiveCatalogBundle): CacheEntry {
   };
 }
 
-function trimCacheIfNeeded() {
-  if (cache.size <= 4) return;
-  const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-  if (oldest) cache.delete(oldest[0]);
-}
-
 function refreshLiveCatalogInBackground(
   creds: IptvPlaylistCredentials,
   key: string
 ) {
   if (refreshingKeys.has(key)) return;
   refreshingKeys.add(key);
-  void fetchLiveCatalogForPlaylist(creds)
+  void fetchLiveCatalogForPlaylistDeduped(creds, key)
     .then((bundle) => {
       void writeLiveCatalogDisk(key, bundle).catch(() => {});
-      cache.set(key, normalizeBundle(bundle));
-      trimCacheIfNeeded();
+      setMemoryCacheEntry(key, normalizeBundle(bundle));
     })
     .catch(() => {})
     .finally(() => {
@@ -209,7 +238,10 @@ function m3uStreamIdsAll(
 export function evictLiveCatalogMemoryCache(
   creds: IptvPlaylistCredentials
 ): void {
-  cache.delete(liveCatalogDiskKey(creds));
+  const key = liveCatalogDiskKey(creds);
+  cache.delete(key);
+  inflightEntry.delete(key);
+  cancelLiveCatalogInflightBuild(key);
 }
 
 /** Drop in-memory and on-disk cached catalog for this playlist (delete / URL change). */
@@ -219,6 +251,35 @@ export async function purgeLiveCatalogCacheForPlaylist(
   const key = liveCatalogDiskKey(creds);
   evictLiveCatalogMemoryCache(creds);
   await deleteLiveCatalogDiskFiles(key);
+}
+
+async function loadLiveCatalogCacheEntry(
+  creds: IptvPlaylistCredentials,
+  key: string
+): Promise<LiveCatalogCacheEntry> {
+  const now = Date.now();
+  const diskHit = await readLiveCatalogDisk(key);
+  const freshBundle = bundleFromDisk(diskHit);
+  if (freshBundle) {
+    const entry = normalizeBundle(freshBundle);
+    setMemoryCacheEntry(key, entry);
+    return entry;
+  }
+
+  const staleDisk = await readLiveCatalogDisk(key, now, { allowStale: true });
+  const staleBundle = bundleFromDisk(staleDisk);
+  if (staleBundle) {
+    const entry = normalizeBundle(staleBundle);
+    setMemoryCacheEntry(key, entry);
+    refreshLiveCatalogInBackground(creds, key);
+    return entry;
+  }
+
+  const bundle = await fetchLiveCatalogForPlaylistDeduped(creds, key);
+  void writeLiveCatalogDisk(key, bundle).catch(() => {});
+  const entry = normalizeBundle(bundle);
+  setMemoryCacheEntry(key, entry);
+  return entry;
 }
 
 /**
@@ -233,31 +294,16 @@ export async function getCachedLiveCatalogEntry(
   const hit = cache.get(key);
   if (hit && now - hit.at < TTL_MS) return hit;
 
-  const diskHit = await readLiveCatalogDisk(key);
-  const freshBundle = bundleFromDisk(diskHit);
-  if (freshBundle) {
-    const entry = normalizeBundle(freshBundle);
-    cache.set(key, entry);
-    return entry;
-  }
+  const pending = inflightEntry.get(key);
+  if (pending) return pending;
 
-  const staleDisk = await readLiveCatalogDisk(key, now, { allowStale: true });
-  const staleBundle = bundleFromDisk(staleDisk);
-  if (staleBundle) {
-    const entry = normalizeBundle(staleBundle);
-    cache.set(key, entry);
-    refreshLiveCatalogInBackground(creds, key);
-    return entry;
-  }
-
-  try {
-    const bundle = await fetchLiveCatalogForPlaylist(creds);
-    void writeLiveCatalogDisk(key, bundle).catch(() => {});
-    const entry = normalizeBundle(bundle);
-    cache.set(key, entry);
-    trimCacheIfNeeded();
-    return entry;
-  } catch {
-    throw new Error("Could not load live catalog.");
-  }
+  const load = loadLiveCatalogCacheEntry(creds, key)
+    .catch(() => {
+      throw new Error("Could not load live catalog.");
+    })
+    .finally(() => {
+      if (inflightEntry.get(key) === load) inflightEntry.delete(key);
+    });
+  inflightEntry.set(key, load);
+  return load;
 }

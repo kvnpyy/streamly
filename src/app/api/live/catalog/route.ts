@@ -4,7 +4,6 @@ import { xtreamCatalogCacheControlHeader } from "@/lib/xtream-catalog-cache";
 import { expandLiveCatalogBundleForClient } from "@/lib/m3u-playlist-client-expand";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
-import { writeHeapSnapshot } from "node:v8";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,11 +21,6 @@ export async function GET(req: NextRequest) {
 
   try {
     const entry = await getCachedLiveCatalogEntry(creds);
-    if (process.env.STREAM_M3U_HEAP_SNAPSHOT === "1") {
-      writeHeapSnapshot(
-        `.cache/m3u-heap/next-catalog-cold-${Date.now()}.heapsnapshot`
-      );
-    }
     const body = expandLiveCatalogBundleForClient(
       liveCatalogClientJsonBody(entry, { slim })
     );

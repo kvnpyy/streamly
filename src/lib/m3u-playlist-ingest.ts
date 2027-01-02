@@ -8,12 +8,21 @@ import type { LiveCatalogBundle } from "@/lib/xtream";
 import http from "node:http";
 import https from "node:https";
 import { Readable } from "node:stream";
+import {
+  m3uPrefixLooksValid,
+  M3U_VERIFY_PREFIX_BYTES,
+  readM3uPlaylistBytesWithLimit,
+} from "@/lib/m3u-playlist-verify";
 import { fetchXtreamPanelWithRetry } from "@/lib/xtream-upstream-fetch";
 
 const M3U_UA =
   "Mozilla/5.0 (compatible; Streamly/1.0; +https://streamly.app)";
 
-const VERIFY_RANGE_BYTES = 65_536;
+export type M3uNodePlaylistStream = {
+  stream: Readable;
+  contentLength: number | null;
+  destroy: () => void;
+};
 
 export async function fetchM3uPlaylistResponse(
   playlistUrl: string,
@@ -38,59 +47,80 @@ export async function fetchM3uPlaylistResponse(
   return res;
 }
 
-const STREAM_HIGH_WATER_MARK = 64 * 1024;
+function parseContentLength(
+  raw: string | string[] | undefined
+): number | null {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  if (!v) return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+}
 
-function bodyToNodeStream(body: ReadableStream<Uint8Array>): Readable {
-  return Readable.fromWeb(body as import("stream/web").ReadableStream, {
-    highWaterMark: STREAM_HIGH_WATER_MARK,
+function openM3uPlaylistNodeStream(
+  playlistUrl: string,
+  signal?: AbortSignal
+): Promise<M3uNodePlaylistStream> {
+  return new Promise((resolve, reject) => {
+    const start = (url: string, redirectsLeft: number) => {
+      let req: http.ClientRequest | null = null;
+      let res: import("node:http").IncomingMessage | null = null;
+      const destroy = () => {
+        res?.destroy();
+        req?.destroy();
+      };
+      const u = new URL(url);
+      const lib = u.protocol === "https:" ? https : http;
+      req = lib.request(
+        u,
+        {
+          method: "GET",
+          headers: {
+            "User-Agent": M3U_UA,
+            Accept: "application/vnd.apple.mpegurl, audio/mpegurl, */*",
+          },
+        },
+        (incoming) => {
+          res = incoming;
+          res.socket?.setNoDelay(true);
+          if (
+            res.statusCode &&
+            res.statusCode >= 300 &&
+            res.statusCode < 400 &&
+            res.headers.location &&
+            redirectsLeft > 0
+          ) {
+            res.resume();
+            destroy();
+            start(new URL(res.headers.location, url).href, redirectsLeft - 1);
+            return;
+          }
+          if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+            res.resume();
+            reject(new Error(`M3U playlist HTTP ${res.statusCode ?? "error"}`));
+            return;
+          }
+          const contentLength = parseContentLength(res.headers["content-length"]);
+          signal?.addEventListener("abort", destroy, { once: true });
+          resolve({
+            stream: res,
+            contentLength,
+            destroy,
+          });
+        }
+      );
+      req.on("error", reject);
+      signal?.addEventListener("abort", () => req?.destroy(), { once: true });
+      req.end();
+    };
+    start(playlistUrl, 4);
   });
 }
 
-function fetchM3uPlaylistNodeStream(
-  playlistUrl: string,
-  signal?: AbortSignal
-): Promise<Readable> {
-  return new Promise((resolve, reject) => {
-    const u = new URL(playlistUrl);
-    const lib = u.protocol === "https:" ? https : http;
-    const req = lib.request(
-      u,
-      {
-        method: "GET",
-        headers: {
-          "User-Agent": M3U_UA,
-          Accept: "application/vnd.apple.mpegurl, audio/mpegurl, */*",
-        },
-      },
-      (res) => {
-        res.socket?.setNoDelay(true);
-        if (
-          res.statusCode &&
-          res.statusCode >= 300 &&
-          res.statusCode < 400 &&
-          res.headers.location
-        ) {
-          res.resume();
-          void fetchM3uPlaylistNodeStream(
-            new URL(res.headers.location, playlistUrl).href,
-            signal
-          )
-            .then(resolve)
-            .catch(reject);
-          return;
-        }
-        if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
-          res.resume();
-          reject(new Error(`M3U playlist HTTP ${res.statusCode ?? "error"}`));
-          return;
-        }
-        resolve(res);
-      }
-    );
-    req.on("error", reject);
-    signal?.addEventListener("abort", () => req.destroy(), { once: true });
-    req.end();
-  });
+function expectedLiveEntriesFromContentLength(
+  contentLength: number | null
+): number | undefined {
+  if (contentLength == null || contentLength < 256) return undefined;
+  return Math.min(500_000, Math.ceil(contentLength / 200));
 }
 
 function bundleFromColumns(columns: M3uCatalogColumnsV1): LiveCatalogBundle {
@@ -127,44 +157,48 @@ export async function fetchLiveCatalogFromM3uPlaylist(
   opts?: { signal?: AbortSignal }
 ): Promise<LiveCatalogBundle> {
   const signal = opts?.signal;
-  const nodeStream = await fetchM3uPlaylistNodeStream(playlistUrl, signal);
-  const built = await buildLiveCatalogFromM3uBodyStream(nodeStream, { signal });
-  if (built.stats.liveCount < 1) {
-    throw new Error("No live channels found in the M3U playlist.");
+  const opened = await openM3uPlaylistNodeStream(playlistUrl, signal);
+  try {
+    const built = await buildLiveCatalogFromM3uBodyStream(opened.stream, {
+      signal,
+      expectedLiveEntries: expectedLiveEntriesFromContentLength(
+        opened.contentLength
+      ),
+    });
+    if (built.stats.liveCount < 1) {
+      throw new Error("No live channels found in the M3U playlist.");
+    }
+    return bundleFromColumns(built.columns);
+  } finally {
+    opened.destroy();
   }
-  return bundleFromColumns(built.columns);
 }
 
 export async function verifyPlainM3uPlaylistUrl(
   playlistUrl: string,
   signal?: AbortSignal
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  let res: Response;
+  let prefix: Buffer;
   try {
-    res = await fetchM3uPlaylistResponse(playlistUrl, signal, {
-      range: `bytes=0-${VERIFY_RANGE_BYTES - 1}`,
-    });
-    if (res.status === 416 || res.status === 404 || !res.ok) {
-      res = await fetchM3uPlaylistResponse(playlistUrl, signal);
+    prefix = await readM3uPlaylistBytesWithLimit(
+      playlistUrl,
+      M3U_VERIFY_PREFIX_BYTES,
+      signal,
+      { range: true }
+    );
+    if (!m3uPrefixLooksValid(prefix)) {
+      prefix = await readM3uPlaylistBytesWithLimit(
+        playlistUrl,
+        M3U_VERIFY_PREFIX_BYTES,
+        signal,
+        { range: false }
+      );
     }
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
     return { ok: false, error: "Could not download the M3U playlist." };
   }
-  if (!res.ok) {
-    return {
-      ok: false,
-      error: `Playlist server returned HTTP ${res.status}.`,
-    };
-  }
-  if (!res.body) {
-    return { ok: false, error: "Playlist response had no body." };
-  }
-  const nodeStream = bodyToNodeStream(res.body);
-  const built = await buildLiveCatalogFromM3uBodyStream(nodeStream, {
-    signal,
-    maxLiveEntries: 1,
-  });
-  if (built.stats.liveCount < 1) {
+  if (!m3uPrefixLooksValid(prefix)) {
     return {
       ok: false,
       error: "No live channels found in the M3U playlist.",
