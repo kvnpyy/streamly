@@ -238,8 +238,13 @@ function WebLiveBrowsePagedInner({
     <div className={tvLivingRoom ? "space-y-5 py-1 tv-live-shelves" : "space-y-6 py-2"}>
         <div className="flex items-center justify-between">
           <p className="text-sm text-(--text-dim)">
-            <span className="font-medium text-(--text)">{visibleShelfCount}</span>{" "}
-            {visibleShelfCount === 1 ? "category" : "categories"} shown
+            <span className="font-medium text-(--text)">
+              {Math.min(visibleShelfCount, allShelves.length)}
+            </span>{" "}
+            {Math.min(visibleShelfCount, allShelves.length) === 1
+              ? "category"
+              : "categories"}{" "}
+            shown
             {totalCategoriesInRegion != null ? (
               <span className="text-(--text-muted)">
                 {" "}

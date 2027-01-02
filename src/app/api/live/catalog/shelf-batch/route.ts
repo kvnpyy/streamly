@@ -63,7 +63,8 @@ export async function GET(req: NextRequest) {
       region,
       bundle.categories,
       counts,
-      index
+      index,
+      (id) => streamById.get(id)
     ).filter(
       (category) =>
         (!visible || visible.has(String(category.category_id))) &&

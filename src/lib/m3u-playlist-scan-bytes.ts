@@ -1,10 +1,12 @@
 import type { M3uCatalogBuildScratch } from "@/lib/m3u-compact-catalog";
 import {
   internM3uIconFromBytes,
-  internM3uTvgCountryFromBytes,
-  internM3uTvgIdFromBytes,
   pushM3uCatalogRowBytes,
 } from "@/lib/m3u-compact-catalog";
+import {
+  ISO_INDEX_UNKNOWN,
+  resolveIsoIndexFromExtinfBytes,
+} from "@/lib/m3u-country-iso-index";
 import type { Category } from "@/lib/xtream-types";
 
 const LF = 0x0a;
@@ -347,6 +349,8 @@ export type PendingExtinf = ExtinfFields & { lineBuf: Buffer };
 
 export type M3uByteCatalogSink = {
   stats: M3uByteParseStats;
+  /** When false, skips per-channel ISO indexing (main-line parse budget). */
+  resolveChannelCountryIso?: boolean;
   scratch: M3uCatalogBuildScratch;
   categories: Category[];
   groupToCategoryIndex: Map<string, number>;
@@ -447,18 +451,16 @@ export function ingestUrlLine(
     p.tvgLogoOff,
     p.tvgLogoEnd
   );
-  const tvgIdIndex = internM3uTvgIdFromBytes(
-    sink.scratch,
-    p.lineBuf,
-    p.tvgIdOff,
-    p.tvgIdEnd
-  );
-  const tvgCountryIndex = internM3uTvgCountryFromBytes(
-    sink.scratch,
-    p.lineBuf,
-    p.tvgCountryOff,
-    p.tvgCountryEnd
-  );
+  const countryIsoIndex =
+    sink.resolveChannelCountryIso === false
+      ? ISO_INDEX_UNKNOWN
+      : resolveIsoIndexFromExtinfBytes(
+          p.lineBuf,
+          p.tvgCountryOff,
+          p.tvgCountryEnd,
+          p.tvgIdOff,
+          p.tvgIdEnd
+        );
 
   const row = {
     nameBuf: p.lineBuf,
@@ -472,8 +474,7 @@ export function ingestUrlLine(
     urlEnd: u1,
     categoryIndex,
     iconIndex,
-    tvgIdIndex,
-    tvgCountryIndex,
+    countryIsoIndex,
   };
 
   if (sink.expected > 0) {

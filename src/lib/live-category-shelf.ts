@@ -24,6 +24,26 @@ export function categoryPassesRegionGate(
   return categoryMatchesRegion(categoryName, region);
 }
 
+/** True when at least one stream in the category matches the region filter. */
+export function categoryHasRegionalStreams(
+  streamIds: number[],
+  resolveStream: (id: number) => LiveStream | undefined,
+  categoryName: string,
+  region: TvRegion
+): boolean {
+  if (!streamIds.length) return false;
+  if (region === "All") return true;
+  if (!categoryPassesRegionGate(categoryName, region)) return false;
+  const catRegion = getCategoryRegion(categoryName);
+  if (catRegion !== null && catRegion === region) return true;
+  for (const id of streamIds) {
+    const s = resolveStream(id);
+    if (!s) continue;
+    if (streamMatchesRegion(s.name, categoryName, region, s)) return true;
+  }
+  return false;
+}
+
 /**
  * Collect shelf preview tiles — scans the full category index when needed so
  * regional matches deep in large mixed lists are not missed (old cap was ~42).

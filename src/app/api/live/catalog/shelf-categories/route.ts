@@ -1,6 +1,9 @@
 import { getShelfCategoriesForRegion } from "@/lib/live-catalog-shelf-category-cache";
 import type { TvRegion } from "@/lib/geo-continent";
-import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
+import {
+  catalogStreamLookup,
+  getCachedLiveCatalogEntry,
+} from "@/lib/live-catalog-server-cache";
 import { liveCatalogDiskKey } from "@/lib/xtream-catalog-disk-cache";
 import type { Category } from "@/lib/xtream-types";
 import { NextRequest, NextResponse } from "next/server";
@@ -37,14 +40,17 @@ export async function GET(req: NextRequest) {
   );
 
   try {
-    const { bundle, index } = await getCachedLiveCatalogEntry(creds);
+    const entry = await getCachedLiveCatalogEntry(creds);
+    const { bundle, index } = entry;
+    const streamById = catalogStreamLookup(entry);
     const counts = bundle.countByCategoryId ?? {};
     const filtered = getShelfCategoriesForRegion(
       liveCatalogDiskKey(creds),
       region,
       bundle.categories,
       counts,
-      index
+      index,
+      (id) => streamById.get(id)
     ).filter(
       (category) =>
         (!visible || visible.has(String(category.category_id))) &&

@@ -1,4 +1,10 @@
 import type { Category, LiveStream } from "@/lib/xtream-types";
+import { normalizeTvgCountryAttr } from "@/lib/channel-country";
+import {
+  alpha2FromIsoIndex,
+  ISO_INDEX_UNKNOWN,
+  isoIndexFromAlpha2,
+} from "@/lib/m3u-country-iso-index";
 import { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
 import {
   packM3uColumnStore,
@@ -75,9 +81,10 @@ export type M3uCatalogColumnsV1 = {
   categories: Category[];
   countByCategoryId: Record<string, number>;
   icons: string[];
-  tvgIds: string[];
-  tvgCountries: string[];
-  /** Single packed blob: names, paths, offsets, cat, icon, tvgId, tvgCountry. */
+  /** Legacy disk v3 pools — not written on v4 catalogs. */
+  tvgIds?: string[];
+  tvgCountries?: string[];
+  /** Single packed blob: names, paths, offsets, cat, icon, countryIso. */
   store: Buffer;
   names: Uint8Array;
   paths: Uint8Array;
@@ -85,17 +92,15 @@ export type M3uCatalogColumnsV1 = {
   pathOff: Uint32Array;
   cat: Uint16Array;
   icon: Uint16Array;
-  tvgId: Uint16Array;
-  tvgCountry: Uint16Array;
+  countryIso: Uint16Array;
+  /** @deprecated v3 store tail — views only when loading old caches. */
+  tvgId?: Uint16Array;
+  tvgCountry?: Uint16Array;
 };
 
 export type M3uCatalogBuildScratch = {
   icons: string[];
   iconLookup: Map<string, number>;
-  tvgIds: string[];
-  tvgIdLookup: Map<string, number>;
-  tvgCountries: string[];
-  tvgCountryLookup: Map<string, number>;
   namesUtf8: GrowingUtf8;
   nameOff: number[];
   pathPrefix: string;
@@ -104,8 +109,7 @@ export type M3uCatalogBuildScratch = {
   pathOff: number[];
   cat: number[];
   icon: number[];
-  tvgId: number[];
-  tvgCountry: number[];
+  countryIso: number[];
 };
 
 export function createM3uCatalogBuildScratch(
@@ -119,10 +123,6 @@ export function createM3uCatalogBuildScratch(
   return {
     icons: [""],
     iconLookup: new Map([["", 0]]),
-    tvgIds: [""],
-    tvgIdLookup: new Map([["", 0]]),
-    tvgCountries: [""],
-    tvgCountryLookup: new Map([["", 0]]),
     namesUtf8: new GrowingUtf8(nameCap),
     nameOff: [],
     pathPrefix: "",
@@ -131,8 +131,7 @@ export function createM3uCatalogBuildScratch(
     pathOff: [],
     cat: n > 0 ? new Array(n) : [],
     icon: n > 0 ? new Array(n) : [],
-    tvgId: n > 0 ? new Array(n) : [],
-    tvgCountry: n > 0 ? new Array(n) : [],
+    countryIso: n > 0 ? new Array(n) : [],
   };
 }
 
@@ -259,51 +258,6 @@ export function internM3uIcon(scratch: M3uCatalogBuildScratch, raw: string): num
   return hit;
 }
 
-function internM3uPoolIndex(
-  pool: string[],
-  lookup: Map<string, number>,
-  raw: string
-): number {
-  const key = raw.trim() || "";
-  let hit = lookup.get(key);
-  if (hit !== undefined) return hit;
-  hit = pool.length;
-  pool.push(key);
-  lookup.set(key, hit);
-  return hit;
-}
-
-export function internM3uTvgId(scratch: M3uCatalogBuildScratch, raw: string): number {
-  return internM3uPoolIndex(scratch.tvgIds, scratch.tvgIdLookup, raw);
-}
-
-export function internM3uTvgCountry(
-  scratch: M3uCatalogBuildScratch,
-  raw: string
-): number {
-  return internM3uPoolIndex(scratch.tvgCountries, scratch.tvgCountryLookup, raw);
-}
-
-export function internM3uTvgIdFromBytes(
-  scratch: M3uCatalogBuildScratch,
-  buf: Uint8Array,
-  start: number,
-  end: number
-): number {
-  if (start >= end) return 0;
-  return internM3uTvgId(scratch, utf8DecodeTrim(buf, start, end));
-}
-
-export function internM3uTvgCountryFromBytes(
-  scratch: M3uCatalogBuildScratch,
-  buf: Uint8Array,
-  start: number,
-  end: number
-): number {
-  if (start >= end) return 0;
-  return internM3uTvgCountry(scratch, utf8DecodeTrim(buf, start, end));
-}
-
 export function pushM3uCatalogRowBytes(
   scratch: M3uCatalogBuildScratch,
   row: {
@@ -316,8 +270,7 @@ export function pushM3uCatalogRowBytes(
     urlEnd: number;
     categoryIndex: number;
     iconIndex: number;
-    tvgIdIndex: number;
-    tvgCountryIndex: number;
+    countryIsoIndex: number;
   },
   writeIndex?: number
 ): void {
@@ -331,13 +284,11 @@ export function pushM3uCatalogRowBytes(
   if (writeIndex !== undefined) {
     scratch.cat[writeIndex] = row.categoryIndex;
     scratch.icon[writeIndex] = row.iconIndex;
-    scratch.tvgId[writeIndex] = row.tvgIdIndex;
-    scratch.tvgCountry[writeIndex] = row.tvgCountryIndex;
+    scratch.countryIso[writeIndex] = row.countryIsoIndex;
   } else {
     scratch.cat.push(row.categoryIndex);
     scratch.icon.push(row.iconIndex);
-    scratch.tvgId.push(row.tvgIdIndex);
-    scratch.tvgCountry.push(row.tvgCountryIndex);
+    scratch.countryIso.push(row.countryIsoIndex);
   }
 }
 
@@ -348,21 +299,18 @@ export function pushM3uCatalogRow(
     path: string;
     categoryIndex: number;
     iconIndex: number;
-    tvgIdIndex?: number;
-    tvgCountryIndex?: number;
+    countryIsoIndex?: number;
   },
   writeIndex?: number
 ): void {
-  const tvgIdIndex = row.tvgIdIndex ?? 0;
-  const tvgCountryIndex = row.tvgCountryIndex ?? 0;
+  const countryIsoIndex = row.countryIsoIndex ?? ISO_INDEX_UNKNOWN;
   if (writeIndex !== undefined) {
     scratch.nameOff.push(scratch.namesUtf8.length);
     scratch.namesUtf8.append(row.name);
     pushM3uPathUrl(scratch, row.path);
     scratch.cat[writeIndex] = row.categoryIndex;
     scratch.icon[writeIndex] = row.iconIndex;
-    scratch.tvgId[writeIndex] = tvgIdIndex;
-    scratch.tvgCountry[writeIndex] = tvgCountryIndex;
+    scratch.countryIso[writeIndex] = countryIsoIndex;
     return;
   }
   scratch.nameOff.push(scratch.namesUtf8.length);
@@ -370,8 +318,7 @@ export function pushM3uCatalogRow(
   pushM3uPathUrl(scratch, row.path);
   scratch.cat.push(row.categoryIndex);
   scratch.icon.push(row.iconIndex);
-  scratch.tvgId.push(tvgIdIndex);
-  scratch.tvgCountry.push(tvgCountryIndex);
+  scratch.countryIso.push(countryIsoIndex);
 }
 
 function utf8At(col: Uint8Array, off: Uint32Array, row: number): string {
@@ -493,8 +440,7 @@ export function finalizeM3uCatalogColumns(
 
   const cat = Uint16Array.from(scratch.cat);
   const icon = Uint16Array.from(scratch.icon);
-  const tvgId = Uint16Array.from(scratch.tvgId);
-  const tvgCountry = Uint16Array.from(scratch.tvgCountry);
+  const countryIso = Uint16Array.from(scratch.countryIso);
   const store = packM3uColumnStore({
     names,
     paths,
@@ -502,8 +448,7 @@ export function finalizeM3uCatalogColumns(
     pathOff: pathOffOut,
     cat,
     icon,
-    tvgId,
-    tvgCountry,
+    countryIso,
   });
   scratch.namesUtf8 = new GrowingUtf8();
   scratch.pathsUtf8 = new GrowingUtf8();
@@ -514,8 +459,6 @@ export function finalizeM3uCatalogColumns(
     categories: columns.categories,
     countByCategoryId: columns.countByCategoryId,
     icons: scratch.icons,
-    tvgIds: scratch.tvgIds,
-    tvgCountries: scratch.tvgCountries,
     store,
   });
 }
@@ -528,16 +471,20 @@ export function materializeM3uLiveStream(
   if (i < 0 || i >= m3uCatalogStreamCount(columns)) return null;
   const catRow = columns.categories[columns.cat[i]!];
   if (!catRow) return null;
-  const tvgIdStr = columns.tvgIds[columns.tvgId[i]!] ?? "";
-  const tvgCountryStr = columns.tvgCountries[columns.tvgCountry[i]!] ?? "";
+  let isoIdx = columns.countryIso[i] ?? ISO_INDEX_UNKNOWN;
+  if (!isoIdx && columns.tvgCountries && columns.tvgCountry) {
+    const raw = columns.tvgCountries[columns.tvgCountry[i]!] ?? "";
+  const norm = normalizeTvgCountryAttr(raw);
+    if (norm) isoIdx = isoIndexFromAlpha2(norm);
+  }
+  const m3uCountry = alpha2FromIsoIndex(isoIdx);
   return {
     num: streamId,
     name: m3uNameAt(columns, i),
     stream_type: "live",
     stream_id: streamId,
     stream_icon: columns.icons[columns.icon[i]!] ?? "",
-    epg_channel_id: tvgIdStr || undefined,
-    m3u_tvg_country: tvgCountryStr || undefined,
+    m3u_tvg_country: m3uCountry,
     added: "",
     category_id: catRow.category_id,
     tv_archive: 0,
@@ -615,8 +562,6 @@ function packedStringsToColumns(
   return attachColumnStoreViews({
     v: 2,
     ...meta,
-    tvgIds: [""],
-    tvgCountries: [""],
     store: packM3uColumnStore({
       names,
       paths,
@@ -687,8 +632,6 @@ export function normalizeM3uColumnsFromDisk(
   return attachColumnStoreViews({
     v: 2,
     ...meta,
-    tvgIds: [""],
-    tvgCountries: [""],
     store: packM3uColumnStore({
       names,
       paths,

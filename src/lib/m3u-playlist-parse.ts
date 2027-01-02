@@ -91,6 +91,8 @@ export type M3uPlaylistParseOptions = {
   maxLiveEntries?: number;
   expectedLiveEntries?: number;
   memoryPeak?: M3uParseMemoryPeak;
+  /** Default true. Set false to benchmark main-line parse cost (no ISO column work). */
+  resolveChannelCountryIso?: boolean;
 };
 
 function noteM3uParseMemoryPeak(opts: M3uPlaylistParseOptions | undefined): void {
@@ -190,6 +192,7 @@ export async function buildM3uLiveCatalogFromStream(
       vodSkipped: 0,
       invalidLines: 0,
     },
+    resolveChannelCountryIso: opts?.resolveChannelCountryIso !== false,
     scratch: createM3uCatalogBuildScratch(expected),
     categories: [],
     groupToCategoryIndex: new Map(),

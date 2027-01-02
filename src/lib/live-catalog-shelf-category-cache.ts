@@ -1,4 +1,8 @@
-import { categoryPassesRegionGate } from "@/lib/live-category-shelf";
+import {
+  categoryHasRegionalStreams,
+  categoryPassesRegionGate,
+} from "@/lib/live-category-shelf";
+import type { LiveStream } from "@/lib/xtream-types";
 import {
   sortLiveCategoriesForBrowse,
   type TvRegion,
@@ -32,7 +36,8 @@ export function getShelfCategoriesForRegion(
   region: TvRegion,
   categories: Category[],
   counts: Record<string, number>,
-  index: Record<string, number[]>
+  index: Record<string, number[]>,
+  resolveStream?: (id: number) => LiveStream | undefined
 ): Category[] {
   const key = cacheKey(diskKey, region, categories.length, Object.keys(counts).length);
   const now = Date.now();
@@ -44,9 +49,16 @@ export function getShelfCategoriesForRegion(
     const catId = String(c.category_id);
     const n = counts[catId] ?? counts[String(Number(catId))];
     const hasCount = typeof n === "number" && n > 0;
-    const ids = lookupStreamIdsForCategory(index, catId);
-    if (!hasCount && !ids?.length) continue;
+    const ids = lookupStreamIdsForCategory(index, catId) ?? [];
+    if (!hasCount && !ids.length) continue;
     if (!categoryPassesRegionGate(c.category_name, region)) continue;
+    if (
+      region !== "All" &&
+      resolveStream &&
+      !categoryHasRegionalStreams(ids, resolveStream, c.category_name, region)
+    ) {
+      continue;
+    }
     out.push(c);
   }
 
