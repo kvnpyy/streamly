@@ -1,5 +1,7 @@
+type CookieValue = { value: string; httpOnly: boolean };
+
 type JarEntry = {
-  cookies: Map<string, string>;
+  cookies: Map<string, CookieValue>;
   expiresAt: number;
   lastAccess: number;
 };
@@ -42,7 +44,7 @@ function touchEntry(token: string, nowMs: number, ttlMs = DEFAULT_TTL_MS): JarEn
 
 export function parseSetCookiePair(
   header: string
-): { name: string; value: string; remove: boolean } | null {
+): { name: string; value: string; remove: boolean; httpOnly: boolean } | null {
   const first = header.split(";")[0]?.trim();
   if (!first) return null;
   const eq = first.indexOf("=");
@@ -53,7 +55,8 @@ export function parseSetCookiePair(
   const remove =
     /;\s*max-age=\s*0\b/i.test(header) ||
     /;\s*expires=[^;]*,\s*\d{1,2}\s+\w{3}\s+197\d/i.test(header);
-  return { name, value: value.slice(0, MAX_VALUE_LEN), remove };
+  const httpOnly = /;\s*HttpOnly\b/i.test(header);
+  return { name, value: value.slice(0, MAX_VALUE_LEN), remove, httpOnly };
 }
 
 export function absorbUpstreamSetCookies(
@@ -67,7 +70,7 @@ export function absorbUpstreamSetCookies(
     const parsed = parseSetCookiePair(raw);
     if (!parsed) continue;
     if (parsed.remove) entry.cookies.delete(parsed.name);
-    else entry.cookies.set(parsed.name, parsed.value);
+    else entry.cookies.set(parsed.name, { value: parsed.value, httpOnly: parsed.httpOnly });
   }
   while (entry.cookies.size > MAX_COOKIES_PER_JAR) {
     const first = entry.cookies.keys().next().value;
@@ -101,7 +104,7 @@ export function mergeJarFromClientCookieString(
   const entry = touchEntry(token, nowMs);
   for (const { name, value } of parseClientCookieString(trimmed)) {
     if (!value) entry.cookies.delete(name);
-    else entry.cookies.set(name, value);
+    else entry.cookies.set(name, { value, httpOnly: false });
   }
   while (entry.cookies.size > MAX_COOKIES_PER_JAR) {
     const first = entry.cookies.keys().next().value;
@@ -121,8 +124,25 @@ export function getEmbedProxyJarCookieHeader(
   }
   entry.lastAccess = nowMs;
   const parts: string[] = [];
-  for (const [name, value] of entry.cookies) {
-    parts.push(`${name}=${value}`);
+  for (const [name, stored] of entry.cookies) {
+    parts.push(`${name}=${stored.value}`);
   }
   return parts.join("; ");
+}
+
+export function getEmbedProxyJarClientVisibleCookies(
+  token: string,
+  nowMs: number = Date.now()
+): Record<string, string> {
+  const entry = jars.get(token);
+  if (!entry || entry.expiresAt <= nowMs) {
+    if (entry) jars.delete(token);
+    return {};
+  }
+  entry.lastAccess = nowMs;
+  const out: Record<string, string> = {};
+  for (const [name, stored] of entry.cookies) {
+    if (!stored.httpOnly) out[name] = stored.value;
+  }
+  return out;
 }

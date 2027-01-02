@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { getEmbedProxyJarClientVisibleCookies } from "@/lib/stream-sources/embed-proxy-cookie-jar";
 import { validateUrlForSsrfProtection } from "@/lib/ssrf-protection";
 import {
   EMBED_PROXY_BASE_PATH,
@@ -161,12 +162,16 @@ export function rewriteUpstreamSetCookie(
   return `${cleaned}; Path=${EMBED_PROXY_BASE_PATH}/; SameSite=Lax${isHttps ? "; Secure" : ""}`;
 }
 
-export function buildProxyBootstrapScript(proxyPrefix: string): string {
+export function buildProxyBootstrapScript(
+  proxyPrefix: string,
+  seedCookies: Record<string, string> = {}
+): string {
   const p = JSON.stringify(proxyPrefix);
   const jarPath = JSON.stringify(`${proxyPrefix}/_jar`);
+  const csSeed = JSON.stringify(seedCookies);
   return [
     "<script>(function(){",
-    `var P=${p};var J=${jarPath};var CS={};`,
+    `var P=${p};var J=${jarPath};var CS=Object.assign({},${csSeed});`,
     "function jarSync(){var p=[];for(var k in CS){if(Object.prototype.hasOwnProperty.call(CS,k))p.push(k+'='+CS[k]);}var b=p.join('; ');try{fetch(J,{method:'POST',credentials:'same-origin',headers:{'content-type':'text/plain;charset=UTF-8'},body:b});}catch(e){}}",
     "function jarPut(s){var i=s.indexOf('=');if(i<=0)return;var n=s.slice(0,i).trim();var r=s.slice(i+1);var j=r.indexOf(';');var v=j>=0?r.slice(0,j):r;v=v.trim();if(/;\\s*max-age=\\s*0\\b/i.test(s)||v==='')delete CS[n];else CS[n]=v;jarSync();}",
     "var dCookie=Object.getOwnPropertyDescriptor(Document.prototype,'cookie')||Object.getOwnPropertyDescriptor(HTMLDocument.prototype,'cookie');",
@@ -218,14 +223,17 @@ export function buildProxyWorkerShim(proxyPrefix: string): string {
 export function rewriteProxiedHtml(
   html: string,
   upstreamOrigin: string,
-  proxyPrefix: string
+  proxyPrefix: string,
+  token?: string
 ): string {
   let out = html.replaceAll(upstreamOrigin, proxyPrefix);
   out = out.replace(
     /(src|href)=(["'])\/(?!\/|api\/sources\/embed-proxy\/)/gi,
     `$1=$2${proxyPrefix}/`
   );
-  const bootstrap = buildProxyBootstrapScript(proxyPrefix);
+  const seedCookies =
+    token !== undefined ? getEmbedProxyJarClientVisibleCookies(token) : {};
+  const bootstrap = buildProxyBootstrapScript(proxyPrefix, seedCookies);
   if (/<head\b[^>]*>/i.test(out)) {
     return out.replace(/<head\b[^>]*>/i, (m) => m + bootstrap);
   }
@@ -306,6 +314,37 @@ export function logEmbedProxyError(userId: string, reason: string): void {
         event: "embed_proxy_error",
         userId,
         reason,
+      })
+    )
+  );
+}
+
+export function embedProxyTokenLogHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex").slice(0, 8);
+}
+
+export type EmbedProxyPathKind = "page" | "_ext" | "_jar" | "static";
+
+export function shouldLogEmbedProxyUpstreamStatus(status: number): boolean {
+  return status < 200 || status >= 400;
+}
+
+export function logEmbedProxyUpstreamResponse(input: {
+  userId: string;
+  tokenHash: string;
+  upstreamStatus: number;
+  pathKind: EmbedProxyPathKind;
+  contentType: string;
+}): void {
+  console.warn(
+    JSON.stringify(
+      redactSource({
+        event: "embed_proxy_upstream",
+        userId: input.userId,
+        tokenHash: input.tokenHash,
+        upstreamStatus: input.upstreamStatus,
+        pathKind: input.pathKind,
+        contentType: input.contentType,
       })
     )
   );
