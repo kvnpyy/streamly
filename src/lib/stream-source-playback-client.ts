@@ -31,6 +31,8 @@ type ResolvedStream = {
   sourceLabel?: string;
   embed?: boolean;
   proxyUrl?: string;
+  embedSourceId?: string;
+  embedNewTabUrl?: string;
 };
 
 export async function resolveCatalogStreamPlayback(
@@ -153,12 +155,16 @@ export async function resolveCatalogStreamPlayback(
     sourceLabel: labelOf(first),
     embedPlayback: first.embed === true,
     embedProxyUrl: first.proxyUrl,
+    embedSourceId: first.embedSourceId,
+    embedNewTabUrl: first.embedNewTabUrl,
     playbackFallbacks: [
       ...rest.map((s) => ({
         url: s.url,
         sourceLabel: labelOf(s),
         embedPlayback: s.embed === true,
         embedProxyUrl: s.proxyUrl,
+        embedSourceId: s.embedSourceId,
+        embedNewTabUrl: s.embedNewTabUrl,
       })),
       ...(decision.attachPlaylistFallback && base
         ? [

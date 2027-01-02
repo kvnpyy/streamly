@@ -10,6 +10,8 @@ export type PlayerPlaybackFallback = {
   containerExt?: string;
   embedPlayback?: boolean;
   embedProxyUrl?: string;
+  embedSourceId?: string;
+  embedNewTabUrl?: string;
 };
 
 export type PlayerSource = {
@@ -38,6 +40,8 @@ export type PlayerSource = {
   /** Load `url` in a sandboxed iframe instead of the video element. */
   embedPlayback?: boolean;
   embedProxyUrl?: string;
+  embedSourceId?: string;
+  embedNewTabUrl?: string;
 };
 
 function sourcesMatchInPlaylist(needle: PlayerSource, item: PlayerSource): boolean {
@@ -181,6 +185,8 @@ export const usePlayer = create<PlayerState>((set, get) => ({
         containerExt: next.containerExt ?? current.containerExt,
         embedPlayback: next.embedPlayback ?? false,
         embedProxyUrl: next.embedProxyUrl,
+        embedSourceId: next.embedSourceId,
+        embedNewTabUrl: next.embedNewTabUrl,
         playbackFallbacks: rest,
       },
     });

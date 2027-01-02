@@ -68,6 +68,7 @@ describe("PlayerEmbedSurface stall flow", () => {
       vi.advanceTimersByTime(EMBED_STALL_TIMEOUT_MS);
     });
     expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open in new tab" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 

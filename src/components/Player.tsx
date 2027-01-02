@@ -3348,6 +3348,8 @@ export function PlayerOverlay() {
               <PlayerEmbedSurface
                 src={current.url}
                 proxySrc={current.embedProxyUrl}
+                embedSourceId={current.embedSourceId}
+                embedNewTabUrl={current.embedNewTabUrl}
                 sourceName={current.sourceLabel}
                 muted={muted}
                 autoplay

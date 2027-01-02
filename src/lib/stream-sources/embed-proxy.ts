@@ -12,7 +12,7 @@ export { EMBED_PROXY_BASE_PATH, buildEmbedProxyPublicUrl as buildEmbedProxyUrl }
 const DEFAULT_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const STREAMLY_COOKIE_RE =
   /^(?:__Secure-|__Host-)?(?:next-auth|authjs|streamly|iptv)/i;
-type TokenPayload = { u: string; s: string; e: number };
+type TokenPayload = { u: string; s: string; e: number; d?: string };
 type RateBucket = { count: number; resetAt: number };
 
 const rateBuckets = new Map<string, RateBucket>();
@@ -32,6 +32,7 @@ function signPayload(encoded: string): string {
 export function createEmbedProxyToken(input: {
   userId: string;
   sourceId: string;
+  directUrl?: string;
   nowMs?: number;
   ttlMs?: number;
 }): string {
@@ -41,6 +42,7 @@ export function createEmbedProxyToken(input: {
     u: input.userId,
     s: input.sourceId,
     e: Math.floor((now + ttl) / 1000),
+    ...(input.directUrl ? { d: input.directUrl } : {}),
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const sig = signPayload(encoded);
@@ -50,7 +52,7 @@ export function createEmbedProxyToken(input: {
 export function verifyEmbedProxyToken(
   token: string,
   nowMs: number = Date.now()
-): { userId: string; sourceId: string } | null {
+): { userId: string; sourceId: string; directUrl?: string } | null {
   if (!token || typeof token !== "string") return null;
   const dot = token.indexOf(".");
   if (dot <= 0 || dot === token.length - 1) return null;
@@ -74,10 +76,46 @@ export function verifyEmbedProxyToken(
       return null;
     }
     if (parsed.e * 1000 <= nowMs) return null;
-    return { userId: parsed.u, sourceId: parsed.s };
+    const directUrl =
+      typeof parsed.d === "string" && parsed.d.trim() ? parsed.d.trim() : undefined;
+    return { userId: parsed.u, sourceId: parsed.s, ...(directUrl ? { directUrl } : {}) };
   } catch {
     return null;
   }
+}
+
+/** Signed new-tab URL: https only, origin must match an admin embed template. */
+export function validateEmbedHandoffDirectUrl(
+  directUrl: string | undefined,
+  source: {
+    embedMovieUrlTemplate?: string;
+    embedTvUrlTemplate?: string;
+  }
+): string | null {
+  if (!directUrl) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(directUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  const origins = new Set(
+    [
+      extractTemplateOrigin(source.embedMovieUrlTemplate),
+      extractTemplateOrigin(source.embedTvUrlTemplate),
+    ].filter(Boolean) as string[]
+  );
+  if (!origins.has(parsed.origin)) return null;
+  return parsed.href;
+}
+
+export function serializeJsonForHtmlScript(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 }
 
 export function extractTemplateOrigin(template: string | undefined): string | null {
@@ -327,6 +365,90 @@ export type EmbedProxyPathKind = "page" | "_ext" | "_jar" | "static";
 
 export function shouldLogEmbedProxyUpstreamStatus(status: number): boolean {
   return status < 200 || status >= 400;
+}
+
+/** Frame / top-level navigation (not a subresource like script or image). */
+export function isEmbedProxyDocumentNavigation(input: {
+  secFetchDest: string | null;
+  accept: string | null;
+}): boolean {
+  const dest = (input.secFetchDest ?? "").trim().toLowerCase();
+  if (
+    dest === "document" ||
+    dest === "iframe" ||
+    dest === "nested-navigate"
+  ) {
+    return true;
+  }
+  const accept = (input.accept ?? "").trim().toLowerCase();
+  if (!accept.includes("text/html")) return false;
+  if (accept.startsWith("*/*")) return false;
+  return true;
+}
+
+export function shouldEmbedProxyChallengeHandoff(input: {
+  isExt: boolean;
+  documentNavigation: boolean;
+  upstreamStatus: number;
+  contentType: string;
+  cfMitigated: string | null;
+}): boolean {
+  if (input.isExt || !input.documentNavigation) return false;
+  return isEmbedProxyPageChallengeRefusal({
+    upstreamStatus: input.upstreamStatus,
+    pathKind: "page",
+    contentType: input.contentType,
+    cfMitigated: input.cfMitigated,
+  });
+}
+
+/** Top-level embed HTML that the VPS cannot load (Cloudflare / edge refusal). */
+export function isEmbedProxyPageChallengeRefusal(input: {
+  upstreamStatus: number;
+  pathKind: EmbedProxyPathKind;
+  contentType: string;
+  cfMitigated: string | null;
+}): boolean {
+  if (input.pathKind !== "page") return false;
+  const mitigated = (input.cfMitigated ?? "").trim().toLowerCase();
+  if (mitigated === "challenge") return true;
+  const ct = input.contentType.toLowerCase();
+  if (input.upstreamStatus === 403 && ct.includes("text/html")) return true;
+  return false;
+}
+
+export function buildEmbedProxyChallengedHandoffHtml(sourceId: string): string {
+  const json = serializeJsonForHtmlScript({ sourceId });
+  return [
+    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Loading</title>",
+    `<script type="application/json" id="streamly-handoff-data">${json}</script>`,
+    "</head><body><script>",
+    '(function(){try{var el=document.getElementById("streamly-handoff-data");',
+    'var data=JSON.parse(el.textContent);',
+    'if(window.parent&&data&&typeof data.sourceId==="string"){',
+    'window.parent.postMessage({type:"streamly:embed-challenged",sourceId:data.sourceId},"*");',
+    "}}catch(e){}})();",
+    "</script></body></html>",
+  ].join("");
+}
+
+export function logEmbedProxyDirectHandoff(input: {
+  userId: string;
+  tokenHash: string;
+  upstreamStatus: number;
+  pathKind: EmbedProxyPathKind;
+}): void {
+  console.warn(
+    JSON.stringify(
+      redactSource({
+        event: "embed_proxy_direct_handoff",
+        userId: input.userId,
+        tokenHash: input.tokenHash,
+        upstreamStatus: input.upstreamStatus,
+        pathKind: input.pathKind,
+      })
+    )
+  );
 }
 
 export function logEmbedProxyUpstreamResponse(input: {

@@ -1,10 +1,15 @@
 "use client";
 
-import { ArrowLeft, Maximize2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Maximize2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
 import { useNativeTvUa } from "@/components/TvBrowserProvider";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { EMBED_STAGE_DATA_ATTR } from "@/lib/player-embed-compositing";
+import {
+  clearEmbedSourceChallenged,
+  markEmbedSourceChallenged,
+} from "@/lib/stream-sources/embed-challenged-storage";
 import {
   applyEmbedPreferencePlaceholders,
 } from "@/lib/stream-sources/embed-template";
@@ -15,13 +20,19 @@ import {
   isTrustedEmbedMessage,
 } from "@/lib/stream-sources/embed-events";
 import {
+  EMBED_NEW_TAB_PANEL_TITLE,
+  EMBED_NEW_TAB_PRIMARY_LABEL,
   EMBED_STALL_TIMEOUT_MS,
   EMBED_STALL_TITLE,
+  EMBED_TRY_IN_PLAYER_LABEL,
   embedFrameAttrs,
+  isEmbedSourceChallengedForPlayback,
+  pickEmbedNewTabOpenUrl,
+  tryEmbedProxyChallengedHandoff,
   embedStallOverlayVisible,
   embedStallShouldAutoRetry,
   embedTestPanelVisible,
-  selectEmbedFrameSrc,
+  resolveEmbedPlaybackMode,
   syncEmbedTestSessionFlag,
   type EmbedFrameVariant,
 } from "@/lib/stream-sources/embed-fallback";
@@ -29,6 +40,8 @@ import {
 type PlayerEmbedSurfaceProps = {
   src: string;
   proxySrc?: string | null;
+  embedSourceId?: string | null;
+  embedNewTabUrl?: string | null;
   sourceName?: string | null;
   muted?: boolean;
   autoplay?: boolean;
@@ -47,6 +60,14 @@ export function embedMixedContentBlocked(
   return pageProtocol === "https:" && /^\s*http:\/\//i.test(src);
 }
 
+export function openEmbedPlaybackInNewTab(url: string): void {
+  try {
+    window.open(url, "_blank", "noopener,noreferrer");
+  } catch {
+    /* ignore */
+  }
+}
+
 const LOAD_TIMEOUT_MS = 15_000;
 
 const VARIANT_LABELS: Record<EmbedFrameVariant, string> = {
@@ -55,9 +76,102 @@ const VARIANT_LABELS: Record<EmbedFrameVariant, string> = {
   "relaxed-sandbox": "Variant B: relaxed sandbox, referrer sent",
 };
 
+function EmbedNewTabPanel(props: {
+  sourceName?: string | null;
+  nativeTv: boolean;
+  handoffDelayMs: number | null;
+  playUrl: string | null;
+  onPlayInNewTab: () => void;
+  onTryAgainInPlayer?: () => void;
+  onTryAnotherSource?: () => void;
+  onBack: () => void;
+}) {
+  const body = (
+    <div
+      data-embed-new-tab-panel=""
+      className="absolute inset-0 z-[24] grid place-items-center bg-gradient-to-b from-zinc-950 via-black to-black px-6"
+    >
+      <div className="mx-auto flex w-full max-w-lg flex-col gap-5 rounded-2xl border border-white/10 bg-zinc-950/90 p-6 text-white shadow-2xl backdrop-blur-sm">
+        <div className="space-y-2 text-center sm:text-left">
+          <h2 className="text-lg font-semibold tracking-tight">
+            {EMBED_NEW_TAB_PANEL_TITLE}
+          </h2>
+          <p className="text-sm text-white/70 leading-relaxed">
+            This provider protects playback with a browser check that cannot
+            complete inside Streamly&apos;s player. Open the provider page in a
+            new tab to watch
+            {props.sourceName ? ` via ${props.sourceName}` : ""}.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <button
+            type="button"
+            data-embed-new-tab-play=""
+            autoFocus={props.nativeTv}
+            onClick={props.onPlayInNewTab}
+            disabled={!props.playUrl}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black hover:bg-white/90 focus-ring disabled:opacity-50"
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            {EMBED_NEW_TAB_PRIMARY_LABEL}
+          </button>
+          {props.onTryAnotherSource ? (
+            <button
+              type="button"
+              data-embed-new-tab-next=""
+              onClick={props.onTryAnotherSource}
+              className="rounded-xl bg-white/10 px-5 py-3 text-sm font-medium text-white hover:bg-white/15 focus-ring"
+            >
+              Try another source
+            </button>
+          ) : null}
+          <button
+            type="button"
+            data-embed-new-tab-back=""
+            onClick={props.onBack}
+            className="rounded-xl bg-white/10 px-5 py-3 text-sm font-medium text-white hover:bg-white/15 focus-ring"
+          >
+            Back
+          </button>
+        </div>
+        {props.onTryAgainInPlayer ? (
+          <button
+            type="button"
+            data-embed-try-in-player=""
+            onClick={props.onTryAgainInPlayer}
+            className="text-center text-sm text-white/60 underline-offset-2 hover:text-white/80 hover:underline focus-ring rounded sm:text-left"
+          >
+            {EMBED_TRY_IN_PLAYER_LABEL}
+          </button>
+        ) : null}
+        {props.handoffDelayMs != null ? (
+          <p
+            className="sr-only"
+            data-embed-handoff-delay-ms=""
+            aria-hidden
+          >
+            {props.handoffDelayMs}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  if (props.nativeTv) {
+    return (
+      <TvFocusRoot className="absolute inset-0 z-[24]" autoFocus>
+        {body}
+      </TvFocusRoot>
+    );
+  }
+  return body;
+}
+
 export function PlayerEmbedSurface({
   src,
   proxySrc,
+  embedSourceId,
+  embedNewTabUrl,
   sourceName,
   muted = false,
   autoplay = true,
@@ -80,21 +194,38 @@ export function PlayerEmbedSurface({
   const [testRequested, setTestRequested] = useState(false);
   const [variant, setVariant] = useState<EmbedFrameVariant>("default");
   const [variantNote, setVariantNote] = useState<string | null>(null);
+  const [handoffPanelActive, setHandoffPanelActive] = useState(false);
+  const [handoffDelayMs, setHandoffDelayMs] = useState<number | null>(null);
+  const [proxyRetrySrc, setProxyRetrySrc] = useState<string | null>(null);
   const isAdmin = useStreamlyAdmin().data === true;
   const directFrameSrc = applyEmbedPreferencePlaceholders(src, { autoplay, muted });
   const filledProxySrc = proxySrc
     ? applyEmbedPreferencePlaceholders(proxySrc, { autoplay, muted })
     : null;
+  const playbackSourceId = embedSourceId ?? null;
+  const newTabOpenUrl = pickEmbedNewTabOpenUrl({
+    embedNewTabUrl,
+    directSrc: directFrameSrc,
+  });
+  const forceProxyRetry = proxyRetrySrc === src;
+  const sourceChallengedPersisted = isEmbedSourceChallengedForPlayback(
+    playbackSourceId
+  );
+  const sourceChallenged =
+    !forceProxyRetry &&
+    (sourceChallengedPersisted || handoffPanelActive);
   const testPanel = embedTestPanelVisible({ requested: testRequested, isAdmin });
   const activeVariant: EmbedFrameVariant = testPanel ? variant : "default";
-  const selected = selectEmbedFrameSrc({
-    directSrc: directFrameSrc,
+  const playbackMode = resolveEmbedPlaybackMode({
     proxySrc: filledProxySrc,
     activeVariant,
+    sourceChallenged,
+    forceProxyRetry,
   });
-  const frameSrc = selected.src;
+  const usingProxy = playbackMode === "iframe-proxy";
+  const frameSrc = usingProxy ? filledProxySrc! : directFrameSrc;
   const mixedBlocked =
-    !selected.usingProxy &&
+    playbackMode === "iframe-direct" &&
     typeof window !== "undefined" &&
     embedMixedContentBlocked(src, window.location.protocol);
   const loaded = loadedSrc === src;
@@ -114,6 +245,8 @@ export function PlayerEmbedSurface({
   const stallRetryCountRef = useRef(0);
   const progressedForSrcRef = useRef(false);
   const messageCleanupRef = useRef<(() => void) | null>(null);
+  const proxyHandoffCleanupRef = useRef<(() => void) | null>(null);
+  const proxyRespondedAtRef = useRef<number | null>(null);
 
   const clearStallTimer = () => {
     if (stallTimerRef.current != null) {
@@ -151,15 +284,48 @@ export function PlayerEmbedSurface({
     }, EMBED_STALL_TIMEOUT_MS);
   };
 
+  const attachProxyHandoffListener = () => {
+    proxyHandoffCleanupRef.current?.();
+    if (typeof window === "undefined" || !usingProxy || !filledProxySrc) return;
+    const proxyOrigin = embedOriginFromUrl(
+      filledProxySrc,
+      window.location.origin
+    );
+    const onMessage = (event: MessageEvent) => {
+      const handled = tryEmbedProxyChallengedHandoff({
+        event,
+        proxyOrigin,
+        frameWindow: frameRef.current?.contentWindow,
+        expectedSourceId: playbackSourceId,
+        proxyRespondedAtMs: proxyRespondedAtRef.current,
+        nowMs: Date.now(),
+      });
+      if (!handled || !playbackSourceId) return;
+      markEmbedSourceChallenged(playbackSourceId);
+      if (handled.delayMs != null) setHandoffDelayMs(handled.delayMs);
+      setHandoffPanelActive(true);
+      clearStallTimer();
+    };
+    window.addEventListener("message", onMessage);
+    proxyHandoffCleanupRef.current = () =>
+      window.removeEventListener("message", onMessage);
+  };
+
   const bindFrame = useMemo(
     () => (node: HTMLIFrameElement | null) => {
       frameRef.current = node;
       if (!node) {
         messageCleanupRef.current?.();
         messageCleanupRef.current = null;
+        proxyHandoffCleanupRef.current?.();
+        proxyHandoffCleanupRef.current = null;
+        return;
+      }
+      if (usingProxy && filledProxySrc) {
+        attachProxyHandoffListener();
       }
     },
-    []
+    [usingProxy, filledProxySrc, playbackSourceId]
   );
 
   const attachFrameListeners = (node: HTMLIFrameElement) => {
@@ -225,7 +391,7 @@ export function PlayerEmbedSurface({
     return () => observer.disconnect();
   };
 
-  const showFrame = !mixedBlocked && inView;
+  const showFrame = !mixedBlocked && inView && playbackMode !== "new-tab-panel";
 
   return (
     <div
@@ -242,15 +408,17 @@ export function PlayerEmbedSurface({
           <ArrowLeft className="size-4" aria-hidden />
           Back
         </button>
-        <button
-          type="button"
-          onClick={onFullscreen}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-black/65 border border-white/15 px-3 py-2 text-sm text-white hover:bg-black/80"
-          aria-label="Fullscreen"
-        >
-          <Maximize2 className="size-4" aria-hidden />
-          Fullscreen
-        </button>
+        {playbackMode !== "new-tab-panel" ? (
+          <button
+            type="button"
+            onClick={onFullscreen}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-black/65 border border-white/15 px-3 py-2 text-sm text-white hover:bg-black/80"
+            aria-label="Fullscreen"
+          >
+            <Maximize2 className="size-4" aria-hidden />
+            Fullscreen
+          </button>
+        ) : null}
         {sourceName ? (
           <span
             data-playing-via=""
@@ -293,25 +461,46 @@ export function PlayerEmbedSurface({
         </div>
       ) : null}
       <div className="relative min-h-0 w-full flex-1">
+        {playbackMode === "new-tab-panel" ? (
+          <EmbedNewTabPanel
+            sourceName={sourceName}
+            nativeTv={nativeTv}
+            handoffDelayMs={handoffDelayMs}
+            playUrl={newTabOpenUrl}
+            onPlayInNewTab={() => {
+              if (newTabOpenUrl) openEmbedPlaybackInNewTab(newTabOpenUrl);
+            }}
+            onTryAgainInPlayer={
+              playbackSourceId && filledProxySrc
+                ? () => {
+                    clearEmbedSourceChallenged(playbackSourceId);
+                    setProxyRetrySrc(src);
+                    setHandoffPanelActive(false);
+                    setHandoffDelayMs(null);
+                    setEmbedRetryNonce((n) => n + 1);
+                  }
+                : undefined
+            }
+            onTryAnotherSource={onTryAnotherSource}
+            onBack={onBack}
+          />
+        ) : null}
         {showFrame ? (
           <iframe
-            key={`${activeVariant}:${selected.usingProxy ? "proxy" : "direct"}:${embedRetryNonce}`}
+            key={`${activeVariant}:${usingProxy ? "proxy" : "direct"}:${embedRetryNonce}`}
             ref={bindFrame}
             src={frameSrc}
             title="Embed playback"
             loading="eager"
             className="absolute inset-0 z-[20] h-full w-full border-0 bg-black"
-            sandbox="allow-scripts allow-same-origin allow-presentation"
-            referrerPolicy="no-referrer"
-            {...(activeVariant === "default"
-              ? {}
-              : {
-                  sandbox: frameAttrs.sandbox,
-                  referrerPolicy: frameAttrs.referrerPolicy,
-                })}
+            {...(frameAttrs.sandbox ? { sandbox: frameAttrs.sandbox } : {})}
+            referrerPolicy={frameAttrs.referrerPolicy}
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
             onLoad={() => {
+              if (usingProxy) {
+                proxyRespondedAtRef.current = Date.now();
+              }
               progressedForSrcRef.current = false;
               const node = frameRef.current;
               if (node) attachFrameListeners(node);
@@ -351,7 +540,7 @@ export function PlayerEmbedSurface({
             </button>
           </div>
         ) : null}
-        {stallVisible && !failed ? (
+        {stallVisible && !failed && playbackMode !== "new-tab-panel" ? (
           <div
             role="dialog"
             aria-label={EMBED_STALL_TITLE}
@@ -387,6 +576,16 @@ export function PlayerEmbedSurface({
                 ) : null}
                 <button
                   type="button"
+                  data-embed-stall-open-tab=""
+                  onClick={() => {
+                    if (newTabOpenUrl) openEmbedPlaybackInNewTab(newTabOpenUrl);
+                  }}
+                  className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15"
+                >
+                  Open in new tab
+                </button>
+                <button
+                  type="button"
                   onClick={onBack}
                   className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15"
                 >
@@ -397,7 +596,7 @@ export function PlayerEmbedSurface({
           </div>
         ) : null}
       </div>
-      {!mixedBlocked && !loaded ? (
+      {!mixedBlocked && !loaded && playbackMode !== "new-tab-panel" ? (
         <span className="sr-only" data-embed-loading="">
           Loading embed
         </span>

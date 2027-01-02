@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Embed new-tab panel demo</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+      }
+      .stage {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+      }
+      .bar button,
+      .bar span {
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        background: rgba(0, 0, 0, 0.65);
+        color: #fff;
+        border-radius: 0.75rem;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.85rem;
+      }
+      .panel-wrap {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+      }
+      .panel {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(180deg, #09090b, #000);
+        padding: 1.5rem;
+      }
+      .card {
+        width: min(32rem, 100%);
+        border-radius: 1rem;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(9, 9, 11, 0.9);
+        padding: 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+      }
+      .card h2 {
+        margin: 0;
+        font-size: 1.125rem;
+      }
+      .card p {
+        margin: 0;
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .actions button {
+        border-radius: 0.75rem;
+        padding: 0.75rem 1.25rem;
+        font-size: 0.875rem;
+        border: none;
+        cursor: pointer;
+      }
+      .primary {
+        background: #fff;
+        color: #000;
+        font-weight: 600;
+      }
+      .secondary {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+      }
+      .focus-ring:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage" data-embed-stage="">
+      <div class="bar">
+        <button type="button">Back</button>
+        <span>Playing via CF challenge repro</span>
+      </div>
+      <div class="panel-wrap">
+        <div class="panel" data-embed-new-tab-panel="">
+          <div class="card">
+            <div>
+              <h2>This source plays in a new tab</h2>
+              <p>
+                This provider uses a browser check that cannot finish inside
+                Streamly&apos;s player. Use Play in new tab to watch on the
+                provider site.
+              </p>
+            </div>
+            <div class="actions">
+              <button
+                type="button"
+                class="primary focus-ring"
+                data-embed-new-tab-play=""
+                id="primary-play"
+              >
+                Play in new tab
+              </button>
+              <button type="button" class="secondary focus-ring">
+                Try another source
+              </button>
+              <button type="button" class="secondary focus-ring">Back</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      if (params.get("tv") === "1") {
+        document.getElementById("primary-play")?.focus();
+      }
+    </script>
+  </body>
+</html>

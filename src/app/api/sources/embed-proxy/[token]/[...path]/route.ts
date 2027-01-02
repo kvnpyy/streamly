@@ -6,9 +6,14 @@ import {
   isEmbedProxyRequestHost,
 } from "@/lib/stream-sources/embed-proxy-config";
 import {
+  buildEmbedProxyChallengedHandoffHtml,
+  validateEmbedHandoffDirectUrl,
   embedProxyTokenLogHash,
   extractTemplateOrigin,
+  isEmbedProxyDocumentNavigation,
+  shouldEmbedProxyChallengeHandoff,
   limitEmbedProxyRequest,
+  logEmbedProxyDirectHandoff,
   logEmbedProxyError,
   logEmbedProxyUpstreamResponse,
   parseSafeExtTargetUrl,
@@ -252,6 +257,10 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
   outHeaders.set("x-robots-tag", "noindex, nofollow");
 
   const isStaticChunk = !isExt && segments[0] === "_next" && segments[1] === "static";
+  const documentNavigation = isEmbedProxyDocumentNavigation({
+    secFetchDest: req.headers.get("sec-fetch-dest"),
+    accept: req.headers.get("accept"),
+  });
   const pathKind = resolveEmbedProxyPathKind(isExt, isStaticChunk, lowerCt);
   const logCtx = {
     userId,
@@ -342,6 +351,40 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
   }
 
   if (lowerCt.includes("text/html")) {
+    const cfMitigated = upstream.headers.get("cf-mitigated");
+    if (
+      shouldEmbedProxyChallengeHandoff({
+        isExt,
+        documentNavigation,
+        upstreamStatus: upstream.status,
+        contentType: upCt,
+        cfMitigated,
+      })
+    ) {
+      const validatedDirect = validateEmbedHandoffDirectUrl(
+        verified.directUrl,
+        source
+      );
+      if (!validatedDirect) {
+        maybeLogEmbedProxyUpstream(logCtx);
+        return new Response(null, {
+          status: 502,
+          headers: { "cache-control": "private, no-store" },
+        });
+      }
+      logEmbedProxyDirectHandoff({
+        userId,
+        tokenHash: embedProxyTokenLogHash(token),
+        upstreamStatus: upstream.status,
+        pathKind,
+      });
+      const handoff = buildEmbedProxyChallengedHandoffHtml(verified.sourceId);
+      outHeaders.set("cache-control", "private, no-store");
+      return new Response(handoff, {
+        status: 200,
+        headers: outHeaders,
+      });
+    }
     const text = await upstream.text();
     const rewritten = rewriteProxiedHtml(text, upstreamOrigin, proxyPrefix, token);
     maybeLogEmbedProxyUpstream(logCtx);

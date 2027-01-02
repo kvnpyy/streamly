@@ -34,15 +34,27 @@ async function headersFor(pathname: string): Promise<Map<string, string[]>> {
 }
 
 describe("embed player iframe stays sandboxed", () => {
-  const src = fs.readFileSync(
+  const surface = fs.readFileSync(
     path.join(root, "src/components/player/PlayerEmbedSurface.tsx"),
     "utf8"
   );
-  const sandbox = /sandbox="([^"]*)"/.exec(src)?.[1] ?? "";
-  const tokens = sandbox.split(/\s+/).filter(Boolean);
+  const fallbackSrc = fs.readFileSync(
+    path.join(root, "src/lib/stream-sources/embed-fallback.ts"),
+    "utf8"
+  );
+  const defaultSandbox =
+    /export const DEFAULT_EMBED_SANDBOX =\s*\n?\s*"([^"]+)"/.exec(fallbackSrc)?.[1] ??
+    "";
+  const tokens = defaultSandbox.split(/\s+/).filter(Boolean);
 
-  it("declares a sandbox", () => {
+  it("declares a default sandbox via embedFrameAttrs", () => {
     expect(tokens.length).toBeGreaterThan(0);
+    expect(surface).toMatch(/embedFrameAttrs/);
+    expect(surface).toMatch(/frameAttrs\.sandbox/);
+  });
+
+  it("allows forms so third-party embed checks can run in-frame", () => {
+    expect(tokens).toContain("allow-forms");
   });
 
   for (const bad of [
@@ -50,7 +62,6 @@ describe("embed player iframe stays sandboxed", () => {
     "allow-top-navigation",
     "allow-popups-to-escape-sandbox",
     "allow-top-navigation-by-user-activation",
-    "allow-forms",
     "allow-modals",
     "allow-downloads",
   ]) {
@@ -65,11 +76,11 @@ describe("embed player iframe stays sandboxed", () => {
   });
 
   it("allows fullscreen and autoplay through the allow attribute", () => {
-    const allow = /\sallow="([^"]*)"/.exec(src)?.[1] ?? "";
+    const allow = /\sallow="([^"]*)"/.exec(surface)?.[1] ?? "";
     expect(allow).toContain("fullscreen");
     expect(allow).toContain("autoplay");
-    expect(src).toMatch(/allowFullScreen/);
-    expect(src).toMatch(/referrerPolicy="no-referrer"/);
+    expect(surface).toMatch(/allowFullScreen/);
+    expect(surface).toMatch(/referrerPolicy=\{frameAttrs\.referrerPolicy\}/);
   });
 });
 
