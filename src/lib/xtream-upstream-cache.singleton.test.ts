@@ -16,7 +16,7 @@ describe("xtream upstream cache singleton", () => {
     expect(b.getXtreamUpstreamCached(key, 1_500)).toBe('{"epg":[]}');
   });
 
-  it("does not retain catalog JSON bodies in the heap entry", async () => {
+  it("caches small catalog responses in heap only (no upstream-bodies spill)", async () => {
     vi.resetModules();
     const mod = await import("@/lib/xtream-upstream-cache");
     const key = mod.xtreamUpstreamCacheKey(
@@ -27,5 +27,6 @@ describe("xtream upstream cache singleton", () => {
     mod.setXtreamUpstreamCached(key, body, "get_vod_streams", 1_000);
     const hit = mod.getXtreamUpstreamCached(key, 1_500);
     expect(hit).toBe(body);
+    expect(mod.upstreamBodyDiskFileCountForTests()).toBe(0);
   });
 });
