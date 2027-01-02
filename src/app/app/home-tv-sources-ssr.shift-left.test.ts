@@ -45,7 +45,7 @@ describe("TV Sources home SSR (shift-left)", () => {
     const src = readFileSync(homeClientPath, "utf8");
     expect(src).toContain("homeSurface");
     expect(src).toContain('homeSurface === "tv-sources-home"');
-    expect(src).toContain("<HomePageLightLazy");
+    expect(src).toContain("SourcesHomeDashboardMount");
     expect(src).toContain("hasProvider");
     expect(src).not.toContain("serverCreds");
     expect(src).not.toMatch(

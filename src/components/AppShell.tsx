@@ -5,6 +5,7 @@ import { BrowseMountGate } from "@/components/BrowseMountGate";
 import { CommunityDiscordStrip } from "@/components/CommunityDiscordStrip";
 import { SiteAnnouncementBanner } from "@/components/SiteAnnouncementBanner";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { MobileBottomNavReserve } from "@/components/MobileBottomNavReserve";
 import { Sidebar } from "@/components/Sidebar";
 import { StreamlyOnboardingConnect } from "@/components/StreamlyOnboardingConnect";
 import { TopBar } from "@/components/TopBar";
@@ -260,6 +261,7 @@ export function AppShell({
       <div className="flex min-h-screen">
         <Sidebar />
         <CatalogBrowseSearchProvider>{mainColumn}</CatalogBrowseSearchProvider>
+        <MobileBottomNavReserve />
         <MobileBottomNav />
         {showPlayerShell ? <PlayerOverlay /> : null}
         {showPlayerShell && isLivePage ? <LiveCategoryOverlayHost /> : null}

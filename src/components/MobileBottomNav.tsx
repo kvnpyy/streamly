@@ -139,7 +139,20 @@ export function MobileBottomNav() {
 
   const showSheet = sheetOpen && !playerOpen;
 
-  if (!mounted || playerOpen) return null;
+  if (playerOpen) return null;
+
+  if (!mounted) {
+    if (typeof document === "undefined") return null;
+    return createPortal(
+      <div
+        data-mobile-bottom-nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-[100] pointer-events-none border-t border-transparent"
+        style={{ height: MOBILE_BOTTOM_NAV_CLEARANCE }}
+        aria-hidden
+      />,
+      document.body
+    );
+  }
 
   return createPortal(
     <>

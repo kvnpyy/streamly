@@ -2,10 +2,13 @@ import "server-only";
 
 import { buildHomeHeroSlidePool } from "@/lib/catalog-hero-featured";
 import { catalogHeroPreloadFromUrl } from "@/lib/catalog-hero-image";
+import { isAppPublicMediaPath } from "@/lib/image-proxy";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 
-const ROUND2_HERO_BACKDROP = "/audit-fixtures/hero-w1280.jpg";
+const ROUND2_HERO_BACKDROP =
+  process.env.ROUND2_PERF_HERO_PATH?.trim() ||
+  "/audit-fixtures/hero-poster-1280x1920.jpg";
 
 function item(i: number, title: string): CatalogSourcesBrowseItem {
   const imdbId = `tt680000${i}`;
@@ -40,9 +43,14 @@ export function loadRound2PerfSourcesHomeInitial(): SourcesHomeInitialPayload {
   const heroPool = buildHomeHeroSlidePool(movieShelves, seriesShelves);
   const heroSlideIndex = 0;
   const featured = heroPool[heroSlideIndex];
-  const heroPreload = catalogHeroPreloadFromUrl(
-    featured?.backdrop ?? featured?.poster ?? ROUND2_HERO_BACKDROP
-  );
+  const heroUrl = featured?.backdrop ?? featured?.poster ?? ROUND2_HERO_BACKDROP;
+  const heroPreload = isAppPublicMediaPath(heroUrl)
+    ? {
+        href: heroUrl.trim(),
+        imageSrcSet: `${heroUrl.trim()} 1280w`,
+        imageSizes: "(max-width: 640px) 100vw, 100vw",
+      }
+    : catalogHeroPreloadFromUrl(heroUrl);
   return {
     movieShelves,
     seriesShelves,

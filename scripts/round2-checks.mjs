@@ -89,6 +89,10 @@ const playwrightSteps = [
     name: "home-sources-first-paint-dom",
     script: "scripts/home-sources-first-paint-dom.mjs",
   },
+  {
+    name: "lighthouse-signed-in",
+    script: "scripts/lighthouse-signed-in.mjs",
+  },
   { name: "route-js-budget", script: "scripts/route-js-budget.mjs" },
 ];
 

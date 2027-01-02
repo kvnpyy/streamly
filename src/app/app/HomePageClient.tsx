@@ -14,7 +14,16 @@ import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useAuth } from "@/store/auth";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
+import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useEffect, useState } from "react";
+
+const SourcesHomeDashboardMount = dynamic(
+  () =>
+    import("@/components/sources/SourcesHomeDashboard").then((m) => ({
+      default: m.SourcesHomeDashboard,
+    })),
+  { ssr: false, loading: () => null }
+);
 
 const SourcesHomeDashboardLazy = dynamic(
   () =>
@@ -24,12 +33,12 @@ const SourcesHomeDashboardLazy = dynamic(
   { ssr: false, loading: () => null }
 );
 
-const HomePageLightLazy = dynamic(
+const HomePageLightDeferred = dynamic(
   () =>
     import("@/components/home/HomePageLight").then((m) => ({
       default: m.HomePageLight,
     })),
-  { ssr: false, loading: () => null }
+  { ssr: false, loading: () => <HomeStaticShell /> }
 );
 
 const HomePageRich = dynamic(
@@ -39,6 +48,16 @@ const HomePageRich = dynamic(
     })),
   { ssr: false, loading: () => null }
 );
+
+function SourcesHomeBody({
+  creds,
+  initial,
+}: {
+  creds?: XtreamCredentials;
+  initial?: SourcesHomeInitialPayload;
+}) {
+  return <SourcesHomeDashboardMount creds={creds} initial={initial} />;
+}
 
 export default function HomePageClient({
   initial,
@@ -62,10 +81,6 @@ export default function HomePageClient({
     homeSurface === "sources-home" ||
     sourcesHomeActive ||
     clientSourcesMode;
-  const sourcesHomeFromServer =
-    sourcesHomeActive ||
-    homeSurface === "tv-sources-home" ||
-    homeSurface === "sources-home";
   const interactiveReady = useDeferredMount(160, 2_200);
   const [showRich, setShowRich] = useState(false);
 
@@ -88,13 +103,7 @@ export default function HomePageClient({
   if (tvSimple) {
     if (showSourcesHome) {
       return (
-        <HomePageLightLazy
-          creds={creds}
-          showRichPrompt={false}
-          onLoadRich={() => {}}
-          initial={initial ?? undefined}
-          sourcesHomeFromServer={sourcesHomeFromServer}
-        />
+        <SourcesHomeBody creds={creds ?? undefined} initial={initial ?? undefined} />
       );
     }
     return <TvMainHub />;
@@ -104,15 +113,7 @@ export default function HomePageClient({
     if (!creds) {
       return null;
     }
-    return (
-      <HomePageLightLazy
-        creds={creds}
-        showRichPrompt={false}
-        onLoadRich={() => setShowRich(true)}
-        initial={initial ?? undefined}
-        sourcesHomeFromServer={sourcesHomeFromServer}
-      />
-    );
+    return <SourcesHomeBody creds={creds} initial={initial ?? undefined} />;
   }
 
   if (!creds) {
@@ -127,22 +128,8 @@ export default function HomePageClient({
   }
 
   if (showSourcesHome) {
-    if (sourcesHomeFromServer) {
-      return (
-        <HomePageLightLazy
-          creds={creds}
-          showRichPrompt={false}
-          onLoadRich={() => setShowRich(true)}
-          initial={initial ?? undefined}
-          sourcesHomeFromServer
-        />
-      );
-    }
     return (
-      <SourcesHomeDashboardLazy
-        creds={creds}
-        initial={initial ?? undefined}
-      />
+      <SourcesHomeBody creds={creds} initial={initial ?? undefined} />
     );
   }
 
@@ -154,7 +141,7 @@ export default function HomePageClient({
 
   return (
     <>
-      <HomePageLightLazy
+      <HomePageLightDeferred
         creds={creds}
         showRichPrompt={showRichPrompt}
         onLoadRich={() => setShowRich(true)}
