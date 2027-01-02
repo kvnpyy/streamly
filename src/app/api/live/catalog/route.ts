@@ -1,6 +1,7 @@
 import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
 import { xtreamCatalogCacheControlHeader } from "@/lib/xtream-catalog-cache";
 import type { LiveCatalogBundle } from "@/lib/xtream";
+import { expandLiveCatalogBundleForClient } from "@/lib/m3u-playlist-client-expand";
 import { buildLiveCategoryCounts } from "@/lib/live-category-counts";
 import { buildStreamIdsByCategory } from "@/lib/live-stream-index";
 import { MAX_LIVE_CATALOG_STREAMS } from "@/lib/xtream-live-catalog";
@@ -62,7 +63,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const { bundle } = await getCachedLiveCatalogEntry(creds);
-    const body = slim ? slimCatalogBody(bundle) : browserSizedBody(bundle);
+    const body = expandLiveCatalogBundleForClient(
+      slim ? slimCatalogBody(bundle) : browserSizedBody(bundle)
+    );
     return NextResponse.json(body, {
       headers: {
         "Cache-Control": xtreamCatalogCacheControlHeader(),

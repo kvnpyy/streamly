@@ -46,10 +46,12 @@ type SettingsView = "menu" | "playlists" | "account" | "parental" | "add-playlis
 
 function TvSettingsSubview({
   view,
+  focusKey,
   onBackToMenu,
   children,
 }: {
   view: Exclude<SettingsView, "menu">;
+  focusKey?: string;
   onBackToMenu: () => void;
   children: ReactNode;
 }) {
@@ -61,7 +63,7 @@ function TvSettingsSubview({
       className="tv-settings tv-settings--subview"
     >
       <TvFocusRoot
-        key={view}
+        key={`${view}:${focusKey ?? ""}`}
         className="tv-settings__subview-focus"
         autoFocus
         resolveAutofocus={pickTvSettingsSubviewAutofocusTarget}
@@ -508,7 +510,11 @@ export function TvSimpleSettings({
 
   // playlists view
   return (
-    <TvSettingsSubview view={view} onBackToMenu={backToMenuState}>
+    <TvSettingsSubview
+      view={view}
+      focusKey={`${renamingId ?? ""}:${confirmDeleteId ?? ""}`}
+      onBackToMenu={backToMenuState}
+    >
       {backToMenu}
       <div className="tv-settings__panel">
         <div className="tv-settings__panel-head">
@@ -567,6 +573,8 @@ export function TvSimpleSettings({
                     <div className="tv-settings__rename">
                       <input
                         data-tv-card-root
+                        data-tv-settings-rename-input
+                        autoFocus
                         value={renameValue}
                         onChange={(e) => setRenameValue(e.target.value)}
                         className="tv-settings__input focus-ring"
@@ -599,6 +607,8 @@ export function TvSimpleSettings({
                       <button
                         type="button"
                         data-tv-card-root
+                        data-tv-settings-delete-confirm
+                        autoFocus
                         className="tv-settings__action tv-settings__action--danger focus-ring"
                         disabled={busyId === row.id}
                         onClick={() => void deletePlaylist(row.id)}

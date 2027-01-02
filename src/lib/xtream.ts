@@ -329,6 +329,8 @@ export type LiveCatalogBundle = {
   countByCategoryId?: Record<string, number>;
   /** Precomputed on VPS — fast shelf grouping without re-walking the full catalog. */
   streamIdsByCategory?: Record<string, number[]>;
+  /** Plain M3U: shared prefix stripped from {@link LiveStream.direct_source} in cache. */
+  m3uStreamUrlPrefix?: string;
 };
 
 function liveCatalogServerDisabled(): boolean {

@@ -1,3 +1,4 @@
+import { expandLiveStreamDirectSource } from "@/lib/m3u-playlist-client-expand";
 import type { LiveStream } from "@/lib/xtream-types";
 
 type CacheEntry = {
@@ -34,13 +35,16 @@ export function streamByIdMapForCatalog(streams: LiveStream[]): Map<number, Live
 export function materializeStreamIds(
   byId: Map<number, LiveStream>,
   ids: number[],
-  limit: number
+  limit: number,
+  m3uStreamUrlPrefix?: string
 ): LiveStream[] {
   if (!ids.length) return [];
   const out: LiveStream[] = [];
   for (let i = 0; i < ids.length && out.length < limit; i++) {
     const s = byId.get(ids[i]!);
-    if (s) out.push(s);
+    if (s) {
+      out.push(expandLiveStreamDirectSource(s, m3uStreamUrlPrefix));
+    }
   }
   return out;
 }

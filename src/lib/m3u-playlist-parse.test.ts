@@ -1,15 +1,15 @@
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import {
+  buildM3uLiveCatalogFromStream,
   m3uEntryLooksLikeVod,
-  parseM3uPlaylistStream,
 } from "@/lib/m3u-playlist-parse";
 
 function streamFromLines(lines: string[]): Readable {
   return Readable.from(lines.join("\n"));
 }
 
-describe("parseM3uPlaylistStream", () => {
+describe("buildM3uLiveCatalogFromStream", () => {
   it("parses EXTINF metadata and groups", async () => {
     const body = streamFromLines([
       "#EXTM3U",
@@ -18,16 +18,19 @@ describe("parseM3uPlaylistStream", () => {
       '#EXTINF:-1 group-title="Sports",Sports HD',
       "http://streams.example.test/live/sports.ts",
     ]);
-    const { channels, stats } = await parseM3uPlaylistStream(body);
+    const { streams, stats, categories } =
+      await buildM3uLiveCatalogFromStream(body);
     expect(stats.liveCount).toBe(2);
-    expect(channels[0]).toMatchObject({
+    expect(streams[0]).toMatchObject({
       name: "Channel One",
-      groupTitle: "News",
-      tvgId: "ch1",
-      tvgLogo: "http://example.test/logo.png",
-      streamUrl: "http://streams.example.test/live/one.m3u8",
+      stream_id: 1,
+      stream_icon: "http://example.test/logo.png",
+      direct_source: "one.m3u8",
     });
-    expect(channels[1].groupTitle).toBe("Sports");
+    expect(categories.map((c) => c.category_name).sort()).toEqual([
+      "News",
+      "Sports",
+    ]);
   });
 
   it("skips VOD-looking entries", async () => {
@@ -38,11 +41,11 @@ describe("parseM3uPlaylistStream", () => {
       "#EXTINF:-1 group-title=\"Live\",News",
       "http://live.example.test/news.m3u8",
     ]);
-    const { channels, stats } = await parseM3uPlaylistStream(body);
+    const { streams, stats } = await buildM3uLiveCatalogFromStream(body);
     expect(stats.vodSkipped).toBe(1);
     expect(stats.liveCount).toBe(1);
-    expect(channels).toHaveLength(1);
-    expect(channels[0].name).toBe("News");
+    expect(streams).toHaveLength(1);
+    expect(streams[0]!.name).toBe("News");
   });
 });
 

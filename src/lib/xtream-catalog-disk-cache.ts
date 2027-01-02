@@ -10,6 +10,7 @@ export type LiveCatalogBundle = {
   streams: LiveStream[];
   countByCategoryId?: Record<string, number>;
   streamIdsByCategory?: Record<string, number[]>;
+  m3uStreamUrlPrefix?: string;
 };
 
 /**

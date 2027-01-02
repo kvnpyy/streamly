@@ -1,47 +1,91 @@
 import { performance } from "node:perf_hooks";
-import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
-import { parseM3uPlaylistStream } from "@/lib/m3u-playlist-parse";
+import { describe, expect, it, vi } from "vitest";
+import { buildLiveCatalogFromM3uBodyStream } from "@/lib/m3u-playlist-catalog";
+import {
+  approximateM3uBodyBytes,
+  createStreamingM3uReadable,
+} from "@/lib/m3u-playlist-test-fixtures";
 
-async function* m3uLineGenerator(count: number): AsyncGenerator<string> {
-  yield "#EXTM3U\n";
-  for (let i = 0; i < count; i++) {
-    yield `#EXTINF:-1 tvg-id="id-${i}" group-title="G${i % 50}",Channel ${i}\n`;
-    yield `http://dummy-streams.example.test/live/ch-${i}.m3u8\n`;
-  }
+vi.mock("server-only", () => ({}));
+
+function maybeGc() {
+  const g = globalThis as { gc?: () => void };
+  g.gc?.();
+}
+
+function memorySnapshot() {
+  const mu = process.memoryUsage();
+  return { heapUsed: mu.heapUsed, rss: mu.rss };
 }
 
 describe("m3u playlist parse performance", () => {
-  it("parses 100k entries within time and memory budget", async () => {
+  it("builds 100k-entry catalog from a streaming ~20MB body within budgets", async () => {
     const entryCount = 100_000;
-    const approxBodyMb = (entryCount * 120) / (1024 * 1024);
+    const approxBodyMb = approximateM3uBodyBytes(entryCount) / (1024 * 1024);
 
-    const heapBefore = process.memoryUsage().heapUsed;
+    maybeGc();
+    const baseline = memorySnapshot();
+    const body = createStreamingM3uReadable(entryCount);
+
     const t0 = performance.now();
-    const { channels, stats } = await parseM3uPlaylistStream(
-      Readable.from(m3uLineGenerator(entryCount))
-    );
-    const ms = performance.now() - t0;
-    const heapDeltaMb = (process.memoryUsage().heapUsed - heapBefore) / (1024 * 1024);
+    const built = await buildLiveCatalogFromM3uBodyStream(body, {
+      expectedLiveEntries: entryCount,
+    });
+    const buildMs = performance.now() - t0;
+    const peak = memorySnapshot();
 
-    expect(stats.liveCount).toBe(entryCount);
-    expect(channels).toHaveLength(entryCount);
+    expect(built.stats.liveCount).toBe(entryCount);
+    expect(built.streams).toHaveLength(entryCount);
+    expect(built.streams[0]!.stream_id).toBe(1);
+    expect(built.streams.at(-1)!.stream_id).toBe(entryCount);
+    expect(built.m3uStreamUrlPrefix).toMatch(/^https?:\/\//);
+
+    const retainedCatalog = {
+      categories: built.categories,
+      streams: built.streams,
+      countByCategoryId: built.countByCategoryId,
+      streamIdsByCategory: built.streamIdsByCategory,
+      m3uStreamUrlPrefix: built.m3uStreamUrlPrefix,
+    };
+    maybeGc();
+    const settled = memorySnapshot();
+
+    const heapDeltaMb = (peak.heapUsed - baseline.heapUsed) / (1024 * 1024);
+    const rssDeltaMb = (peak.rss - baseline.rss) / (1024 * 1024);
+    const retainedHeapMb =
+      (settled.heapUsed - baseline.heapUsed) / (1024 * 1024);
+    const retainedJsonMb =
+      Buffer.byteLength(JSON.stringify(retainedCatalog), "utf8") / (1024 * 1024);
 
     const budgetMs = 1000;
-    const budgetHeapMb = 100;
+    const budgetPeakHeapMb = 85;
+    const budgetRetainedHeapMb = 58;
+    const budgetRetainedJsonMb = 28;
+    const budgetBytesPerStream = 200;
 
     console.log(
       JSON.stringify({
         entries: entryCount,
         approxBodyMb: +approxBodyMb.toFixed(2),
-        parseMs: +ms.toFixed(1),
-        heapDeltaMb: +heapDeltaMb.toFixed(1),
+        fullBuildMs: +buildMs.toFixed(1),
+        peakHeapDeltaMb: +heapDeltaMb.toFixed(1),
+        peakRssDeltaMb: +rssDeltaMb.toFixed(1),
+        retainedHeapDeltaMb: +retainedHeapMb.toFixed(1),
+        retainedCatalogJsonMb: +retainedJsonMb.toFixed(1),
+        bytesPerStream: +built.bytesPerStream.toFixed(1),
+        urlPrefixChars: built.m3uStreamUrlPrefix?.length ?? 0,
         budgetMs,
-        budgetHeapMb,
+        budgetPeakHeapMb,
+        budgetRetainedHeapMb,
+        budgetRetainedJsonMb,
+        budgetBytesPerStream,
       })
     );
 
-    expect(ms).toBeLessThan(budgetMs);
-    expect(heapDeltaMb).toBeLessThan(budgetHeapMb);
+    expect(buildMs).toBeLessThan(budgetMs);
+    expect(heapDeltaMb).toBeLessThan(budgetPeakHeapMb);
+    expect(retainedHeapMb).toBeLessThan(budgetRetainedHeapMb);
+    expect(retainedJsonMb).toBeLessThan(budgetRetainedJsonMb);
+    expect(built.bytesPerStream).toBeLessThan(budgetBytesPerStream);
   });
 });

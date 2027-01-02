@@ -2,6 +2,7 @@ import { parseTvRegion } from "@/lib/geo-continent";
 import { filterStreamsForTvRegion } from "@/lib/live-category-shelf";
 import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
 import { materializeStreamIds } from "@/lib/live-catalog-stream-map";
+import { expandLiveStreamDirectSource } from "@/lib/m3u-playlist-client-expand";
 import { collectRegionalChannelSample } from "@/lib/live-regional-channel-sample";
 import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import { LIVE_GUIDE_MAX_CHANNELS, LIVE_LIST_MAX_CHANNELS } from "@/lib/live-guide-limits";
@@ -67,7 +68,12 @@ export async function GET(req: NextRequest) {
         .map((x) => Number(x.trim()))
         .filter((n) => Number.isFinite(n) && n > 0);
       return NextResponse.json({
-        streams: materializeStreamIds(streamById, ids, limit),
+        streams: materializeStreamIds(
+          streamById,
+          ids,
+          limit,
+          bundle.m3uStreamUrlPrefix
+        ),
       });
     }
 
@@ -78,7 +84,7 @@ export async function GET(req: NextRequest) {
         if (out.length >= limit) break;
         if (cid === null || String(s.category_id) === cid) {
           if (visible && !visible.has(String(s.category_id))) continue;
-          out.push(s);
+          out.push(expandLiveStreamDirectSource(s, bundle.m3uStreamUrlPrefix));
         }
       }
       return NextResponse.json({ streams: out });
@@ -102,7 +108,12 @@ export async function GET(req: NextRequest) {
         ? idsForAll(index, limit, visible)
         : lookupStreamIdsForCategory(index, categoryId) ?? [];
 
-    let streams = materializeStreamIds(streamById, ids, limit);
+    let streams = materializeStreamIds(
+      streamById,
+      ids,
+      limit,
+      bundle.m3uStreamUrlPrefix
+    );
 
     if (categoryId !== "all" && tvRegion !== "All") {
       const categoryName =
