@@ -31,6 +31,16 @@ class GrowingUtf8 {
     return start;
   }
 
+  appendSlice(source: Uint8Array, start: number, end: number): number {
+    const startPos = this.len;
+    const n = Math.max(0, end - start);
+    if (n === 0) return startPos;
+    this.ensure(this.len + n);
+    this.buf.set(source.subarray(start, end), this.len);
+    this.len += n;
+    return startPos;
+  }
+
   appendBytes(prefix: Uint8Array, text: string): number {
     const start = this.len;
     const bytes = this.enc.encode(text);
@@ -81,6 +91,7 @@ export type M3uCatalogBuildScratch = {
   namesUtf8: GrowingUtf8;
   nameOff: number[];
   pathPrefix: string;
+  pathPrefixBytes: Uint8Array;
   pathsUtf8: GrowingUtf8;
   pathOff: number[];
   cat: number[];
@@ -101,6 +112,7 @@ export function createM3uCatalogBuildScratch(
     namesUtf8: new GrowingUtf8(nameCap),
     nameOff: [],
     pathPrefix: "",
+    pathPrefixBytes: new Uint8Array(0),
     pathsUtf8: new GrowingUtf8(pathCap),
     pathOff: [],
     cat: n > 0 ? new Array(n) : [],
@@ -126,6 +138,72 @@ function widenM3uPathSuffixes(scratch: M3uCatalogBuildScratch, dropped: string):
   scratch.pathOff = nextOff;
 }
 
+function utf8DecodeTrim(buf: Uint8Array, start: number, end: number): string {
+  while (start < end && (buf[start]! <= 0x20 || buf[start] === 0x7f)) start += 1;
+  while (end > start && (buf[end - 1]! <= 0x20 || buf[end - 1] === 0x7f)) end -= 1;
+  if (start >= end) return "";
+  return new TextDecoder().decode(buf.subarray(start, end));
+}
+
+function bytesStartsWith(
+  buf: Uint8Array,
+  start: number,
+  end: number,
+  prefix: Uint8Array
+): boolean {
+  const n = prefix.length;
+  if (end - start < n) return false;
+  for (let i = 0; i < n; i++) {
+    if (buf[start + i] !== prefix[i]) return false;
+  }
+  return true;
+}
+
+function trimWsRange(
+  buf: Uint8Array,
+  start: number,
+  end: number
+): { start: number; end: number } {
+  while (start < end && (buf[start]! <= 0x20 || buf[start] === 0x7f)) start += 1;
+  while (end > start && (buf[end - 1]! <= 0x20 || buf[end - 1] === 0x7f)) {
+    end -= 1;
+  }
+  return { start, end };
+}
+
+export function pushM3uPathUrlBytes(
+  scratch: M3uCatalogBuildScratch,
+  buf: Uint8Array,
+  start: number,
+  end: number
+): void {
+  const trimmed = trimWsRange(buf, start, end);
+  start = trimmed.start;
+  end = trimmed.end;
+  if (scratch.pathOff.length === 0) {
+    scratch.pathPrefix = utf8DecodeTrim(buf, start, end);
+    scratch.pathPrefixBytes = new Uint8Array(buf.subarray(start, end));
+    scratch.pathOff.push(0);
+    scratch.pathsUtf8.append("");
+    return;
+  }
+  let prefix = scratch.pathPrefix;
+  let prefixBytes = scratch.pathPrefixBytes;
+  while (
+    prefixBytes.length > 0 &&
+    !bytesStartsWith(buf, start, end, prefixBytes)
+  ) {
+    const dropped = prefix.slice(-1);
+    prefix = prefix.slice(0, -1);
+    widenM3uPathSuffixes(scratch, dropped);
+    prefixBytes = new TextEncoder().encode(prefix);
+  }
+  scratch.pathPrefix = prefix;
+  scratch.pathPrefixBytes = prefixBytes;
+  scratch.pathOff.push(scratch.pathsUtf8.length);
+  scratch.pathsUtf8.appendSlice(buf, start + prefixBytes.length, end);
+}
+
 export function pushM3uPathUrl(scratch: M3uCatalogBuildScratch, fullUrl: string): void {
   if (scratch.pathOff.length === 0) {
     scratch.pathPrefix = fullUrl;
@@ -144,6 +222,16 @@ export function pushM3uPathUrl(scratch: M3uCatalogBuildScratch, fullUrl: string)
   scratch.pathsUtf8.append(fullUrl.slice(prefix.length));
 }
 
+export function internM3uIconFromBytes(
+  scratch: M3uCatalogBuildScratch,
+  buf: Uint8Array,
+  start: number,
+  end: number
+): number {
+  if (start >= end) return 0;
+  return internM3uIcon(scratch, utf8DecodeTrim(buf, start, end));
+}
+
 export function internM3uIcon(scratch: M3uCatalogBuildScratch, raw: string): number {
   const trimmed = raw.trim();
   const key = trimmed || "";
@@ -153,6 +241,37 @@ export function internM3uIcon(scratch: M3uCatalogBuildScratch, raw: string): num
   scratch.icons.push(key);
   scratch.iconLookup.set(key, hit);
   return hit;
+}
+
+export function pushM3uCatalogRowBytes(
+  scratch: M3uCatalogBuildScratch,
+  row: {
+    nameBuf: Uint8Array;
+    nameStart: number;
+    nameEnd: number;
+    nameLiteral: Uint8Array | null;
+    urlBuf: Uint8Array;
+    urlStart: number;
+    urlEnd: number;
+    categoryIndex: number;
+    iconIndex: number;
+  },
+  writeIndex?: number
+): void {
+  scratch.nameOff.push(scratch.namesUtf8.length);
+  if (row.nameLiteral) {
+    scratch.namesUtf8.appendSlice(row.nameLiteral, 0, row.nameLiteral.length);
+  } else {
+    scratch.namesUtf8.appendSlice(row.nameBuf, row.nameStart, row.nameEnd);
+  }
+  pushM3uPathUrlBytes(scratch, row.urlBuf, row.urlStart, row.urlEnd);
+  if (writeIndex !== undefined) {
+    scratch.cat[writeIndex] = row.categoryIndex;
+    scratch.icon[writeIndex] = row.iconIndex;
+  } else {
+    scratch.cat.push(row.categoryIndex);
+    scratch.icon.push(row.iconIndex);
+  }
 }
 
 export function pushM3uCatalogRow(

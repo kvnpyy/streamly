@@ -3,17 +3,30 @@ import {
   createM3uCatalogBuildScratch,
   estimateM3uColumnsBytesPerStream,
   finalizeM3uCatalogColumns,
-  internM3uIcon,
   m3uCatalogStreamCount,
   materializeM3uLiveStream,
-  pushM3uCatalogRow,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
 import { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
-import type { Category, LiveStream } from "@/lib/xtream-types";
+import {
+  ingestExtinfLine,
+  ingestUrlLine,
+  isExtinfLine,
+  isExtm3uLine,
+  M3uPlaylistByteScanner,
+  GroupTitleIntern,
+  type M3uByteCatalogSink,
+  type PendingExtinf,
+} from "@/lib/m3u-playlist-scan-bytes";
+import type { LiveStream } from "@/lib/xtream-types";
 import { yieldToMain } from "@/lib/yield-to-main";
 
 export { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
+export {
+  parseExtinfLineBytes,
+  m3uEntryLooksLikeVodBytes,
+  utf8BytesToString,
+} from "@/lib/m3u-playlist-scan-bytes";
 
 export type M3uParsedChannel = {
   name: string;
@@ -43,52 +56,6 @@ export type M3uLiveCatalogSlice = {
   stats: M3uParseStats;
 };
 
-async function* iterateBinaryLines(
-  input: Readable
-): AsyncGenerator<Buffer, void, unknown> {
-  let carry = Buffer.alloc(0);
-  for await (const chunk of input) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
-    const data =
-      carry.length > 0 ? Buffer.concat([carry, buf]) : buf;
-    carry = Buffer.alloc(0);
-    let start = 0;
-    for (let i = 0; i < data.length; i++) {
-      if (data[i] === 0x0a) {
-        let end = i;
-        if (end > start && data[end - 1] === 0x0d) end -= 1;
-        yield data.subarray(start, end);
-        start = i + 1;
-      }
-    }
-    if (start < data.length) {
-      carry = Buffer.from(data.subarray(start));
-    }
-  }
-  if (carry.length > 0) yield carry;
-}
-
-const lineDecoder = new TextDecoder();
-function decodeLine(buf: Buffer): string {
-  return lineDecoder.decode(buf);
-}
-
-function trimAsciiWs(buf: Buffer): Buffer {
-  let s = 0;
-  let e = buf.length;
-  while (s < e && (buf[s]! <= 0x20 || buf[s] === 0x7f)) s += 1;
-  while (e > s && (buf[e - 1]! <= 0x20 || buf[e - 1] === 0x7f)) e -= 1;
-  return s === 0 && e === buf.length ? buf : buf.subarray(s, e);
-}
-
-function lineStartsWith(buf: Buffer, prefix: string): boolean {
-  if (buf.length < prefix.length) return false;
-  for (let i = 0; i < prefix.length; i++) {
-    if (buf[i] !== prefix.charCodeAt(i)) return false;
-  }
-  return true;
-}
-
 export function expandLiveStreamsForPlayback(
   streams: LiveStream[],
   m3uStreamUrlPrefix?: string
@@ -105,64 +72,11 @@ export function expandLiveStreamsForPlayback(
 const VOD_PATH_RE = /\/(movie|series|vod)\//i;
 const VOD_EXT_RE = /\.(mp4|mkv|avi|webm|mov)(\?|#|$)/i;
 const PARSE_YIELD_EVERY = 4_000;
-
-class StringIntern {
-  private readonly byKey = new Map<string, string>();
-
-  text(value: string): string {
-    const hit = this.byKey.get(value);
-    if (hit !== undefined) return hit;
-    this.byKey.set(value, value);
-    return value;
-  }
-}
+const READ_CHUNK = 64 * 1024;
 
 export function m3uEntryLooksLikeVod(streamUrl: string): boolean {
   const path = streamUrl.split(/[?#]/)[0];
   return VOD_PATH_RE.test(path) || VOD_EXT_RE.test(path);
-}
-
-function readExtinfAttr(attrPart: string, keys: readonly string[]): string | undefined {
-  for (const key of keys) {
-    const needle = `${key}="`;
-    const start = attrPart.indexOf(needle);
-    if (start < 0) continue;
-    const from = start + needle.length;
-    const end = attrPart.indexOf('"', from);
-    if (end > from) return attrPart.slice(from, end);
-  }
-  return undefined;
-}
-
-function parseExtinfLine(line: string): {
-  displayName: string;
-  groupTitle: string;
-  tvgLogo?: string;
-} | null {
-  const hash = line.indexOf("#EXTINF:");
-  if (hash < 0) return null;
-  const body = line.slice(hash + "#EXTINF:".length).trim();
-  const comma = body.lastIndexOf(",");
-  const attrPart = comma >= 0 ? body.slice(0, comma).trim() : body;
-  let displayName = comma >= 0 ? body.slice(comma + 1).trim() : "";
-
-  const tvgName = readExtinfAttr(attrPart, ["tvg-name", "tvg_name"]);
-  const groupRaw =
-    readExtinfAttr(attrPart, ["group-title", "group_title"]) ?? "Uncategorized";
-  const tvgLogo = readExtinfAttr(attrPart, ["tvg-logo", "tvg_logo"]);
-
-  if (!displayName) displayName = tvgName ?? "Channel";
-
-  return {
-    displayName,
-    groupTitle: groupRaw.trim() || "Uncategorized",
-    tvgLogo,
-  };
-}
-
-function isStreamUrlLine(line: string): boolean {
-  if (!line || line.startsWith("#")) return false;
-  return /^https?:\/\//i.test(line);
 }
 
 export type M3uParseMemoryPeak = {
@@ -189,6 +103,60 @@ function noteM3uParseMemoryPeak(opts: M3uPlaylistParseOptions | undefined): void
   if (rssDelta > peak.peakRssDelta) peak.peakRssDelta = rssDelta;
 }
 
+async function consumeReadableWithBackpressure(
+  input: Readable,
+  onChunk: (chunk: Buffer) => void | Promise<void>,
+  signal?: AbortSignal
+): Promise<void> {
+  input.pause();
+  await new Promise<void>((resolve, reject) => {
+    let paused = false;
+    let ended = false;
+
+    const pump = () => {
+      if (signal?.aborted) {
+        reject(new DOMException("Aborted", "AbortError"));
+        return;
+      }
+      if (paused) return;
+      try {
+        let chunk: Buffer | string | null;
+        while (!paused && (chunk = input.read(READ_CHUNK)) !== null) {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          const maybe = onChunk(buf);
+          if (maybe instanceof Promise) {
+            paused = true;
+            input.pause();
+            void maybe
+              .then(() => {
+                paused = false;
+                if (ended) resolve();
+                else {
+                  input.resume();
+                  pump();
+                }
+              })
+              .catch(reject);
+            return;
+          }
+        }
+        if (ended && !paused) resolve();
+      } catch (e) {
+        reject(e);
+      }
+    };
+
+    input.on("readable", pump);
+    input.on("end", () => {
+      ended = true;
+      if (!paused) resolve();
+    });
+    input.on("error", reject);
+    input.resume();
+    pump();
+  });
+}
+
 /**
  * Stream-parse M3U into compact columnar catalog (no per-row LiveStream objects).
  */
@@ -202,18 +170,11 @@ export async function buildM3uLiveCatalogFromStream(
       ? opts.maxLiveEntries
       : Number.POSITIVE_INFINITY;
 
-  const intern = new StringIntern();
-  const stats: M3uParseStats = {
-    lineCount: 0,
-    liveCount: 0,
-    vodSkipped: 0,
-    invalidLines: 0,
-  };
-
   const expected =
     opts?.expectedLiveEntries != null && opts.expectedLiveEntries > 0
       ? Math.floor(opts.expectedLiveEntries)
       : 0;
+
   if (opts?.memoryPeak) {
     const m = process.memoryUsage();
     opts.memoryPeak.baselineHeap = m.heapUsed;
@@ -221,27 +182,38 @@ export async function buildM3uLiveCatalogFromStream(
     opts.memoryPeak.peakHeapDelta = 0;
     opts.memoryPeak.peakRssDelta = 0;
   }
-  const scratch = createM3uCatalogBuildScratch(expected);
 
-  const categories: Category[] = [];
-  const groupToCategoryIndex = new Map<string, number>();
-  const categoryIdByIndex: string[] = [];
-  const countByCategoryId: Record<string, number> = {};
+  const sink: M3uByteCatalogSink = {
+    stats: {
+      lineCount: 0,
+      liveCount: 0,
+      vodSkipped: 0,
+      invalidLines: 0,
+    },
+    scratch: createM3uCatalogBuildScratch(expected),
+    categories: [],
+    groupToCategoryIndex: new Map(),
+    categoryIdByIndex: [],
+    countByCategoryId: {},
+    intern: new GroupTitleIntern(),
+    nextCategoryNum: 1,
+    sawHeader: false,
+    expected,
+    writeIndex: 0,
+  };
 
-  let sawHeader = false;
-  let pendingExtinf: ReturnType<typeof parseExtinfLine> = null;
-  let nextCategoryNum = 1;
-  let nextStreamId = 1;
-  let liveSinceYield = 0;
-  let writeIndex = 0;
-
+  const scanner = new M3uPlaylistByteScanner();
+  let pending: PendingExtinf | null = null;
   let stopped = false;
+  let liveSinceYield = 0;
+
   const bodyAbort =
     maxLive < Number.POSITIVE_INFINITY ? new AbortController() : null;
   const parseSignal =
     bodyAbort && signal
       ? AbortSignal.any([signal, bodyAbort.signal])
       : bodyAbort?.signal ?? signal;
+
   const stopEarly = (): void => {
     stopped = true;
     bodyAbort?.abort();
@@ -250,122 +222,74 @@ export async function buildM3uLiveCatalogFromStream(
     }
   };
 
-  try {
-    for await (const rawLine of iterateBinaryLines(input)) {
-      if (stopped) break;
-      if (parseSignal?.aborted) {
-        throw new DOMException("Aborted", "AbortError");
-      }
-      stats.lineCount += 1;
-      const lineBuf = trimAsciiWs(rawLine);
-      if (lineBuf.length === 0) continue;
+  const processLine = (lineBuf: Buffer, start: number, end: number): void => {
+    if (stopped) return;
+    if (parseSignal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    sink.stats.lineCount += 1;
+    if (start >= end) return;
 
-      if (lineStartsWith(lineBuf, "#EXTM3U")) {
-        sawHeader = true;
-        continue;
-      }
-
-      if (lineStartsWith(lineBuf, "#EXTINF:")) {
-        pendingExtinf = parseExtinfLine(decodeLine(lineBuf));
-        if (!pendingExtinf) stats.invalidLines += 1;
-        continue;
-      }
-
-      const lineText = decodeLine(lineBuf);
-      if (isStreamUrlLine(lineText)) {
-        const info = pendingExtinf;
-        pendingExtinf = null;
-        if (!info) {
-          stats.invalidLines += 1;
-          continue;
-        }
-        const streamUrl = lineText;
-        if (m3uEntryLooksLikeVod(streamUrl)) {
-          stats.vodSkipped += 1;
-          continue;
-        }
-
-        const groupTitle = intern.text(info.groupTitle);
-        let categoryIndex = groupToCategoryIndex.get(groupTitle);
-        let categoryId: string;
-        if (categoryIndex === undefined) {
-          categoryIndex = categories.length;
-          categoryId = String(nextCategoryNum++);
-          groupToCategoryIndex.set(groupTitle, categoryIndex);
-          categoryIdByIndex[categoryIndex] = categoryId;
-          categories.push({
-            category_id: categoryId,
-            category_name: groupTitle,
-            parent_id: 0,
-          });
-          countByCategoryId[categoryId] = 0;
-        } else {
-          categoryId = categoryIdByIndex[categoryIndex]!;
-        }
-
-        nextStreamId += 1;
-        const iconIndex = internM3uIcon(scratch, info.tvgLogo ?? "");
-        if (expected > 0) {
-          pushM3uCatalogRow(
-            scratch,
-            {
-              name: info.displayName,
-              path: streamUrl,
-              categoryIndex,
-              iconIndex,
-            },
-            writeIndex++
-          );
-        } else {
-          pushM3uCatalogRow(scratch, {
-            name: info.displayName,
-            path: streamUrl,
-            categoryIndex,
-            iconIndex,
-          });
-        }
-        countByCategoryId[categoryId] = (countByCategoryId[categoryId] ?? 0) + 1;
-        stats.liveCount += 1;
+    if (isExtm3uLine(lineBuf, start, end)) {
+      sink.sawHeader = true;
+      return;
+    }
+    if (isExtinfLine(lineBuf, start, end)) {
+      pending = ingestExtinfLine(sink, lineBuf, start, end);
+      return;
+    }
+    const urlHit = ingestUrlLine(sink, lineBuf, start, end, pending, {
+      maxLive,
+      onLiveRow: () => {
         liveSinceYield += 1;
+      },
+    });
+    pending = urlHit.pending;
+    if (urlHit.done) {
+      stopEarly();
+    }
+  };
 
-        if (stats.liveCount >= maxLive) {
-          stopEarly();
-          break;
-        }
-
+  try {
+    await consumeReadableWithBackpressure(
+      input,
+      async (chunk) => {
+        scanner.feed(chunk, processLine);
         if (liveSinceYield >= PARSE_YIELD_EVERY) {
           liveSinceYield = 0;
           noteM3uParseMemoryPeak(opts);
           await yieldToMain();
           noteM3uParseMemoryPeak(opts);
         }
-        continue;
-      }
-
-      if (lineBuf[0] !== 0x23) {
-        stats.invalidLines += 1;
-      }
+      },
+      parseSignal
+    );
+    if (!stopped) {
+      scanner.flush(processLine);
     }
   } catch (e) {
     if (!stopped) throw e;
   }
 
-  if (!sawHeader && stats.liveCount === 0) {
-    stats.invalidLines += 1;
+  if (!sink.sawHeader && sink.stats.liveCount === 0) {
+    sink.stats.invalidLines += 1;
   }
 
   if (expected > 0) {
-    scratch.cat.length = writeIndex;
-    scratch.icon.length = writeIndex;
+    sink.scratch.cat.length = sink.writeIndex;
+    sink.scratch.icon.length = sink.writeIndex;
   }
 
   const columns = finalizeM3uCatalogColumns(
-    { categories, countByCategoryId },
-    scratch
+    {
+      categories: sink.categories,
+      countByCategoryId: sink.countByCategoryId,
+    },
+    sink.scratch
   );
   noteM3uParseMemoryPeak(opts);
 
-  return { columns, stats };
+  return { columns, stats: sink.stats };
 }
 
 export async function parseM3uPlaylistStream(
@@ -383,7 +307,10 @@ export async function parseM3uPlaylistStream(
     channels.push({
       name: row.name,
       groupTitle: cat?.category_name ?? "Uncategorized",
-      streamUrl: resolveM3uDirectSource(row.direct_source, columns.m3uStreamUrlPrefix),
+      streamUrl: resolveM3uDirectSource(
+        row.direct_source,
+        columns.m3uStreamUrlPrefix
+      ),
       tvgLogo: row.stream_icon || undefined,
       isVod: false,
     });

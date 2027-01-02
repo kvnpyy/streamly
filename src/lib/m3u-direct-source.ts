@@ -4,8 +4,8 @@ export function resolveM3uDirectSource(
   m3uStreamUrlPrefix?: string
 ): string {
   const ds = directSource?.trim() ?? "";
-  if (!ds) return "";
-  if (/^https?:\/\//i.test(ds)) return ds;
   const prefix = m3uStreamUrlPrefix?.trim() ?? "";
+  if (!ds) return prefix;
+  if (/^https?:\/\//i.test(ds)) return ds;
   return prefix ? `${prefix}${ds}` : ds;
 }

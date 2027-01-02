@@ -38,8 +38,12 @@ export async function fetchM3uPlaylistResponse(
   return res;
 }
 
+const STREAM_HIGH_WATER_MARK = 64 * 1024;
+
 function bodyToNodeStream(body: ReadableStream<Uint8Array>): Readable {
-  return Readable.fromWeb(body as import("stream/web").ReadableStream);
+  return Readable.fromWeb(body as import("stream/web").ReadableStream, {
+    highWaterMark: STREAM_HIGH_WATER_MARK,
+  });
 }
 
 function fetchM3uPlaylistNodeStream(
