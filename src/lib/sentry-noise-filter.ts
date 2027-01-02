@@ -34,6 +34,10 @@ const SAFARI_NOT_FOUND_RE =
 const INJECTED_DOM_READ_RE =
   /Cannot read properties of (?:undefined|null) \(reading '(?:style|paused)'\)/;
 
+/** Wallet / Brave injectors call window.ethereum.emit; incomplete stubs throw. */
+const ETHEREUM_PROVIDER_RE =
+  /window\.ethereum|ethereum\?\.emit|ethereum\.emit/i;
+
 export function isAnonymousScriptFrame(path: string): boolean {
   const value = path.trim();
   if (!value) return true;
@@ -57,6 +61,7 @@ export function shouldDropSentryException(type: string, value: string): boolean 
     return true;
   }
   if (type === "TypeError" && NETWORK_LOAD_RE.test(value)) return true;
+  if (type === "TypeError" && ETHEREUM_PROVIDER_RE.test(value)) return true;
   return false;
 }
 

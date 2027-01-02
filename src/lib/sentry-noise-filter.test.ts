@@ -177,6 +177,21 @@ describe("shouldDropSentryClientEvent", () => {
     );
   });
 
+  it("drops incomplete window.ethereum emit TypeErrors from wallet injectors", () => {
+    expect(
+      shouldDropSentryException(
+        "TypeError",
+        "window.ethereum?.emit is not a function. (In 'window.ethereum?.emit(\"connect\")', 'window.ethereum?.emit' is undefined)"
+      )
+    ).toBe(true);
+    expect(
+      shouldDropSentryException(
+        "TypeError",
+        "ethereum.emit is not a function"
+      )
+    ).toBe(true);
+  });
+
   it("keeps application errors", () => {
     expect(
       shouldDropSentryException(
