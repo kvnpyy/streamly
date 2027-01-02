@@ -4,7 +4,12 @@ import {
   liveCatalogDiskKey,
   type LiveCatalogBundle,
 } from "@/lib/xtream-catalog-disk-cache";
+import * as liveCatalogMemoryCache from "@/lib/live-catalog-memory-cache";
 import {
+  estimateXtreamCatalogCacheBytes,
+  LIVE_CATALOG_MAX_CACHE_BYTES,
+  LIVE_CATALOG_MAX_CACHE_ENTRIES,
+  liveCatalogCacheEntryBytes,
   setLiveCatalogMemoryCacheEntry,
   singleEntryEvictionPolicyWouldDropOthers,
 } from "@/lib/live-catalog-memory-cache";
@@ -105,6 +110,71 @@ describe("live catalog memory cache (multi-user)", () => {
       await getCachedLiveCatalogEntry(cred);
     }
     expect(diskReads).toEqual([]);
+  });
+
+  it("uses main-aligned cache limits", () => {
+    expect(LIVE_CATALOG_MAX_CACHE_ENTRIES).toBe(4);
+    expect(LIVE_CATALOG_MAX_CACHE_BYTES).toBe(128 * 1024 * 1024);
+  });
+
+  it("estimates a 30k-stream Xtream catalog below the byte budget", () => {
+    const streams = Array.from({ length: 30_000 }, (_, i) => ({
+      num: i + 1,
+      stream_id: i + 1,
+      name: `Live channel ${i} · region`,
+      stream_type: "live" as const,
+      category_id: String((i % 120) + 1),
+      stream_icon: "http://cdn.example/icons/ch.png",
+      added: "1700000000",
+      tv_archive: 0 as const,
+      direct_source: `http://cdn.example/live/${i}/index.m3u8`,
+    }));
+    const categories = Array.from({ length: 120 }, (_, i) => ({
+      category_id: String(i + 1),
+      category_name: `Category ${i}`,
+      parent_id: 0,
+    }));
+    const streamIdsByCategory: Record<string, number[]> = {};
+    for (const s of streams) {
+      const bucket = streamIdsByCategory[s.category_id] ?? [];
+      bucket.push(s.stream_id);
+      streamIdsByCategory[s.category_id] = bucket;
+    }
+    const estimate = estimateXtreamCatalogCacheBytes({
+      categories,
+      streams,
+      streamIdsByCategory,
+      countByCategoryId: Object.fromEntries(
+        Object.entries(streamIdsByCategory).map(([k, v]) => [k, v.length])
+      ),
+    });
+    expect(estimate).toBeLessThan(LIVE_CATALOG_MAX_CACHE_BYTES);
+    expect(estimate).toBeGreaterThan(8 * 1024 * 1024);
+  });
+
+  it("retains a lone entry even when it exceeds the byte budget (no self-thrash)", () => {
+    const fake = new Map();
+    const entry = {
+      bundle: xtreamDiskBundle("solo"),
+      index: { "1": [1] },
+      streamById: null,
+      m3uColumns: null,
+      at: 0,
+    };
+    const overBudget = LIVE_CATALOG_MAX_CACHE_BYTES + 64 * 1024 * 1024;
+    const bytesSpy = vi
+      .spyOn(liveCatalogMemoryCache, "liveCatalogCacheEntryBytes")
+      .mockReturnValue(overBudget);
+    try {
+      setLiveCatalogMemoryCacheEntry(fake as never, "solo", entry);
+      expect(fake.has("solo")).toBe(true);
+      expect(fake.size).toBe(1);
+      expect(liveCatalogCacheEntryBytes(entry)).toBeGreaterThan(
+        LIVE_CATALOG_MAX_CACHE_BYTES
+      );
+    } finally {
+      bytesSpy.mockRestore();
+    }
   });
 
   it("setLiveCatalogMemoryCacheEntry retains multiple entries under budget", () => {

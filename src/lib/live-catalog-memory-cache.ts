@@ -10,10 +10,10 @@ export type LiveCatalogMemoryCacheEntry = {
   at: number;
 };
 
-/** Same spirit as main's count trim — allow several concurrent provider catalogs. */
-export const LIVE_CATALOG_MAX_CACHE_ENTRIES = 8;
-/** Generous VPS budget for multiple Xtream JSON catalogs plus plain-M3U column stores. */
-export const LIVE_CATALOG_MAX_CACHE_BYTES = 384 * 1024 * 1024;
+/** Matches main's in-memory catalog entry cap. */
+export const LIVE_CATALOG_MAX_CACHE_ENTRIES = 4;
+/** Worst-case retained catalog RAM budget across all cached entries (VPS ~6GB). */
+export const LIVE_CATALOG_MAX_CACHE_BYTES = 128 * 1024 * 1024;
 
 export function estimateXtreamCatalogCacheBytes(
   bundle: LiveCatalogBundle
@@ -71,6 +71,7 @@ export function trimLiveCatalogMemoryCache(
   while (cache.size > LIVE_CATALOG_MAX_CACHE_ENTRIES) {
     if (!evictOldest()) break;
   }
+  // Never evict `protectedKey` — a single catalog may exceed the byte budget alone.
   while (totalBytes() > LIVE_CATALOG_MAX_CACHE_BYTES && cache.size > 1) {
     if (!evictOldest()) break;
   }
