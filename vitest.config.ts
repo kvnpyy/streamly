@@ -15,5 +15,7 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     fileParallelism: false,
+    pool: "forks",
+    execArgv: ["--expose-gc"],
   },
 });

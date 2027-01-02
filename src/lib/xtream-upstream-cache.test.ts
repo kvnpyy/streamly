@@ -12,12 +12,21 @@ describe("xtream-upstream-cache", () => {
     password: "pass",
   };
 
-  it("returns cached catalog body within TTL", () => {
+  it("does not cache catalog list bodies (disk cache owns them)", () => {
     const key = xtreamUpstreamCacheKey(creds, {
       action: "get_live_streams",
     });
     setXtreamUpstreamCached(key, '{"ok":true}', "get_live_streams", 1_000);
-    expect(getXtreamUpstreamCached(key, 1_500)).toBe('{"ok":true}');
+    expect(getXtreamUpstreamCached(key, 1_500)).toBeNull();
+  });
+
+  it("returns cached EPG body within TTL", () => {
+    const key = xtreamUpstreamCacheKey(creds, {
+      action: "get_short_epg",
+      stream_id: "1",
+    });
+    setXtreamUpstreamCached(key, '{"epg":[]}', "get_short_epg", 1_000);
+    expect(getXtreamUpstreamCached(key, 1_500)).toBe('{"epg":[]}');
     expect(getXtreamUpstreamCached(key, 999_000)).toBeNull();
   });
 

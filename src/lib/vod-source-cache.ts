@@ -379,6 +379,7 @@ async function runDownloadExclusive(entry: SourceEntry): Promise<void> {
   }
 
   if (!res.ok && res.status !== 206) {
+    await res.body?.cancel().catch(() => {});
     entry.error = `Provider returned HTTP ${res.status} while downloading.`;
     throw new Error(entry.error);
   }

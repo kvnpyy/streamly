@@ -27,6 +27,7 @@ type CachedCollection = {
   at: number;
 };
 
+const COLLECTION_CACHE_MAX = 200;
 const collectionCache = new Map<number, CachedCollection>();
 const responseCache = new Map<
   string,
@@ -35,6 +36,15 @@ const responseCache = new Map<
 
 function emptyCollection(): MovieCollectionResponse {
   return { collectionName: null, parts: [] };
+}
+
+function rememberCollection(movieId: number, row: CachedCollection): CachedCollection {
+  collectionCache.set(movieId, row);
+  if (collectionCache.size > COLLECTION_CACHE_MAX) {
+    const oldest = collectionCache.keys().next().value;
+    if (oldest != null) collectionCache.delete(oldest);
+  }
+  return row;
 }
 
 async function tmdbGet(path: string, token: string): Promise<Response> {
@@ -91,8 +101,7 @@ async function loadCollection(
   const collectionId = movie.belongs_to_collection?.id;
   if (!collectionId) {
     const empty = { name: null, parts: [], at: Date.now() };
-    collectionCache.set(movieId, empty);
-    return empty;
+    return rememberCollection(movieId, empty);
   }
 
   const colRes = await tmdbGet(`/collection/${collectionId}`, token);
@@ -123,8 +132,7 @@ async function loadCollection(
     parts,
     at: Date.now(),
   };
-  collectionCache.set(movieId, cached);
-  return cached;
+  return rememberCollection(movieId, cached);
 }
 
 function catalogMovies(streams: VodStream[]) {
