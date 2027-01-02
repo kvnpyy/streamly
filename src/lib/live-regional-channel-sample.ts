@@ -5,7 +5,8 @@ import {
   filterStreamsForTvRegion,
 } from "@/lib/live-category-shelf";
 import { getShelfCategoriesForRegion } from "@/lib/live-catalog-shelf-category-cache";
-import { materializeStreamIds } from "@/lib/live-catalog-stream-map";
+import { materializeLiveCatalogStreams } from "@/lib/live-catalog-stream-map";
+import type { M3uCatalogColumnsV1 } from "@/lib/m3u-compact-catalog";
 import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import type { TvRegion } from "@/lib/geo-continent";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
@@ -24,7 +25,11 @@ export function collectRegionalChannelSample(
   tvRegion: TvRegion,
   bundle: LiveCatalogBundle,
   index: Record<string, number[]>,
-  streamById: Map<number, LiveStream>,
+  streamSource: {
+    streamById: Map<number, LiveStream> | null;
+    m3uColumns: M3uCatalogColumnsV1 | null;
+    bundle: LiveCatalogBundle;
+  },
   limit: number,
   opts?: {
     maxCategories?: number;
@@ -58,7 +63,11 @@ export function collectRegionalChannelSample(
   for (const cat of categories.slice(0, maxCategories)) {
     const catId = String(cat.category_id);
     const ids = lookupStreamIdsForCategory(index, catId) ?? [];
-    const streams = materializeStreamIds(streamById, ids, perCategory * 2);
+    const streams = materializeLiveCatalogStreams(
+      streamSource,
+      ids,
+      perCategory * 2
+    );
     const filtered = filterStreamsForTvRegion(
       streams,
       tvRegion,

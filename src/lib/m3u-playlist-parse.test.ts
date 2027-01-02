@@ -1,6 +1,10 @@
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import {
+  materializeM3uLiveStream,
+  m3uCatalogStreamCount,
+} from "@/lib/m3u-compact-catalog";
+import {
   buildM3uLiveCatalogFromStream,
   m3uEntryLooksLikeVod,
 } from "@/lib/m3u-playlist-parse";
@@ -18,16 +22,16 @@ describe("buildM3uLiveCatalogFromStream", () => {
       '#EXTINF:-1 group-title="Sports",Sports HD',
       "http://streams.example.test/live/sports.ts",
     ]);
-    const { streams, stats, categories } =
-      await buildM3uLiveCatalogFromStream(body);
+    const { columns, stats } = await buildM3uLiveCatalogFromStream(body);
     expect(stats.liveCount).toBe(2);
-    expect(streams[0]).toMatchObject({
+    const s0 = materializeM3uLiveStream(columns, 1);
+    expect(s0).toMatchObject({
       name: "Channel One",
       stream_id: 1,
       stream_icon: "http://example.test/logo.png",
       direct_source: "one.m3u8",
     });
-    expect(categories.map((c) => c.category_name).sort()).toEqual([
+    expect(columns.categories.map((c) => c.category_name).sort()).toEqual([
       "News",
       "Sports",
     ]);
@@ -41,11 +45,11 @@ describe("buildM3uLiveCatalogFromStream", () => {
       "#EXTINF:-1 group-title=\"Live\",News",
       "http://live.example.test/news.m3u8",
     ]);
-    const { streams, stats } = await buildM3uLiveCatalogFromStream(body);
+    const { columns, stats } = await buildM3uLiveCatalogFromStream(body);
     expect(stats.vodSkipped).toBe(1);
     expect(stats.liveCount).toBe(1);
-    expect(streams).toHaveLength(1);
-    expect(streams[0]!.name).toBe("News");
+    expect(m3uCatalogStreamCount(columns)).toBe(1);
+    expect(materializeM3uLiveStream(columns, 1)?.name).toBe("News");
   });
 });
 

@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { Readable } from "node:stream";
+import {
+  materializeM3uLiveStream,
+  m3uCatalogStreamCount,
+} from "@/lib/m3u-compact-catalog";
 import { buildM3uLiveCatalogFromStream } from "@/lib/m3u-playlist-parse";
 
-/** Previous 32-bit hash ID (audit caught collisions at 100k scale). */
 function legacyStableStreamId(streamUrl: string, index: number): number {
   const h = createHash("sha256").update(streamUrl, "utf8").digest();
   const n = h.readUInt32BE(0);
@@ -38,10 +41,9 @@ describe("M3U stream_id assignment", () => {
         urlB,
       ].join("\n")
     );
-    const built = await buildM3uLiveCatalogFromStream(body);
-    expect(built.streams).toHaveLength(2);
-    expect(built.streams[0]!.stream_id).toBe(1);
-    expect(built.streams[1]!.stream_id).toBe(2);
-    expect(new Set(built.streams.map((s) => s.stream_id)).size).toBe(2);
+    const { columns } = await buildM3uLiveCatalogFromStream(body);
+    expect(m3uCatalogStreamCount(columns)).toBe(2);
+    expect(materializeM3uLiveStream(columns, 1)?.name).toBe("Alpha");
+    expect(materializeM3uLiveStream(columns, 2)?.name).toBe("Beta");
   });
 });

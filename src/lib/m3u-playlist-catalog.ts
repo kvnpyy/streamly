@@ -1,9 +1,8 @@
 import "server-only";
 
-import {
-  buildM3uLiveCatalogFromStream,
-  estimateM3uCatalogBytesPerStream,
-} from "@/lib/m3u-playlist-parse";
+import { buildM3uLiveCatalogFromStream } from "@/lib/m3u-playlist-parse";
+import { estimateM3uColumnsBytesPerStream } from "@/lib/m3u-compact-catalog";
+import type { LiveCatalogBundle } from "@/lib/xtream";
 import { Readable } from "node:stream";
 import { fetchXtreamPanelWithRetry } from "@/lib/xtream-upstream-fetch";
 
@@ -43,14 +42,11 @@ export async function buildLiveCatalogFromM3uBodyStream(
   }
 ) {
   const built = await buildM3uLiveCatalogFromStream(nodeStream, opts);
+  const { columns, stats } = built;
   return {
-    categories: built.categories,
-    streams: built.streams,
-    countByCategoryId: built.countByCategoryId,
-    streamIdsByCategory: built.streamIdsByCategory,
-    stats: built.stats,
-    m3uStreamUrlPrefix: built.m3uStreamUrlPrefix,
-    bytesPerStream: estimateM3uCatalogBytesPerStream(built.streams),
+    columns,
+    stats,
+    bytesPerStream: estimateM3uColumnsBytesPerStream(columns),
   };
 }
 
@@ -90,13 +86,7 @@ export async function verifyPlainM3uPlaylistUrl(
 export async function fetchLiveCatalogFromM3uPlaylist(
   playlistUrl: string,
   opts?: { signal?: AbortSignal }
-): Promise<{
-  categories: import("@/lib/xtream-types").Category[];
-  streams: import("@/lib/xtream-types").LiveStream[];
-  countByCategoryId: Record<string, number>;
-  streamIdsByCategory: Record<string, number[]>;
-  m3uStreamUrlPrefix?: string;
-}> {
+): Promise<LiveCatalogBundle> {
   const signal = opts?.signal;
   const res = await fetchM3uPlaylistResponse(playlistUrl, signal);
   if (!res.ok) {
@@ -107,11 +97,12 @@ export async function fetchLiveCatalogFromM3uPlaylist(
   }
   const nodeStream = bodyToNodeStream(res.body);
   const built = await buildLiveCatalogFromM3uBodyStream(nodeStream, { signal });
+  const { columns } = built;
   return {
-    categories: built.categories,
-    streams: built.streams,
-    countByCategoryId: built.countByCategoryId,
-    streamIdsByCategory: built.streamIdsByCategory,
-    m3uStreamUrlPrefix: built.m3uStreamUrlPrefix,
+    categories: columns.categories,
+    streams: [],
+    countByCategoryId: columns.countByCategoryId,
+    m3uStreamUrlPrefix: columns.m3uStreamUrlPrefix,
+    m3uColumns: columns,
   };
 }

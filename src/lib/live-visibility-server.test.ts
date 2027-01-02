@@ -38,12 +38,24 @@ function entry() {
     },
     index,
     streamById,
+    m3uColumns: null,
+    at: Date.now(),
   };
 }
 
-vi.mock("@/lib/live-catalog-server-cache", () => ({
-  getCachedLiveCatalogEntry: async () => entry(),
-}));
+vi.mock("@/lib/live-catalog-server-cache", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/live-catalog-server-cache")>();
+  return {
+    ...actual,
+    getCachedLiveCatalogEntry: async () => entry(),
+    catalogStreamLookup: (e: ReturnType<typeof entry>) => e.streamById,
+    liveCatalogBundleView: (e: ReturnType<typeof entry>) => ({
+      ...e.bundle,
+      streamIdsByCategory: e.index,
+    }),
+  };
+});
 
 const HEADERS = {
   "x-iptv-server": "https://example.com",

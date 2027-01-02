@@ -1,4 +1,7 @@
-import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
+import {
+  getCachedLiveCatalogEntry,
+  liveCatalogBundleView,
+} from "@/lib/live-catalog-server-cache";
 import { xtreamCatalogCacheControlHeader } from "@/lib/xtream-catalog-cache";
 import type { LiveCatalogBundle } from "@/lib/xtream";
 import { expandLiveCatalogBundleForClient } from "@/lib/m3u-playlist-client-expand";
@@ -32,7 +35,9 @@ function slimCatalogBody(bundle: LiveCatalogBundle) {
  * rebuilt from the same rows so they never point at channels that were left out.
  */
 function browserSizedBody(bundle: LiveCatalogBundle): LiveCatalogBundle {
-  if (bundle.streams.length <= MAX_LIVE_CATALOG_STREAMS) return bundle;
+  if (bundle.m3uColumns || bundle.streams.length <= MAX_LIVE_CATALOG_STREAMS) {
+    return bundle;
+  }
   const streams = bundle.streams.slice(0, MAX_LIVE_CATALOG_STREAMS);
   const allowed = new Set(bundle.categories.map((c) => String(c.category_id)));
   return {
@@ -62,7 +67,8 @@ export async function GET(req: NextRequest) {
   const slim = req.headers.get("x-live-catalog-slim") === "1";
 
   try {
-    const { bundle } = await getCachedLiveCatalogEntry(creds);
+    const entry = await getCachedLiveCatalogEntry(creds);
+    const bundle = liveCatalogBundleView(entry);
     const body = expandLiveCatalogBundleForClient(
       slim ? slimCatalogBody(bundle) : browserSizedBody(bundle)
     );

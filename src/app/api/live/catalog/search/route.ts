@@ -44,8 +44,9 @@ export async function GET(req: NextRequest) {
       : undefined;
 
   try {
-    const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
-    const result = searchLiveCatalog(bundle, index, streamById, {
+    const entry = await getCachedLiveCatalogEntry(creds);
+    const { bundle, index } = entry;
+    const result = searchLiveCatalog(bundle, index, entry, {
       q,
       categoryId,
       tvRegion,

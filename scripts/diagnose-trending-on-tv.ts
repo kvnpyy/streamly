@@ -46,7 +46,7 @@ async function main() {
   const { buildTrendingOnTvForAccount } = await import(
     "../src/lib/discovery/trending-on-tv-server"
   );
-  const { getCachedLiveCatalogEntry } = await import(
+  const { getCachedLiveCatalogEntry, liveCatalogBundleView } = await import(
     "../src/lib/live-catalog-server-cache"
   );
   const { collectRegionalChannelSample } = await import(
@@ -66,7 +66,9 @@ async function main() {
   );
 
   const tmdbCountry = resolveTmdbCountry({ tvRegion });
-  const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
+  const entry = await getCachedLiveCatalogEntry(creds);
+  const bundle = liveCatalogBundleView(entry);
+  const { index } = entry;
   console.log(
     `catalog: categories=${bundle.categories.length} streams=${bundle.streams.length} indexKeys=${Object.keys(index).length}`
   );
@@ -76,7 +78,7 @@ async function main() {
     tvRegion,
     bundle,
     index,
-    streamById,
+    entry,
     72,
     { maxCategories: 20, perCategory: 8 }
   );
@@ -86,7 +88,7 @@ async function main() {
       "All",
       bundle,
       index,
-      streamById,
+      entry,
       72,
       { maxCategories: 20, perCategory: 8 }
     );

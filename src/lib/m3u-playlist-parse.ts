@@ -1,6 +1,15 @@
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { buildStreamIdsByCategory } from "@/lib/live-stream-index";
+import {
+  createM3uCatalogBuildScratch,
+  estimateM3uColumnsBytesPerStream,
+  finalizeM3uCatalogColumns,
+  internM3uIcon,
+  m3uCatalogStreamCount,
+  materializeM3uLiveStream,
+  pushM3uCatalogRow,
+  type M3uCatalogColumnsV1,
+} from "@/lib/m3u-compact-catalog";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 import { yieldToMain } from "@/lib/yield-to-main";
 
@@ -28,12 +37,8 @@ export type M3uParseResult = {
 };
 
 export type M3uLiveCatalogSlice = {
-  categories: Category[];
-  streams: LiveStream[];
-  countByCategoryId: Record<string, number>;
-  streamIdsByCategory: Record<string, number[]>;
+  columns: M3uCatalogColumnsV1;
   stats: M3uParseStats;
-  m3uStreamUrlPrefix?: string;
 };
 
 async function* iterateUtf8Lines(
@@ -66,29 +71,6 @@ async function* iterateUtf8Lines(
   }
 }
 
-const MIN_M3U_URL_PREFIX = 20;
-
-export function compressM3uStreamDirectSources(
-  streams: LiveStream[]
-): string | undefined {
-  if (streams.length < 2) return undefined;
-  let prefix = streams[0]!.direct_source ?? "";
-  if (!prefix.startsWith("http")) return undefined;
-  for (let i = 1; i < streams.length; i++) {
-    const url = streams[i]!.direct_source ?? "";
-    while (prefix && !url.startsWith(prefix)) {
-      prefix = prefix.slice(0, -1);
-    }
-    if (!prefix) return undefined;
-  }
-  if (prefix.length < MIN_M3U_URL_PREFIX) return undefined;
-  for (const row of streams) {
-    const ds = row.direct_source ?? "";
-    row.direct_source = ds.slice(prefix.length);
-  }
-  return prefix;
-}
-
 export function resolveM3uDirectSource(
   directSource: string | undefined,
   m3uStreamUrlPrefix?: string
@@ -115,39 +97,16 @@ export function expandLiveStreamsForPlayback(
 
 const VOD_PATH_RE = /\/(movie|series|vod)\//i;
 const VOD_EXT_RE = /\.(mp4|mkv|avi|webm|mov)(\?|#|$)/i;
-const LIVE_ADDED_SENTINEL = "";
-const PARSE_YIELD_EVERY = 4_000;
-
-const EMPTY_LOGO = "";
+const PARSE_YIELD_EVERY = 1_000;
 
 class StringIntern {
   private readonly byKey = new Map<string, string>();
-  private readonly logoHostByKey = new Map<string, string>();
 
   text(value: string): string {
     const hit = this.byKey.get(value);
     if (hit !== undefined) return hit;
     this.byKey.set(value, value);
     return value;
-  }
-
-  /** Reuse one string object per logo URL; also dedupe identical hostnames for metrics. */
-  logoUrl(raw: string | undefined): string {
-    if (!raw) return EMPTY_LOGO;
-    const trimmed = raw.trim();
-    if (!trimmed) return EMPTY_LOGO;
-    const hit = this.byKey.get(trimmed);
-    if (hit !== undefined) return hit;
-    try {
-      const host = new URL(trimmed).hostname.toLowerCase();
-      if (!this.logoHostByKey.has(host)) {
-        this.logoHostByKey.set(host, host);
-      }
-    } catch {
-      /* absolute URLs only in fixtures */
-    }
-    this.byKey.set(trimmed, trimmed);
-    return trimmed;
   }
 }
 
@@ -171,7 +130,6 @@ function readExtinfAttr(attrPart: string, keys: readonly string[]): string | und
 function parseExtinfLine(line: string): {
   displayName: string;
   groupTitle: string;
-  tvgId?: string;
   tvgLogo?: string;
 } | null {
   const hash = line.indexOf("#EXTINF:");
@@ -182,7 +140,6 @@ function parseExtinfLine(line: string): {
   let displayName = comma >= 0 ? body.slice(comma + 1).trim() : "";
 
   const tvgName = readExtinfAttr(attrPart, ["tvg-name", "tvg_name"]);
-  const tvgId = readExtinfAttr(attrPart, ["tvg-id", "tvg_id"]);
   const groupRaw =
     readExtinfAttr(attrPart, ["group-title", "group_title"]) ?? "Uncategorized";
   const tvgLogo = readExtinfAttr(attrPart, ["tvg-logo", "tvg_logo"]);
@@ -192,7 +149,6 @@ function parseExtinfLine(line: string): {
   return {
     displayName,
     groupTitle: groupRaw.trim() || "Uncategorized",
-    tvgId,
     tvgLogo,
   };
 }
@@ -202,16 +158,32 @@ function isStreamUrlLine(line: string): boolean {
   return /^https?:\/\//i.test(line);
 }
 
-export type M3uPlaylistParseOptions = {
-  signal?: AbortSignal;
-  /** Stop after this many live entries (for lightweight verify). */
-  maxLiveEntries?: number;
-  /** Pre-size the streams array (plain M3U perf / known limits). */
-  expectedLiveEntries?: number;
+export type M3uParseMemoryPeak = {
+  baselineHeap: number;
+  baselineRss: number;
+  peakHeapDelta: number;
+  peakRssDelta: number;
 };
 
+export type M3uPlaylistParseOptions = {
+  signal?: AbortSignal;
+  maxLiveEntries?: number;
+  expectedLiveEntries?: number;
+  memoryPeak?: M3uParseMemoryPeak;
+};
+
+function noteM3uParseMemoryPeak(opts: M3uPlaylistParseOptions | undefined): void {
+  const peak = opts?.memoryPeak;
+  if (!peak) return;
+  const m = process.memoryUsage();
+  const heapDelta = m.heapUsed - peak.baselineHeap;
+  const rssDelta = m.rss - peak.baselineRss;
+  if (heapDelta > peak.peakHeapDelta) peak.peakHeapDelta = heapDelta;
+  if (rssDelta > peak.peakRssDelta) peak.peakRssDelta = rssDelta;
+}
+
 /**
- * Stream-parse M3U into live catalog records in one pass — no intermediate channel array.
+ * Stream-parse M3U into compact columnar catalog (no per-row LiveStream objects).
  */
 export async function buildM3uLiveCatalogFromStream(
   input: Readable,
@@ -231,17 +203,22 @@ export async function buildM3uLiveCatalogFromStream(
     invalidLines: 0,
   };
 
-  const categories: Category[] = [];
-  const groupToCategoryId = new Map<string, string>();
-  const streams: LiveStream[] = [];
-  let streamWrite = 0;
   const expected =
     opts?.expectedLiveEntries != null && opts.expectedLiveEntries > 0
       ? Math.floor(opts.expectedLiveEntries)
       : 0;
-  if (expected > 0) {
-    streams.length = expected;
+  if (opts?.memoryPeak) {
+    const m = process.memoryUsage();
+    opts.memoryPeak.baselineHeap = m.heapUsed;
+    opts.memoryPeak.baselineRss = m.rss;
+    opts.memoryPeak.peakHeapDelta = 0;
+    opts.memoryPeak.peakRssDelta = 0;
   }
+  const scratch = createM3uCatalogBuildScratch(expected);
+
+  const categories: Category[] = [];
+  const groupToCategoryIndex = new Map<string, number>();
+  const categoryIdByIndex: string[] = [];
   const countByCategoryId: Record<string, number> = {};
 
   let sawHeader = false;
@@ -249,6 +226,7 @@ export async function buildM3uLiveCatalogFromStream(
   let nextCategoryNum = 1;
   let nextStreamId = 1;
   let liveSinceYield = 0;
+  let writeIndex = 0;
 
   let stopped = false;
   const stopEarly = (): void => {
@@ -292,35 +270,43 @@ export async function buildM3uLiveCatalogFromStream(
         }
 
         const groupTitle = intern.text(info.groupTitle);
-        let categoryId = groupToCategoryId.get(groupTitle);
-        if (!categoryId) {
+        let categoryIndex = groupToCategoryIndex.get(groupTitle);
+        let categoryId: string;
+        if (categoryIndex === undefined) {
+          categoryIndex = categories.length;
           categoryId = String(nextCategoryNum++);
-          groupToCategoryId.set(groupTitle, categoryId);
+          groupToCategoryIndex.set(groupTitle, categoryIndex);
+          categoryIdByIndex[categoryIndex] = categoryId;
           categories.push({
             category_id: categoryId,
             category_name: groupTitle,
             parent_id: 0,
           });
           countByCategoryId[categoryId] = 0;
+        } else {
+          categoryId = categoryIdByIndex[categoryIndex]!;
         }
 
-        const streamId = nextStreamId++;
-        const icon = intern.logoUrl(info.tvgLogo);
-        const row: LiveStream = {
-          num: streamId,
-          name: info.displayName,
-          stream_type: "live",
-          stream_id: streamId,
-          stream_icon: icon,
-          added: LIVE_ADDED_SENTINEL,
-          category_id: categoryId,
-          tv_archive: 0,
-          direct_source: line,
-        };
+        nextStreamId += 1;
+        const iconIndex = internM3uIcon(scratch, info.tvgLogo ?? "");
         if (expected > 0) {
-          streams[streamWrite++] = row;
+          pushM3uCatalogRow(
+            scratch,
+            {
+              name: info.displayName,
+              path: line,
+              categoryIndex,
+              iconIndex,
+            },
+            writeIndex++
+          );
         } else {
-          streams.push(row);
+          pushM3uCatalogRow(scratch, {
+            name: info.displayName,
+            path: line,
+            categoryIndex,
+            iconIndex,
+          });
         }
         countByCategoryId[categoryId] = (countByCategoryId[categoryId] ?? 0) + 1;
         stats.liveCount += 1;
@@ -333,7 +319,9 @@ export async function buildM3uLiveCatalogFromStream(
 
         if (liveSinceYield >= PARSE_YIELD_EVERY) {
           liveSinceYield = 0;
+          noteM3uParseMemoryPeak(opts);
           await yieldToMain();
+          noteM3uParseMemoryPeak(opts);
         }
         continue;
       }
@@ -351,43 +339,44 @@ export async function buildM3uLiveCatalogFromStream(
   }
 
   if (expected > 0) {
-    streams.length = streamWrite;
+    scratch.cat.length = writeIndex;
+    scratch.icon.length = writeIndex;
   }
-  const m3uStreamUrlPrefix = compressM3uStreamDirectSources(streams);
-  const streamIdsByCategory = buildStreamIdsByCategory(streams);
 
-  return {
-    categories,
-    streams,
-    countByCategoryId,
-    streamIdsByCategory,
-    stats,
-    m3uStreamUrlPrefix,
-  };
+  const columns = finalizeM3uCatalogColumns(
+    { categories, countByCategoryId },
+    scratch
+  );
+  noteM3uParseMemoryPeak(opts);
+
+  return { columns, stats };
 }
 
-/** @deprecated Use {@link buildM3uLiveCatalogFromStream} for catalog builds. */
 export async function parseM3uPlaylistStream(
   input: Readable,
   opts?: M3uPlaylistParseOptions
 ): Promise<M3uParseResult> {
   const built = await buildM3uLiveCatalogFromStream(input, opts);
-  const channels: M3uParsedChannel[] = built.streams.map((s) => ({
-    name: s.name,
-    groupTitle:
-      built.categories.find((c) => c.category_id === s.category_id)
-        ?.category_name ?? "Uncategorized",
-    streamUrl: s.direct_source ?? "",
-    tvgId: s.epg_channel_id,
-    tvgLogo: s.stream_icon || undefined,
-    isVod: false,
-  }));
+  const columns = built.columns;
+  const channels: M3uParsedChannel[] = [];
+  for (let i = 0; i < m3uCatalogStreamCount(columns); i++) {
+    const streamId = i + 1;
+    const row = materializeM3uLiveStream(columns, streamId);
+    if (!row) continue;
+    const cat = columns.categories[columns.cat[i]!];
+    channels.push({
+      name: row.name,
+      groupTitle: cat?.category_name ?? "Uncategorized",
+      streamUrl: resolveM3uDirectSource(row.direct_source, columns.m3uStreamUrlPrefix),
+      tvgLogo: row.stream_icon || undefined,
+      isVod: false,
+    });
+  }
   return { channels, stats: built.stats };
 }
 
-export function estimateM3uCatalogBytesPerStream(streams: LiveStream[]): number {
-  if (streams.length === 0) return 0;
-  const sample = streams.length > 256 ? streams.slice(0, 256) : streams;
-  const bytes = Buffer.byteLength(JSON.stringify(sample), "utf8");
-  return bytes / sample.length;
+export function estimateM3uCatalogBytesPerStream(
+  columns: M3uCatalogColumnsV1
+): number {
+  return estimateM3uColumnsBytesPerStream(columns);
 }

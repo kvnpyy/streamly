@@ -331,6 +331,8 @@ export type LiveCatalogBundle = {
   streamIdsByCategory?: Record<string, number[]>;
   /** Plain M3U: shared prefix stripped from {@link LiveStream.direct_source} in cache. */
   m3uStreamUrlPrefix?: string;
+  /** Plain M3U: sole in-memory/disk stream representation ( {@link LiveStream} rows materialized per request). */
+  m3uColumns?: import("@/lib/m3u-compact-catalog").M3uCatalogColumnsV1;
 };
 
 function liveCatalogServerDisabled(): boolean {

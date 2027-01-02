@@ -18,13 +18,14 @@ export function expandLiveStreamDirectSource(
 export function expandLiveCatalogBundleForClient(
   bundle: LiveCatalogBundle
 ): LiveCatalogBundle {
-  if (!bundle.m3uStreamUrlPrefix?.trim()) return bundle;
+  const prefix = bundle.m3uStreamUrlPrefix?.trim();
+  if (bundle.m3uColumns && bundle.streams.length === 0) {
+    return bundle;
+  }
+  if (!prefix) return bundle;
   return {
     ...bundle,
-    streams: expandLiveStreamsForPlayback(
-      bundle.streams,
-      bundle.m3uStreamUrlPrefix
-    ),
+    streams: expandLiveStreamsForPlayback(bundle.streams, prefix),
     m3uStreamUrlPrefix: undefined,
   };
 }
