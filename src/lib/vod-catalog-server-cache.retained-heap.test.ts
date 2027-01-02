@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VodStream } from "@/lib/xtream-types";
 import { heapUsedAfterGc, mb } from "@/lib/gc-heap-test-utils";
+
 const VOD_CATALOG_MAX_CACHE_BYTES = 128 * 1024 * 1024;
 
 function makeStreams(base: number, n: number): VodStream[] {
@@ -28,7 +29,7 @@ vi.mock("@/lib/xtream-catalog-disk-cache", async (importOriginal) => {
       const u = m ? Number(m[1]) : 0;
       return {
         categories: [],
-        streams: makeStreams(u * 100_000, 18_000),
+        streams: makeStreams(u * 100_000, 22_000),
       };
     }),
     writeCatalogDisk: vi.fn(async () => {}),
@@ -50,9 +51,11 @@ describe("vod catalog server cache retained heap", () => {
 
   it("evicts over-budget VOD catalog entries instead of retaining every login", async () => {
     const mod = await import("@/lib/vod-catalog-server-cache");
+    expect(typeof mod.__vodCatalogMemoryBytesForTests).toBe("function");
+
     const baseline = heapUsedAfterGc();
 
-    for (let u = 0; u < 8; u++) {
+    for (let u = 0; u < 10; u++) {
       await mod.getCachedVodCatalogEntry({
         server: `http://p-${u}.example`,
         username: `user-${u}`,
@@ -61,14 +64,15 @@ describe("vod catalog server cache retained heap", () => {
     }
 
     expect(mod.__vodCatalogCacheSizeForTests()).toBeLessThanOrEqual(4);
-    const memoryBytes = mod.__vodCatalogMemoryBytesForTests?.();
-    if (memoryBytes != null) {
-      expect(memoryBytes).toBeLessThanOrEqual(VOD_CATALOG_MAX_CACHE_BYTES * 1.05);
-    }
+    const memoryBytes = mod.__vodCatalogMemoryBytesForTests();
+    expect(memoryBytes).toBeLessThanOrEqual(VOD_CATALOG_MAX_CACHE_BYTES * 1.05);
 
-    mod.__clearVodCatalogMemoryForTests?.();
-    const retainedMb = mb(heapUsedAfterGc() - baseline);
-    console.info(`[retained-heap] vod-catalog retainedMb=${retainedMb.toFixed(2)}`);
-    expect(retainedMb).toBeLessThan(64);
+    const hotRetainedMb = mb(heapUsedAfterGc() - baseline);
+    console.info(
+      `[retained-heap] vod-catalog hotRetainedMb=${hotRetainedMb.toFixed(2)} memoryBytes=${(memoryBytes / (1024 * 1024)).toFixed(2)}`
+    );
+    expect(hotRetainedMb).toBeLessThan(112);
+
+    mod.__clearVodCatalogMemoryForTests();
   });
 });

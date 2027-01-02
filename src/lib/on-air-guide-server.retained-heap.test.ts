@@ -9,7 +9,7 @@ vi.mock("@/lib/xtream-upstream-fetch", () => ({
 const { fetchXtreamPanelWithRetry } = await import("@/lib/xtream-upstream-fetch");
 
 function miniXml(account: number): string {
-  const programmes = Array.from({ length: 400 }, (_, i) => {
+  const programmes = Array.from({ length: 2_200 }, (_, i) => {
     const start = 20260102080000 + i * 100;
     return `<programme start="${start} +0000" stop="${start + 200} +0000" channel="ch-${account}-${i % 30}"><title>Show ${account}-${i}</title></programme>`;
   }).join("");
@@ -50,6 +50,7 @@ describe("on-air guide server retained heap", () => {
 
   it("bounds cached guide indices by byte budget after many accounts", async () => {
     const mod = await import("@/lib/on-air-guide-server");
+    expect(typeof mod.onAirGuideCacheBytesForTests).toBe("function");
     const baseline = heapUsedAfterGc();
 
     vi.mocked(fetchXtreamPanelWithRetry).mockImplementation(async (url) => {
@@ -69,16 +70,14 @@ describe("on-air guide server retained heap", () => {
       );
     }
 
-    const cacheBytes = mod.onAirGuideCacheBytesForTests?.();
-    if (cacheBytes != null) {
-      const maxBytes =
-        mod.ON_AIR_GUIDE_MAX_CACHE_BYTES ?? 32 * 1024 * 1024;
-      expect(cacheBytes).toBeLessThanOrEqual(maxBytes);
-    }
+    expect(mod.onAirGuideCacheEntryCountForTests()).toBeLessThanOrEqual(24);
+    expect(mod.onAirGuideCacheBytesForTests()).toBeLessThanOrEqual(
+      mod.ON_AIR_GUIDE_MAX_CACHE_BYTES
+    );
 
     mod.clearOnAirGuideCacheForTests();
     const retainedMb = mb(heapUsedAfterGc() - baseline);
     console.info(`[retained-heap] on-air-guide retainedMb=${retainedMb.toFixed(2)}`);
-    expect(retainedMb).toBeLessThan(32);
+    expect(retainedMb).toBeLessThan(20);
   });
 });

@@ -5,7 +5,6 @@ import {
   createXmltvWindowParser,
   linkGuideChannels,
   type OnAirGuideIndex,
-  type OnAirGuideProgramme,
 } from "@/lib/on-air-guide";
 import { tryParseHttpUrl } from "@/lib/utils";
 import { fetchXtreamPanelWithRetry } from "@/lib/xtream-upstream-fetch";
@@ -224,4 +223,8 @@ export function clearOnAirGuideCacheForTests(): void {
 
 export function onAirGuideCacheBytesForTests(): number {
   return cacheTotalBytes;
+}
+
+export function onAirGuideCacheEntryCountForTests(): number {
+  return cache.size;
 }

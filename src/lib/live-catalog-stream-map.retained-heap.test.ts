@@ -28,6 +28,6 @@ describe("live catalog stream map retained heap", () => {
 
     const retainedMb = mb(heapUsedAfterGc() - baseline);
     console.info(`[retained-heap] live-stream-map retainedMb=${retainedMb.toFixed(2)}`);
-    expect(retainedMb).toBeLessThan(40);
+    expect(retainedMb).toBeLessThan(25);
   });
 });
