@@ -1,3 +1,4 @@
+import { maybeBlockEmbedProxyHostRequest } from "@/lib/stream-sources/embed-proxy-host-guard";
 import {
   isAmazonSilkUserAgent,
   isSamsungTvUserAgent,
@@ -10,6 +11,11 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 export function middleware(request: NextRequest) {
+  const embedHostGuard = maybeBlockEmbedProxyHostRequest(request);
+  if (embedHostGuard) {
+    return embedHostGuard.status === 404 ? embedHostGuard : continueAfterEmbedHost(embedHostGuard, request);
+  }
+
   const ua = request.headers.get("user-agent") ?? "";
   const pathname = request.nextUrl.pathname;
 
@@ -41,6 +47,28 @@ export function middleware(request: NextRequest) {
   });
 }
 
+function continueAfterEmbedHost(
+  embedResponse: NextResponse,
+  request: NextRequest
+): NextResponse {
+  const ua = request.headers.get("user-agent") ?? "";
+  const requestHeaders = new Headers(request.headers);
+  if (isTvClassUserAgent(ua)) {
+    requestHeaders.set(STREAM_TV_HEADER, "1");
+  }
+  if (isAmazonSilkUserAgent(ua)) {
+    requestHeaders.set(STREAM_SILK_HEADER, "1");
+  }
+  if (isSamsungTvUserAgent(ua)) {
+    requestHeaders.set(STREAM_SAMSUNG_TV_HEADER, "1");
+  }
+  const next = NextResponse.next({ request: { headers: requestHeaders } });
+  for (const [key, value] of embedResponse.headers) {
+    next.headers.set(key, value);
+  }
+  return next;
+}
+
 export const config = {
   matcher: [
     /*
@@ -50,5 +78,6 @@ export const config = {
      * Also skip static assets — chunks, images, fonts.
      */
     "/((?!api(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2|css|js)$).*)",
+    "/api/sources/embed-proxy/:path*",
   ],
 };

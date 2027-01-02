@@ -66,6 +66,7 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
       catalogTmdbId: meta.tmdbId ?? undefined,
       sourceLabel: result.source.sourceLabel,
       embedPlayback: result.source.embedPlayback,
+      embedProxyUrl: result.source.embedProxyUrl,
       playbackFallbacks: result.source.playbackFallbacks,
     };
     play(source);

@@ -122,7 +122,15 @@ export async function userMayResolveSource(
   sourceId: string
 ): Promise<boolean> {
   if (!session?.user?.id) return false;
-  const admin = await resolveStreamlyAdminFromDb(session);
+  return userMayResolveSourceForUser(session.user.id, sourceId);
+}
+
+export async function userMayResolveSourceForUser(
+  userId: string,
+  sourceId: string
+): Promise<boolean> {
+  const pseudoSession = { user: { id: userId } } as Session;
+  const admin = await resolveStreamlyAdminFromDb(pseudoSession);
   if (admin) return true;
   const row = await getDb()
     .select({ sourceId: streamSourceGrants.sourceId })
@@ -130,7 +138,7 @@ export async function userMayResolveSource(
     .where(
       and(
         eq(streamSourceGrants.sourceId, sourceId),
-        eq(streamSourceGrants.userId, session.user.id)
+        eq(streamSourceGrants.userId, userId)
       )
     )
     .get();

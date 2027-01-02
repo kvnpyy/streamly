@@ -13,23 +13,66 @@ const dbPath = process.env.SQLITE_PATH ?? path.join(root, "data", "stream.db");
 const email = (process.env.E2E_EMAIL ?? "demo-admin@streamly.test").trim().toLowerCase();
 const embedScheme = process.env.EMBED_SCHEME ?? "http";
 const embedBase =
-  embedScheme === "https" ? "https://media.local:8443" : "http://media.local:8080";
+  process.env.EMBED_REPRO_HTTP_BASE ??
+  (embedScheme === "https" ? "https://media.local:8443" : "http://media.local:8080");
+const mode = process.env.EMBED_REPRO_MODE ?? "dual";
 
-const SOURCE_ID = "repro-embed";
-const sourcesPayload = {
-  sources: [
+function buildSources() {
+  if (mode === "setcookie-movie") {
+    return [
+      {
+        id: "repro-gated-sc",
+        name: "Gated Set-Cookie",
+        enabled: true,
+        baseUrl: "",
+        protocol: "embed_player",
+        embedMovieUrlTemplate: `${embedBase}/embed/gated/movie/{tmdbId}`,
+        embedTvUrlTemplate: `${embedBase}/embed/gated/tv/{tmdbId}/{season}/{episode}`,
+        sortOrder: 0,
+      },
+    ];
+  }
+  if (mode === "gated-js-series") {
+    return [
+      {
+        id: "repro-gated-js",
+        name: "Gated document.cookie",
+        enabled: true,
+        baseUrl: "",
+        protocol: "embed_player",
+        embedMovieUrlTemplate: `${embedBase}/embed/gated-js/movie/{tmdbId}`,
+        embedTvUrlTemplate: `${embedBase}/embed/gated-js/tv/{tmdbId}/{season}/{episode}`,
+        sortOrder: 0,
+      },
+    ];
+  }
+  return [
     {
-      id: SOURCE_ID,
-      name: "Local embed test",
+      id: "repro-stall",
+      name: "Stall repro",
       enabled: true,
       baseUrl: "",
       protocol: "embed_player",
-      embedMovieUrlTemplate: `${embedBase}/embed/movie/{tmdbId}`,
-      embedTvUrlTemplate: `${embedBase}/embed/tv/{tmdbId}/{season}/{episode}`,
+      embedMovieUrlTemplate: `${embedBase}/embed/stall/movie/{tmdbId}`,
+      embedTvUrlTemplate: `${embedBase}/embed/stall/tv/{tmdbId}/{season}/{episode}`,
       sortOrder: 0,
     },
-  ],
-};
+    {
+      id: "repro-gated-sc",
+      name: "Gated Set-Cookie",
+      enabled: true,
+      baseUrl: "",
+      protocol: "embed_player",
+      embedMovieUrlTemplate: `${embedBase}/embed/gated/movie/{tmdbId}`,
+      embedTvUrlTemplate: `${embedBase}/embed/gated/tv/{tmdbId}/{season}/{episode}`,
+      sortOrder: 1,
+    },
+  ];
+}
+
+const sources = buildSources();
+
+const sourcesPayload = { sources };
 
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 const db = new Database(dbPath);
@@ -47,15 +90,20 @@ const upsertSetting = db.prepare(
 upsertSetting.run("admin_stream_sources", JSON.stringify(sourcesPayload), now);
 upsertSetting.run(
   "admin_stream_sources_options",
-  JSON.stringify({ iptvFallbackEnabled: false }),
+  JSON.stringify({
+    iptvFallbackEnabled: false,
+    braveEmbedProxyEnabled: process.env.EMBED_REPRO_PROXY !== "0",
+  }),
   now
 );
 
-db.prepare(
-  `INSERT INTO stream_source_grants (source_id, user_id, granted_by_user_id, granted_at)
-   VALUES (?, ?, ?, ?)
-   ON CONFLICT(source_id, user_id) DO UPDATE SET granted_at = excluded.granted_at`
-).run(SOURCE_ID, userId, userId, now);
+for (const source of sources) {
+  db.prepare(
+    `INSERT INTO stream_source_grants (source_id, user_id, granted_by_user_id, granted_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(source_id, user_id) DO UPDATE SET granted_at = excluded.granted_at`
+  ).run(source.id, userId, userId, now);
+}
 
 db.prepare(
   `INSERT INTO stream_sources_user_mode (user_id, enabled, enabled_by_user_id, updated_at)

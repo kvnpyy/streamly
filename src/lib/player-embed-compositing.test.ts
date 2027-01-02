@@ -1,4 +1,5 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:net";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,9 +14,29 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "../..");
-const DEV_PORT = Number(process.env.PLAYER_EMBED_COMPOSITING_PORT ?? 3060);
-const origin =
-  process.env.PLAYER_EMBED_COMPOSITING_ORIGIN ?? `http://127.0.0.1:${DEV_PORT}`;
+let devPort = Number(process.env.PLAYER_EMBED_COMPOSITING_PORT ?? 0);
+let origin =
+  process.env.PLAYER_EMBED_COMPOSITING_ORIGIN ??
+  (devPort ? `http://127.0.0.1:${devPort}` : "");
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+    srv.on("error", reject);
+  });
+}
+
+function killListenersOnPort(port: number): void {
+  const r = spawnSync("lsof", ["-ti", `:${port}`], { encoding: "utf8" });
+  for (const pid of (r.stdout ?? "").trim().split(/\s+/).filter(Boolean)) {
+    spawnSync("kill", ["-9", pid], { stdio: "ignore" });
+  }
+}
 const email = process.env.E2E_EMAIL ?? "demo-admin@streamly.test";
 const password = process.env.E2E_PASSWORD ?? "TestPass123!";
 const TV_VIEWPORT = { width: 1920, height: 1080 };
@@ -39,7 +60,10 @@ const CATALOG_MOVIE = {
 
 async function loginPageReady(baseUrl: string): Promise<boolean> {
   try {
-    const r = await fetch(`${baseUrl}/login`, { redirect: "manual" });
+    const r = await fetch(`${baseUrl}/login`, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(4000),
+    });
     if (!r.ok) return false;
     const html = await r.text();
     return html.includes("Sign in");
@@ -62,6 +86,7 @@ async function ensureE2eAccount(): Promise<void> {
 
 async function startAppServerIfNeeded(): Promise<void> {
   if (process.env.PLAYER_EMBED_COMPOSITING_ORIGIN) {
+    origin = process.env.PLAYER_EMBED_COMPOSITING_ORIGIN;
     if (!(await loginPageReady(origin))) {
       throw new Error(
         `PLAYER_EMBED_COMPOSITING_ORIGIN is set but ${origin}/login is not ready`
@@ -69,29 +94,30 @@ async function startAppServerIfNeeded(): Promise<void> {
     }
     return;
   }
+  if (!origin) {
+    devPort = devPort || (await freePort());
+    origin = `http://127.0.0.1:${devPort}`;
+  }
   if (await loginPageReady(origin)) return;
 
-  const useProductionBuild = existsSync(path.join(root, ".next", "BUILD_ID"));
+  if (!existsSync(path.join(root, ".next", "BUILD_ID"))) {
+    throw new Error("Run npm run build before player embed compositing tests");
+  }
+  killListenersOnPort(devPort);
   const serverEnv = {
     ...process.env,
-    PORT: String(DEV_PORT),
+    PORT: String(devPort),
     STREAMLY_ADMIN_EMAILS: email,
     NEXT_PUBLIC_SITE_URL: origin,
     AUTH_URL: origin,
     NEXTAUTH_URL: origin,
   };
-  devProcess = useProductionBuild
-    ? spawn("npm", ["run", "start"], {
-        cwd: root,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: serverEnv,
-      })
-    : spawn("npx", ["next", "dev", "--webpack", "-p", String(DEV_PORT)], {
-        cwd: root,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: serverEnv,
-      });
-  await waitForLoginPage(origin);
+  devProcess = spawn("npm", ["run", "start"], {
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: serverEnv,
+  });
+  await waitForLoginPage(origin, 240);
 }
 
 function stopAppServer(): void {

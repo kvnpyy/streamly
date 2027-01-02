@@ -91,6 +91,31 @@ describe("usePlayer flip", () => {
     expect(usePlayer.getState().index).toBe(1);
   });
 
+  it("tryNextPlaybackFallback keeps embedProxyUrl on the next source", () => {
+    const primary: PlayerSource = {
+      kind: "movie",
+      id: 1,
+      title: "A",
+      url: "https://embed-host.example/a",
+      embedPlayback: true,
+      embedProxyUrl: "/api/sources/embed-proxy/t1/a",
+      playbackFallbacks: [
+        {
+          url: "https://embed-host.example/b",
+          sourceLabel: "B",
+          embedPlayback: true,
+          embedProxyUrl: "/api/sources/embed-proxy/t2/b",
+        },
+      ],
+    };
+    usePlayer.getState().play(primary);
+    expect(usePlayer.getState().tryNextPlaybackFallback()).toBe(true);
+    expect(usePlayer.getState().current?.url).toBe("https://embed-host.example/b");
+    expect(usePlayer.getState().current?.embedProxyUrl).toBe(
+      "/api/sources/embed-proxy/t2/b"
+    );
+  });
+
   it("play reopens after close without clearing current", () => {
     usePlayer.getState().play(s1);
     expect(usePlayer.getState().open).toBe(true);

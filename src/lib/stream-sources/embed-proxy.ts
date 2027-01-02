@@ -1,16 +1,16 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { validateUrlForSsrfProtection } from "@/lib/ssrf-protection";
+import {
+  EMBED_PROXY_BASE_PATH,
+  buildEmbedProxyPublicUrl,
+} from "@/lib/stream-sources/embed-proxy-config";
 import { redactSource } from "@/lib/stream-sources/redact";
-import type { NextRequest } from "next/server";
 
-export const EMBED_PROXY_BASE_PATH = "/api/sources/embed-proxy";
-export const BRAVE_MOBILE_COOKIE = "streamly_brave_mobile";
+export { EMBED_PROXY_BASE_PATH, buildEmbedProxyPublicUrl as buildEmbedProxyUrl };
 
 const DEFAULT_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const STREAMLY_COOKIE_RE =
   /^(?:__Secure-|__Host-)?(?:next-auth|authjs|streamly|iptv)/i;
-const MOBILE_UA_RE = /iPhone|iPad|iPod|Android|Mobile/i;
-
 type TokenPayload = { u: string; s: string; e: number };
 type RateBucket = { count: number; resetAt: number };
 
@@ -79,14 +79,6 @@ export function verifyEmbedProxyToken(
   }
 }
 
-export function buildEmbedProxyUrl(token: string, embedUrl: string): string | null {
-  const match = embedUrl.match(/^https?:\/\/[^/?#]+([^#]*)/i);
-  if (!match) return null;
-  const pathAndQuery = match[1] || "/";
-  const normalized = pathAndQuery.startsWith("/") ? pathAndQuery : `/${pathAndQuery}`;
-  return `${EMBED_PROXY_BASE_PATH}/${token}${normalized}`;
-}
-
 export function extractTemplateOrigin(template: string | undefined): string | null {
   if (!template) return null;
   const probe = template
@@ -106,16 +98,6 @@ export function extractTemplateOrigin(template: string | undefined): string | nu
   } catch {
     return null;
   }
-}
-
-export function isBraveMobileProxyRequest(req: NextRequest): boolean {
-  const ua = req.headers.get("user-agent") || "";
-  if (!MOBILE_UA_RE.test(ua)) return false;
-  if (req.nextUrl.searchParams.get("bm") === "1") return true;
-  if (req.headers.get("x-streamly-brave-mobile") === "1") return true;
-  if (req.cookies.get(BRAVE_MOBILE_COOKIE)?.value === "1") return true;
-  const rawCookie = req.headers.get("cookie") || "";
-  return /(?:^|;\s*)streamly_brave_mobile=1(?:;|$)/.test(rawCookie);
 }
 
 export function clearEmbedProxyRateLimitBuckets(): void {
@@ -161,7 +143,7 @@ export function filterUpstreamRequestCookies(cookieHeader: string | null): strin
     const eq = trimmed.indexOf("=");
     if (eq <= 0) continue;
     const name = trimmed.slice(0, eq).trim();
-    if (name === BRAVE_MOBILE_COOKIE || STREAMLY_COOKIE_RE.test(name)) continue;
+    if (STREAMLY_COOKIE_RE.test(name)) continue;
     kept.push(trimmed);
   }
   return kept.join("; ");
@@ -181,10 +163,14 @@ export function rewriteUpstreamSetCookie(
 
 export function buildProxyBootstrapScript(proxyPrefix: string): string {
   const p = JSON.stringify(proxyPrefix);
+  const jarPath = JSON.stringify(`${proxyPrefix}/_jar`);
   return [
     "<script>(function(){",
-    `var P=${p};`,
-    'try{if(location.pathname.startsWith(P+"/"))history.replaceState(null,"",location.pathname.slice(P.length)+location.search+location.hash);}catch{}',
+    `var P=${p};var J=${jarPath};var CS={};`,
+    "function jarSync(){var p=[];for(var k in CS){if(Object.prototype.hasOwnProperty.call(CS,k))p.push(k+'='+CS[k]);}var b=p.join('; ');try{fetch(J,{method:'POST',credentials:'same-origin',headers:{'content-type':'text/plain;charset=UTF-8'},body:b});}catch(e){}}",
+    "function jarPut(s){var i=s.indexOf('=');if(i<=0)return;var n=s.slice(0,i).trim();var r=s.slice(i+1);var j=r.indexOf(';');var v=j>=0?r.slice(0,j):r;v=v.trim();if(/;\\s*max-age=\\s*0\\b/i.test(s)||v==='')delete CS[n];else CS[n]=v;jarSync();}",
+    "var dCookie=Object.getOwnPropertyDescriptor(Document.prototype,'cookie')||Object.getOwnPropertyDescriptor(HTMLDocument.prototype,'cookie');",
+    "if(dCookie&&dCookie.configurable){Object.defineProperty(Document.prototype,'cookie',{configurable:true,enumerable:dCookie.enumerable,get:function(){var p=[];for(var k in CS){if(Object.prototype.hasOwnProperty.call(CS,k))p.push(k+'='+CS[k]);}return p.join('; ');},set:function(v){if(typeof v==='string')jarPut(v);}});}",
     "function rw(u){",
     'if(typeof u!=="string")return u;',
     'if(u.startsWith(P+"/")||u===P)return u;',
@@ -204,6 +190,14 @@ export function buildProxyBootstrapScript(proxyPrefix: string): string {
     'if(OW){window.Worker=function(u,o){return new OW(typeof u==="string"?rw(u):u,o);};window.Worker.prototype=OW.prototype;}',
     "function pp(pr,k){var d=Object.getOwnPropertyDescriptor(pr,k);if(!d||!d.set)return;Object.defineProperty(pr,k,{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){return d.set.call(this,typeof v==='string'?rw(v):v);}});}",
     'pp(HTMLScriptElement.prototype,"src");pp(HTMLLinkElement.prototype,"href");pp(HTMLImageElement.prototype,"src");pp(HTMLMediaElement.prototype,"src");',
+    "function nav(u){return typeof u==='string'?rw(u):u;}",
+    'var L=window.Location&&window.Location.prototype;',
+    "if(L){var oA=L.assign,oR=L.replace;",
+    'L.assign=function(u){return oA.call(this,nav(u));};',
+    'L.replace=function(u){return oR.call(this,nav(u));};',
+    "var dHref=Object.getOwnPropertyDescriptor(L,'href');",
+    "if(dHref&&dHref.set){Object.defineProperty(L,'href',{configurable:true,enumerable:dHref.enumerable,get:dHref.get,set:function(v){return dHref.set.call(this,nav(v));}});}",
+    "}",
     "var oSet=Element.prototype.setAttribute;",
     'Element.prototype.setAttribute=function(k,v){if((k==="src"||k==="href")&&typeof v==="string")v=rw(v);return oSet.call(this,k,v);};',
     "var oGet=Element.prototype.getAttribute;",
