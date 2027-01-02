@@ -47,7 +47,6 @@ export function useGeoDefaultsBootstrap(opts?: { disabled?: boolean }) {
   const creds = useAuth((s) => s.creds);
   const tvRegion = usePrefs((s) => s.tvRegionFilter);
   const setTvRegion = usePrefs((s) => s.setTvRegionFilter);
-  const browseByAccount = usePrefs((s) => s.browseByAccount);
   const setBrowsePref = usePrefs((s) => s.setBrowsePref);
   const regionBootstrapped = useRef(false);
   const languageBootstrappedFor = useRef<string | null>(null);
@@ -88,13 +87,14 @@ export function useGeoDefaultsBootstrap(opts?: { disabled?: boolean }) {
     const accountKey = browseAccountKey(creds);
     if (languageBootstrappedFor.current === accountKey) return;
 
-    const prefs = browseByAccount[accountKey];
+    const prefs = usePrefs.getState().browseByAccount[accountKey];
     const needsMovies = prefs?.moviesLanguage === undefined;
     const needsSeries = prefs?.seriesLanguage === undefined;
     if (!needsMovies && !needsSeries) {
       languageBootstrappedFor.current = accountKey;
       return;
     }
+    languageBootstrappedFor.current = accountKey;
 
     let cancelled = false;
 
@@ -118,14 +118,12 @@ export function useGeoDefaultsBootstrap(opts?: { disabled?: boolean }) {
           return;
         }
 
-        const patch: {
-          moviesLanguage?: string;
-          seriesLanguage?: string;
-        } = {};
-        if (needsMovies) patch.moviesLanguage = defaultLang;
-        if (needsSeries) patch.seriesLanguage = defaultLang;
-        setBrowsePref(accountKey, patch);
-        languageBootstrappedFor.current = accountKey;
+        const latest = usePrefs.getState().browseByAccount[accountKey] ?? {};
+        setBrowsePref(accountKey, {
+          ...latest,
+          ...(needsMovies ? { moviesLanguage: defaultLang } : {}),
+          ...(needsSeries ? { seriesLanguage: defaultLang } : {}),
+        });
       })();
     };
 
@@ -141,5 +139,5 @@ export function useGeoDefaultsBootstrap(opts?: { disabled?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [disabled, creds, browseByAccount, setBrowsePref, tvRegion]);
+  }, [disabled, creds, setBrowsePref, tvRegion]);
 }

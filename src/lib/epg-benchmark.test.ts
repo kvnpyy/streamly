@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildEpgBenchmarkPlaylist,
-  buildMiniXmltvForBenchmark,
+  buildMiniXmltvForBenchmarkFromPlaylist,
 } from "@/lib/epg-benchmark-fixture";
 import { matchChannelToXmltv } from "@/lib/epg-channel-match";
-import { resolveIptvOrgChannel } from "@/lib/iptv-org-epg-index";
 import { buildCountryIndexFromXml } from "@/lib/external-epg";
 
 /** Regression floor — raise when matching improves. */
@@ -45,23 +44,9 @@ describe("EPG benchmark playlist", () => {
     const playlist = buildEpgBenchmarkPlaylist(2000);
     expect(playlist.length).toBe(2000);
 
-    const channelIds = new Set<string>();
-    for (const ch of playlist) {
-      if (!ch.expectMatch) continue;
-      if (ch.tvgId) channelIds.add(ch.tvgId);
-      if (ch.epgChannelId) channelIds.add(ch.epgChannelId);
-      const org = resolveIptvOrgChannel({
-        tvgId: ch.tvgId,
-        epgChannelId: ch.epgChannelId,
-        rawName: ch.name,
-        countryCode: ch.countryCode,
-      });
-      if (org) channelIds.add(org.channelId);
-    }
-
     const now = Math.floor(Date.now() / 1000);
-    const xml = buildMiniXmltvForBenchmark([...channelIds], now);
-    const index = buildCountryIndexFromXml(xml, "US");
+    const xml = buildMiniXmltvForBenchmarkFromPlaylist(playlist, now);
+    const index = buildCountryIndexFromXml(xml, "US", now);
     const rate = measureMatchRate(playlist, index);
 
     if (process.env.STREAM_EPG_BENCH_VERBOSE === "1") {

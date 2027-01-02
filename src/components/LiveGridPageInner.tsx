@@ -69,11 +69,11 @@ import { useContinueRecentPlay } from "@/hooks/use-continue-recent-play";
 import { usePlayer } from "@/store/player";
 import { forgetContinueWatching } from "@/lib/continue-watching";
 import { LiveGuideCoverageToggle } from "@/components/LiveGuideCoverageToggle";
-import { getCachedEpgEntry } from "@/lib/epg-local-cache";
 import {
-  channelHasGuideInNext24h,
-  filterLiveStreamsForGuideCoverage,
+  filterLiveStreamsByGuideSet,
+  liveSearchGuideSubtitle,
 } from "@/lib/live-guide-channel-filter";
+import { useLiveGuideCoverageSet } from "@/lib/live-guide-coverage-client";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { nowPlayingTitleFromListings } from "@/lib/hooks";
 import { buildLiveChannelIndex } from "@/lib/live-channel-index";
@@ -263,25 +263,48 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
     )
   );
 
+  const guideCoverageChannels = useMemo(() => {
+    const rows = categoryChannelsQuery.data ?? EMPTY_LIVE_STREAMS;
+    if (qLower && liveSearchActive) {
+      const pool = liveChannelSearchQuery.data?.scanPool;
+      if (pool?.length) return pool;
+      return liveChannelSearchQuery.data?.matches ?? rows;
+    }
+    return rows;
+  }, [
+    categoryChannelsQuery.data,
+    qLower,
+    liveSearchActive,
+    liveChannelSearchQuery.data?.scanPool,
+    liveChannelSearchQuery.data?.matches,
+  ]);
+
+  const guideCoverageQuery = useLiveGuideCoverageSet(
+    creds,
+    guideCoverageChannels,
+    shouldLoadChannelList &&
+      guideCoverageChannels.length > 0 &&
+      (!liveShowAllChannels || Boolean(qLower))
+  );
+  const guideSet = guideCoverageQuery.data;
+  const xmltvGuideReady =
+    liveShowAllChannels ||
+    guideCoverageQuery.isSuccess ||
+    guideCoverageChannels.length === 0;
+
   const categoryFilteredStreams = useMemo(() => {
     const rows = categoryChannelsQuery.data ?? EMPTY_LIVE_STREAMS;
     const capped =
       view === "guide" ? rows.slice(0, LIVE_GUIDE_MAX_CHANNELS) : rows;
     if (qLower || liveShowAllChannels) return capped;
-    const readCache = (streamId: number) =>
-      getCachedEpgEntry(creds.server, creds.username, streamId);
-    return filterLiveStreamsForGuideCoverage(
-      capped,
-      false,
-      readCache
-    );
+    return filterLiveStreamsByGuideSet(capped, false, guideSet, xmltvGuideReady);
   }, [
     categoryChannelsQuery.data,
     view,
     qLower,
     liveShowAllChannels,
-    creds.server,
-    creds.username,
+    guideSet,
+    xmltvGuideReady,
   ]);
 
   const searchScanPool = liveChannelSearchQuery.data?.scanPool ?? [];
@@ -1240,19 +1263,18 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
                 maxItems={LIVE_LIST_MAX_CHANNELS}
                 itemKey={(c) => c.stream_id}
                 renderItem={(c) => {
-                  const baseCat = categoryNameById[c.category_id];
-                  const guideHint =
-                    qLower &&
-                    !channelHasGuideInNext24h(
-                      c,
-                      Math.floor(Date.now() / 1000),
-                      getCachedEpgEntry(creds.server, creds.username, c.stream_id)
-                    )
-                      ? "No TV guide"
-                      : null;
-                  const categoryLine = [baseCat, guideHint]
-                    .filter(Boolean)
-                    .join(" · ");
+                  const categoryLine = liveSearchGuideSubtitle(
+                    categoryNameById[c.category_id],
+                    c.stream_id,
+                    {
+                      searching: Boolean(qLower),
+                      showAllChannels: liveShowAllChannels,
+                      withGuide: guideSet,
+                      guideReady:
+                        xmltvGuideReady ||
+                        Boolean(qLower && guideCoverageQuery.isSuccess),
+                    }
+                  );
                   return (
                   <LiveChannelGridTile
                     stream={c}

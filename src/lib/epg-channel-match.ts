@@ -5,6 +5,7 @@
 import { normalizeChannelName } from "@/lib/epg-normalize";
 import { resolveIptvOrgChannel } from "@/lib/iptv-org-epg-index";
 import type { XmltvCountryIndex, XmltvProgramme } from "@/lib/xmltv-stream-parse";
+import { programmesForChannel } from "@/lib/xmltv-stream-parse";
 
 export type EpgLookupContext = {
   tvgId?: string | null;
@@ -82,27 +83,49 @@ function externalLookupNameVariants(norm: string): string[] {
   return out;
 }
 
+function nameScoreForChannelId(
+  index: XmltvCountryIndex,
+  channelId: string,
+  nameNorm: string
+): number {
+  const norm = index.byChannelId.get(channelId);
+  if (!norm) return 0;
+  if (norm === nameNorm) return 10_000;
+  const tokens = nameNorm.split(" ").filter((t) => t.length > 1);
+  if (!tokens.length) return 0;
+  let overlap = 0;
+  for (const t of tokens) if (tokenPresentAsWord(norm, t)) overlap++;
+  return overlap * 20 - Math.abs(norm.length - nameNorm.length);
+}
+
+function rankMatchedIds(
+  index: XmltvCountryIndex,
+  matchedIds: string[],
+  nameNorm: string
+): string[] {
+  return [...matchedIds].sort((a, b) => {
+    const da = nameScoreForChannelId(index, a, nameNorm);
+    const db = nameScoreForChannelId(index, b, nameNorm);
+    return db - da;
+  });
+}
+
 function gatherProgrammesForIds(
   index: XmltvCountryIndex,
   matchedIds: string[],
   fromUnix: number,
   toUnix: number,
-  limit: number
-): XmltvProgramme[] {
-  const seen = new Set<string>();
-  const out: XmltvProgramme[] = [];
-  for (const id of matchedIds) {
-    const list = index.programmes.get(id) ?? [];
-    for (const p of list) {
-      if (p.end < fromUnix || p.start > toUnix) continue;
-      const k = `${p.start}|${p.title}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push(p);
-    }
+  limit: number,
+  nameNorm = ""
+): { programmes: XmltvProgramme[]; channelId: string | null } {
+  const ranked = nameNorm
+    ? rankMatchedIds(index, matchedIds, nameNorm)
+    : matchedIds;
+  for (const id of ranked) {
+    const list = programmesForChannel(index, id, fromUnix, toUnix, limit);
+    if (list.length) return { programmes: list, channelId: id };
   }
-  out.sort((a, b) => a.start - b.start);
-  return out.slice(0, limit);
+  return { programmes: [], channelId: null };
 }
 
 function resolveChannelIdsForNorm(
@@ -161,23 +184,6 @@ function resolveChannelIdsForNorm(
     }
   }
 
-  if (matchedIds.length === 0 && norm.length >= 3) {
-    let best: { name: string; score: number } | null = null;
-    for (const candidate of index.byName.keys()) {
-      const matches =
-        norm.length >= 5
-          ? candidate.includes(norm)
-          : tokenPresentAsWord(candidate, norm);
-      if (!matches) continue;
-      const score = 500 - candidate.length;
-      if (!best || score > best.score) best = { name: candidate, score };
-    }
-    if (best) {
-      matchedIds = index.byName.get(best.name) ?? [];
-      matchedName = best.name;
-    }
-  }
-
   if (matchedIds.length === 0 && norm.length >= 4) {
     const tokens = norm.split(" ").filter((t) => t.length >= 2);
     if (tokens.length >= 2) {
@@ -204,6 +210,12 @@ function resolveChannelIdsForNorm(
   return { matchedIds, matchedName };
 }
 
+function knownXmltvChannelId(index: XmltvCountryIndex, id: string): boolean {
+  const trimmed = id.trim();
+  if (!trimmed) return false;
+  return index.byChannelId.has(trimmed) || index.slots.has(trimmed);
+}
+
 function lookupByExactChannelIds(
   index: XmltvCountryIndex,
   ids: string[],
@@ -211,29 +223,31 @@ function lookupByExactChannelIds(
   toUnix: number,
   limit: number
 ): EpgMatchResult | null {
-  const unique = [...new Set(ids.map((x) => x.trim()).filter(Boolean))];
+  const unique = [
+    ...new Set(ids.map((x) => x.trim()).filter((x) => knownXmltvChannelId(index, x))),
+  ];
   if (!unique.length) return null;
-  const programmes = gatherProgrammesForIds(
+  const { programmes, channelId } = gatherProgrammesForIds(
     index,
     unique,
     fromUnix,
     toUnix,
     limit
   );
-  if (!programmes.length) return null;
+  if (!programmes.length || !channelId) return null;
   const matchedName =
-    index.byChannelId.get(unique[0]!) ??
-    unique[0]!.toLowerCase();
+    index.byChannelId.get(channelId) ?? channelId.toLowerCase();
   return {
     programmes,
     matchedName,
-    matchedChannelId: unique[0]!,
+    matchedChannelId: channelId,
     source: "iptv-org-id",
   };
 }
 
 /**
- * Match a playlist channel to XMLTV programmes (fuzzy + iptv-org id fast path).
+ * Match a playlist channel to XMLTV programmes (fuzzy + id fast path).
+ * Returns programmes only when the XMLTV window has real rows.
  */
 export function matchChannelToXmltv(
   index: XmltvCountryIndex,
@@ -258,9 +272,21 @@ export function matchChannelToXmltv(
   });
 
   const idCandidates: string[] = [];
-  if (ctx?.tvgId?.trim()) idCandidates.push(ctx.tvgId.trim());
-  if (ctx?.epgChannelId?.trim()) idCandidates.push(ctx.epgChannelId.trim());
-  if (resolved?.channelId) idCandidates.push(resolved.channelId);
+  if (ctx?.tvgId?.trim() && knownXmltvChannelId(index, ctx.tvgId)) {
+    idCandidates.push(ctx.tvgId.trim());
+  }
+  if (
+    ctx?.epgChannelId?.trim() &&
+    knownXmltvChannelId(index, ctx.epgChannelId)
+  ) {
+    idCandidates.push(ctx.epgChannelId.trim());
+  }
+  if (
+    resolved?.channelId &&
+    knownXmltvChannelId(index, resolved.channelId)
+  ) {
+    idCandidates.push(resolved.channelId);
+  }
 
   const byId = lookupByExactChannelIds(
     index,
@@ -274,17 +300,16 @@ export function matchChannelToXmltv(
   const norm0 = normalizeChannelName(rawName);
   if (!norm0) return empty;
 
-  let idleMatch: EpgMatchResult | null = null;
-
   for (const nameNorm of externalLookupNameVariants(norm0)) {
     const { matchedIds, matchedName } = resolveChannelIdsForNorm(
       index,
       nameNorm
     );
     if (!matchedIds.length) continue;
-    const programmes = gatherProgrammesForIds(
+    const ranked = rankMatchedIds(index, matchedIds, nameNorm);
+    const { programmes, channelId } = gatherProgrammesForIds(
       index,
-      matchedIds,
+      ranked,
       fromUnix,
       toUnix,
       limit
@@ -293,21 +318,27 @@ export function matchChannelToXmltv(
       return {
         programmes,
         matchedName,
-        matchedChannelId: matchedIds[0] ?? null,
-        source: "iptv-org-epg-pw",
-      };
-    }
-    if (!idleMatch && matchedName) {
-      idleMatch = {
-        programmes: [],
-        matchedName,
-        matchedChannelId: matchedIds[0] ?? null,
+        matchedChannelId: channelId ?? ranked[0] ?? null,
         source: "iptv-org-epg-pw",
       };
     }
   }
 
-  return idleMatch ?? empty;
+  return empty;
+}
+
+/** True when XMLTV has at least one programme for this playlist row in the window. */
+export function channelHasXmltvGuideInWindow(
+  index: XmltvCountryIndex,
+  rawName: string,
+  fromUnix: number,
+  toUnix: number,
+  ctx?: EpgLookupContext
+): boolean {
+  return (
+    matchChannelToXmltv(index, rawName, fromUnix, toUnix, 1, ctx).programmes
+      .length > 0
+  );
 }
 
 export { normalizeChannelName };

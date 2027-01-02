@@ -20,8 +20,8 @@ import {
   mobileShellMediaQuery,
 } from "@/lib/shell-layout";
 import { LiveGuideCoverageToggle } from "@/components/LiveGuideCoverageToggle";
-import { getCachedEpgEntry } from "@/lib/epg-local-cache";
-import { filterLiveShelvesForGuideCoverage } from "@/lib/live-guide-channel-filter";
+import { filterLiveShelvesByGuideSet } from "@/lib/live-guide-channel-filter";
+import { useLiveGuideCoverageSet } from "@/lib/live-guide-coverage-client";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { usePlayer } from "@/store/player";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
@@ -121,18 +121,35 @@ function WebLiveBrowsePagedInner({
     [openCategory]
   );
 
+  const shelfCoverageChannels = useMemo(
+    () => allShelves.slice(0, visibleShelfCount).flatMap((s) => s.preview),
+    [allShelves, visibleShelfCount]
+  );
+  const guideCoverageQuery = useLiveGuideCoverageSet(
+    creds,
+    shelfCoverageChannels,
+    !liveShowAllChannels && shelfCoverageChannels.length > 0
+  );
+  const guideSet = guideCoverageQuery.data;
+  const guideReady =
+    liveShowAllChannels ||
+    guideCoverageQuery.isSuccess ||
+    shelfCoverageChannels.length === 0;
+
   const guideFilteredShelves = useMemo(() => {
     const slice = allShelves.slice(0, visibleShelfCount);
-    if (liveShowAllChannels) return slice;
-    const readCache = (streamId: number) =>
-      getCachedEpgEntry(creds.server, creds.username, streamId);
-    return filterLiveShelvesForGuideCoverage(slice, false, readCache);
+    return filterLiveShelvesByGuideSet(
+      slice,
+      liveShowAllChannels,
+      guideSet,
+      guideReady
+    );
   }, [
     allShelves,
     visibleShelfCount,
     liveShowAllChannels,
-    creds.server,
-    creds.username,
+    guideSet,
+    guideReady,
   ]);
 
   const shelfEpgChannels = useMemo(

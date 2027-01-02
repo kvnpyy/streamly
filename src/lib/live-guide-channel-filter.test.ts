@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { buildCountryIndexFromXml } from "@/lib/external-epg";
+import { computeGuideCoverageFromIndex } from "@/lib/live-guide-coverage-server";
 import {
-  channelHasGuideInNext24h,
-  filterLiveStreamsForGuideCoverage,
+  buildGuideCoverageRegressionXmltv,
+  GUIDE_FIXTURE_CHANNELS,
+} from "@/lib/live-guide-coverage-fixture";
+import {
+  filterLiveStreamsByGuideSet,
+  filterLiveShelvesByGuideSet,
 } from "@/lib/live-guide-channel-filter";
 import type { LiveStream } from "@/lib/xtream-types";
+import type { LiveShelfMeta } from "@/lib/live-category-shelf";
 
 function stream(partial: Partial<LiveStream> & { stream_id: number; name: string }): LiveStream {
   return {
@@ -17,38 +24,67 @@ function stream(partial: Partial<LiveStream> & { stream_id: number; name: string
   };
 }
 
-describe("live guide channel filter", () => {
+describe("live guide channel filter (XMLTV programmes)", () => {
   const now = Math.floor(Date.now() / 1000);
+  const index = buildCountryIndexFromXml(
+    buildGuideCoverageRegressionXmltv(now),
+    "US",
+    now
+  );
 
-  it("defaults to hiding streams with no guide signals", () => {
-    const rows = [
-      stream({ stream_id: 1, name: "ZZZ Unknown 999", epg_channel_id: "" }),
-      stream({ stream_id: 2, name: "CNN HD", epg_channel_id: "cnn.us" }),
-    ];
-    const filtered = filterLiveStreamsForGuideCoverage(rows, false, () => null, now);
-    expect(filtered.map((s) => s.stream_id)).toEqual([2]);
+  const fixtureRows = [
+    stream({ stream_id: 1, name: "US: HBO East HD" }),
+    stream({ stream_id: 2, name: "US: CNN USA HD" }),
+    stream({ stream_id: 3, name: "[US] ESPN HD" }),
+    stream({
+      stream_id: 4,
+      name: "US: Fox News Channel HD",
+    }),
+    stream({
+      stream_id: 5,
+      name: "Provider Id Only Channel",
+      epg_channel_id: GUIDE_FIXTURE_CHANNELS.providerIdOnly,
+    }),
+  ];
+
+  const { withGuide } = computeGuideCoverageFromIndex(index, fixtureRows, now);
+  const guideSet = new Set(withGuide);
+
+  it("shows only channels with programmes in the next 24h", () => {
+    expect(guideSet.has(1)).toBe(true);
+    expect(guideSet.has(2)).toBe(true);
+    expect(guideSet.has(3)).toBe(false);
+    expect(guideSet.has(4)).toBe(false);
+    expect(guideSet.has(5)).toBe(false);
+  });
+
+  it("filters browse rows using the server coverage set", () => {
+    const filtered = filterLiveStreamsByGuideSet(
+      fixtureRows,
+      false,
+      guideSet,
+      true
+    );
+    expect(filtered.map((s) => s.stream_id)).toEqual([1, 2]);
   });
 
   it("shows every channel when show-all is enabled", () => {
-    const rows = [stream({ stream_id: 1, name: "ZZZ" })];
     expect(
-      filterLiveStreamsForGuideCoverage(rows, true, () => null, now).length
-    ).toBe(1);
+      filterLiveStreamsByGuideSet(fixtureRows, true, guideSet, true).length
+    ).toBe(fixtureRows.length);
   });
 
-  it("recognizes iptv-org coverage when the channel name names a country", () => {
-    const ch = stream({ stream_id: 6, name: "[US] CNN HD" });
-    expect(channelHasGuideInNext24h(ch, now, null)).toBe(true);
-  });
-
-  it("treats fresh cached titles as guide coverage", () => {
-    const ch = stream({ stream_id: 5, name: "Local" });
-    expect(
-      channelHasGuideInNext24h(ch, now, {
-        title: "Morning",
-        at: Date.now(),
-        endSec: now + 3600,
-      })
-    ).toBe(true);
+  it("does not cap shelf totals to preview length", () => {
+    const shelves: LiveShelfMeta[] = [
+      {
+        id: "s1",
+        title: "News",
+        preview: fixtureRows.slice(0, 2),
+        total: 500,
+      },
+    ];
+    const filtered = filterLiveShelvesByGuideSet(shelves, false, guideSet, true);
+    expect(filtered[0]?.total).toBe(500);
+    expect(filtered[0]?.preview).toHaveLength(2);
   });
 });

@@ -12,6 +12,7 @@ import {
 } from "@/lib/epg-channel-match";
 import { resolveIptvOrgChannel } from "@/lib/iptv-org-epg-index";
 import {
+  createEmptyXmltvIndex,
   parseXmltvChunk,
   parseXmltvStream,
   type XmltvCountryIndex,
@@ -46,14 +47,7 @@ async function downloadCountry(country: string): Promise<CountryIndex> {
     }
     if (!res.body) {
       const text = await res.text();
-      const index = {
-        country: cc,
-        loadedAt: Date.now(),
-        byName: new Map(),
-        byChannelId: new Map(),
-        programmes: new Map(),
-        size: 0,
-      } satisfies CountryIndex;
+      const index = createEmptyXmltvIndex(cc);
       parseXmltvChunk(index, text);
       return index;
     }
@@ -140,16 +134,10 @@ export function lookupChannel(
 /** Parse inline XMLTV text (tests + benchmarks). */
 export function buildCountryIndexFromXml(
   text: string,
-  country: string
+  country: string,
+  nowSec = Math.floor(Date.now() / 1000)
 ): CountryIndex {
-  const index = {
-    country: country.toUpperCase(),
-    loadedAt: Date.now(),
-    byName: new Map<string, string[]>(),
-    byChannelId: new Map<string, string>(),
-    programmes: new Map<string, ExternalProgramme[]>(),
-    size: 0,
-  } satisfies CountryIndex;
-  parseXmltvChunk(index, text);
+  const index = createEmptyXmltvIndex(country.toUpperCase());
+  parseXmltvChunk(index, text, { nowSec });
   return index;
 }

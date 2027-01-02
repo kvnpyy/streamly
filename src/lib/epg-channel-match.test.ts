@@ -23,7 +23,14 @@ describe("normalizeChannelName (extended)", () => {
 describe("matchChannelToXmltv iptv-org id", () => {
   it("matches by tvg-id before fuzzy name", () => {
     const now = Math.floor(Date.now() / 1000);
-    const xml = buildMiniXmltvForBenchmark(["CNN.us"], now);
+    const xmltvId = "464802";
+    const xml = buildMiniXmltvForBenchmark(["CNN.us"], now).replace(
+      /channel id="[^"]+"/,
+      `channel id="${xmltvId}"`
+    ).replace(
+      /programme channel="[^"]+"/,
+      `programme channel="${xmltvId}"`
+    );
     const index = buildCountryIndexFromXml(xml, "US");
     const r = matchChannelToXmltv(
       index,
@@ -31,7 +38,7 @@ describe("matchChannelToXmltv iptv-org id", () => {
       now - 60,
       now + 86_400,
       4,
-      { tvgId: "CNN.us", countryCode: "US" }
+      { tvgId: xmltvId, countryCode: "US" }
     );
     expect(r.programmes.length).toBeGreaterThan(0);
     expect(r.source).toBe("iptv-org-id");

@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { BookOpen, Grid3x3 } from "lucide-react";
+import { useCallback, useRef } from "react";
 
 type LiveGuideCoverageToggleProps = {
   showAllChannels: boolean;
@@ -19,13 +20,28 @@ export function LiveGuideCoverageToggle({
   tvFocus = false,
 }: LiveGuideCoverageToggleProps) {
   const guideOnly = !showAllChannels;
+  const withGuideRef = useRef<HTMLButtonElement>(null);
+  const showAllRef = useRef<HTMLButtonElement>(null);
+
+  const onGroupKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    if (e.key === "ArrowRight") {
+      showAllRef.current?.focus();
+    } else {
+      withGuideRef.current?.focus();
+    }
+  }, []);
+
   return (
     <div
       className={cn("flex items-center gap-2", className)}
       role="group"
       aria-label="Channel guide filter"
+      onKeyDown={onGroupKeyDown}
     >
       <button
+        ref={withGuideRef}
         type="button"
         aria-pressed={guideOnly}
         data-tv-card-root={tvFocus ? true : undefined}
@@ -41,6 +57,7 @@ export function LiveGuideCoverageToggle({
         With guide
       </button>
       <button
+        ref={showAllRef}
         type="button"
         aria-pressed={showAllChannels}
         data-tv-card-root={tvFocus ? true : undefined}
