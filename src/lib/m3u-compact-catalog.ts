@@ -1,13 +1,25 @@
 import type { Category, LiveStream } from "@/lib/xtream-types";
 import { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
+import {
+  packM3uColumnStore,
+  attachColumnStoreViews,
+} from "@/lib/m3u-column-binary";
 
 class GrowingUtf8 {
-  private buf = new Uint8Array(256 * 1024);
+  private buf: Uint8Array;
   private len = 0;
   private readonly enc = new TextEncoder();
 
+  constructor(initialBytes = 256 * 1024) {
+    this.buf = new Uint8Array(initialBytes);
+  }
+
   get length(): number {
     return this.len;
+  }
+
+  bytesView(): Uint8Array {
+    return this.buf.subarray(0, this.len);
   }
 
   append(text: string): number {
@@ -19,6 +31,20 @@ class GrowingUtf8 {
     return start;
   }
 
+  appendBytes(prefix: Uint8Array, text: string): number {
+    const start = this.len;
+    const bytes = this.enc.encode(text);
+    this.ensure(this.len + prefix.length + bytes.length);
+    this.buf.set(prefix, this.len);
+    this.buf.set(bytes, this.len + prefix.length);
+    this.len += prefix.length + bytes.length;
+    return start;
+  }
+
+  sliceUtf8(start: number, end: number): string {
+    return new TextDecoder().decode(this.buf.subarray(start, end));
+  }
+
   private ensure(need: number): void {
     if (need <= this.buf.length) return;
     let cap = this.buf.length;
@@ -28,30 +54,24 @@ class GrowingUtf8 {
     this.buf = next;
   }
 
-  toString(): string {
-    return new TextDecoder().decode(this.buf.subarray(0, this.len));
-  }
-
-  slice(start: number, end: number): string {
-    return new TextDecoder().decode(this.buf.subarray(start, end));
+  detach(): Uint8Array {
+    return this.buf.subarray(0, this.len);
   }
 }
 
 export type M3uCatalogColumnsV1 = {
-  v: 1;
+  v: 2;
   m3uStreamUrlPrefix: string;
   categories: Category[];
   countByCategoryId: Record<string, number>;
   icons: string[];
-  /** All channel names in one buffer; row `i` is `namesPack[nameOff[i]..nameOff[i+1])`. */
-  namesPack: string;
+  /** Single packed blob: names, paths, offsets, cat, icon. */
+  store: Buffer;
+  names: Uint8Array;
+  paths: Uint8Array;
   nameOff: Uint32Array;
-  /** Path suffixes (after {@link m3uStreamUrlPrefix}) packed like names. */
-  pathsPack: string;
   pathOff: Uint32Array;
-  /** Category row index (into {@link categories}) per stream. */
   cat: Uint16Array;
-  /** Icon intern table index per stream. */
   icon: Uint16Array;
 };
 
@@ -71,20 +91,23 @@ export function createM3uCatalogBuildScratch(
   expectedStreams = 0
 ): M3uCatalogBuildScratch {
   const n = expectedStreams > 0 ? expectedStreams : 0;
+  const nameCap =
+    n > 0 ? Math.max(256 * 1024, Math.ceil(n * 40)) : 256 * 1024;
+  const pathCap =
+    n > 0 ? Math.max(256 * 1024, Math.ceil(n * 72)) : 256 * 1024;
   return {
     icons: [""],
     iconLookup: new Map([["", 0]]),
-    namesUtf8: new GrowingUtf8(),
+    namesUtf8: new GrowingUtf8(nameCap),
     nameOff: [],
     pathPrefix: "",
-    pathsUtf8: new GrowingUtf8(),
+    pathsUtf8: new GrowingUtf8(pathCap),
     pathOff: [],
     cat: n > 0 ? new Array(n) : [],
     icon: n > 0 ? new Array(n) : [],
   };
 }
 
-/** Extends stored suffixes when the shared URL prefix shortens. */
 function widenM3uPathSuffixes(scratch: M3uCatalogBuildScratch, dropped: string): void {
   const n = scratch.pathOff.length;
   if (n === 0) return;
@@ -93,7 +116,7 @@ function widenM3uPathSuffixes(scratch: M3uCatalogBuildScratch, dropped: string):
     const start = scratch.pathOff[i]!;
     const end =
       i + 1 < n ? scratch.pathOff[i + 1]! : scratch.pathsUtf8.length;
-    parts.push(dropped + scratch.pathsUtf8.slice(start, end));
+    parts.push(dropped + scratch.pathsUtf8.sliceUtf8(start, end));
   }
   scratch.pathsUtf8 = new GrowingUtf8();
   const nextOff: number[] = [];
@@ -157,19 +180,12 @@ export function pushM3uCatalogRow(
   scratch.icon.push(row.iconIndex);
 }
 
-function packStringColumn(parts: string[]): { pack: string; off: Uint32Array } {
-  const n = parts.length;
-  const off = new Uint32Array(n + 1);
-  let pack = "";
-  for (let i = 0; i < n; i++) {
-    off[i] = pack.length;
-    pack += parts[i]!;
-  }
-  off[n] = pack.length;
-  return { pack, off };
+function utf8At(col: Uint8Array, off: Uint32Array, row: number): string {
+  const start = off[row]!;
+  const end = off[row + 1]!;
+  return new TextDecoder().decode(col.subarray(start, end));
 }
 
-/** Mutates {@link paths} in place; returns prefix or "". */
 export function compressM3uPathColumn(paths: string[]): string {
   if (paths.length < 2) return "";
   let prefix = paths[0] ?? "";
@@ -193,11 +209,11 @@ export function m3uCatalogStreamCount(columns: M3uCatalogColumnsV1): number {
 }
 
 export function m3uNameAt(columns: M3uCatalogColumnsV1, row: number): string {
-  return columns.namesPack.slice(columns.nameOff[row]!, columns.nameOff[row + 1]!);
+  return utf8At(columns.names, columns.nameOff, row);
 }
 
 export function m3uPathAt(columns: M3uCatalogColumnsV1, row: number): string {
-  return columns.pathsPack.slice(columns.pathOff[row]!, columns.pathOff[row + 1]!);
+  return utf8At(columns.paths, columns.pathOff, row);
 }
 
 export function buildM3uStreamIndex(
@@ -223,54 +239,62 @@ export function finalizeM3uCatalogColumns(
 ): M3uCatalogColumnsV1 {
   scratch.iconLookup.clear();
   const n = scratch.cat.length;
-  const namesPack = scratch.namesUtf8.toString();
-  scratch.namesUtf8 = new GrowingUtf8();
+  const names = scratch.namesUtf8.bytesView();
   const nameOff = new Uint32Array(n + 1);
   for (let i = 0; i < n; i++) {
-    nameOff[i] = scratch.nameOff[i] ?? namesPack.length;
+    nameOff[i] = scratch.nameOff[i] ?? names.length;
   }
-  nameOff[n] = namesPack.length;
-
-  const pathOff = new Uint32Array(n + 1);
-  for (let i = 0; i < n; i++) {
-    pathOff[i] = scratch.pathOff[i] ?? scratch.pathsUtf8.length;
-  }
-  pathOff[n] = scratch.pathsUtf8.length;
+  nameOff[n] = names.length;
 
   const rawPrefix = scratch.pathPrefix;
   let prefix = rawPrefix;
-  let pathsPack = scratch.pathsUtf8.toString();
-  scratch.pathsUtf8 = new GrowingUtf8();
+  let paths = scratch.pathsUtf8.bytesView();
+
+  const pathOff = new Uint32Array(n + 1);
   let pathOffOut = pathOff;
-  if (rawPrefix.length < 20) {
+
+  if (rawPrefix.length < 20 && n > 0) {
     prefix = "";
-    const full = new Uint32Array(n + 1);
-  let pack = "";
+    const prefixBytes = new TextEncoder().encode(rawPrefix);
+    const expanded = new GrowingUtf8();
+    const fullOff = new Uint32Array(n + 1);
     for (let i = 0; i < n; i++) {
-      full[i] = pack.length;
+      fullOff[i] = expanded.length;
       const start = scratch.pathOff[i]!;
-      const end = i + 1 < n ? scratch.pathOff[i + 1]! : pathsPack.length;
-      const suffix = pathsPack.slice(start, end);
-      pack += rawPrefix + suffix;
+      const end = i + 1 < n ? scratch.pathOff[i + 1]! : paths.length;
+      expanded.appendBytes(prefixBytes, new TextDecoder().decode(paths.subarray(start, end)));
     }
-    full[n] = pack.length;
-    pathsPack = pack;
-    pathOffOut = full;
+    fullOff[n] = expanded.length;
+    paths = expanded.detach();
+    pathOffOut = fullOff;
+  } else {
+    for (let i = 0; i < n; i++) {
+      pathOff[i] = scratch.pathOff[i] ?? paths.length;
+    }
+    pathOff[n] = paths.length;
   }
 
-  return {
-    v: 1,
+  const cat = Uint16Array.from(scratch.cat);
+  const icon = Uint16Array.from(scratch.icon);
+  const store = packM3uColumnStore({
+    names,
+    paths,
+    nameOff,
+    pathOff: pathOffOut,
+    cat,
+    icon,
+  });
+  scratch.namesUtf8 = new GrowingUtf8();
+  scratch.pathsUtf8 = new GrowingUtf8();
+
+  return attachColumnStoreViews({
+    v: 2,
     m3uStreamUrlPrefix: prefix,
     categories: columns.categories,
     countByCategoryId: columns.countByCategoryId,
     icons: scratch.icons,
-    namesPack,
-    nameOff,
-    pathsPack,
-    pathOff: pathOffOut,
-    cat: Uint16Array.from(scratch.cat),
-    icon: Uint16Array.from(scratch.icon),
-  };
+    store,
+  });
 }
 
 export function materializeM3uLiveStream(
@@ -315,22 +339,15 @@ export function estimateM3uColumnsBytesPerStream(
 ): number {
   const n = m3uCatalogStreamCount(columns);
   if (n === 0) return 0;
-  return Buffer.byteLength(m3uColumnsToJson(columns), "utf8") / n;
+  return columns.store.length / n;
 }
 
+/** Legacy size estimate for tests comparing against JSON-era caps. */
 export function m3uColumnsToJson(columns: M3uCatalogColumnsV1): string {
   return JSON.stringify({
-    v: columns.v,
-    m3uStreamUrlPrefix: columns.m3uStreamUrlPrefix,
-    categories: columns.categories,
-    countByCategoryId: columns.countByCategoryId,
-    icons: columns.icons,
-    namesPack: columns.namesPack,
-    nameOff: Array.from(columns.nameOff),
-    pathsPack: columns.pathsPack,
-    pathOff: Array.from(columns.pathOff),
-    cat: Array.from(columns.cat),
-    icon: Array.from(columns.icon),
+    storeBytes: columns.store.length,
+    streams: m3uCatalogStreamCount(columns),
+    prefix: columns.m3uStreamUrlPrefix,
   });
 }
 
@@ -350,41 +367,106 @@ type LegacyM3uColumnsJson = {
   icon?: number[];
 };
 
+function packedStringsToColumns(
+  meta: Pick<
+    M3uCatalogColumnsV1,
+    | "m3uStreamUrlPrefix"
+    | "categories"
+    | "countByCategoryId"
+    | "icons"
+  >,
+  namesPack: string,
+  nameOff: number[],
+  pathsPack: string,
+  pathOff: number[],
+  cat: number[],
+  icon: number[]
+): M3uCatalogColumnsV1 {
+  const enc = new TextEncoder();
+  const names = enc.encode(namesPack);
+  const paths = enc.encode(pathsPack);
+  return attachColumnStoreViews({
+    v: 2,
+    ...meta,
+    store: packM3uColumnStore({
+      names,
+      paths,
+      nameOff: Uint32Array.from(nameOff),
+      pathOff: Uint32Array.from(pathOff),
+      cat: Uint16Array.from(cat),
+      icon: Uint16Array.from(icon),
+    }),
+  });
+}
+
 export function normalizeM3uColumnsFromDisk(
   o: LegacyM3uColumnsJson
 ): M3uCatalogColumnsV1 | null {
-  if (o?.v !== 1) return null;
-  if (o.namesPack && o.nameOff && o.pathsPack && o.pathOff) {
-    return {
-      v: 1,
-      m3uStreamUrlPrefix: String(o.m3uStreamUrlPrefix ?? ""),
-      categories: o.categories ?? [],
-      countByCategoryId: o.countByCategoryId ?? {},
-      icons: o.icons ?? [""],
-      namesPack: o.namesPack,
-      nameOff: Uint32Array.from(o.nameOff),
-      pathsPack: o.pathsPack,
-      pathOff: Uint32Array.from(o.pathOff),
-      cat: Uint16Array.from(o.cat ?? []),
-      icon: Uint16Array.from(o.icon ?? []),
-    };
+  if (o?.v === 2 && (o as { store?: string }).store) {
+    return null;
   }
-  if (!Array.isArray(o.names) || !Array.isArray(o.paths)) return null;
-  const names = packStringColumn(o.names);
-  const paths = packStringColumn(o.paths);
-  return {
-    v: 1,
+  if (o?.v !== 1) return null;
+  const meta = {
     m3uStreamUrlPrefix: String(o.m3uStreamUrlPrefix ?? ""),
     categories: o.categories ?? [],
     countByCategoryId: o.countByCategoryId ?? {},
     icons: o.icons ?? [""],
-    namesPack: names.pack,
-    nameOff: names.off,
-    pathsPack: paths.pack,
-    pathOff: paths.off,
-    cat: Uint16Array.from(o.cat ?? []),
-    icon: Uint16Array.from(o.icon ?? []),
   };
+  if (o.namesPack && o.nameOff && o.pathsPack && o.pathOff) {
+    return packedStringsToColumns(
+      meta,
+      o.namesPack,
+      o.nameOff,
+      o.pathsPack,
+      o.pathOff,
+      o.cat ?? [],
+      o.icon ?? []
+    );
+  }
+  if (!Array.isArray(o.names) || !Array.isArray(o.paths)) return null;
+  const enc = new TextEncoder();
+  const namesParts = o.names;
+  const pathsParts = o.paths;
+  let namesLen = 0;
+  let pathsLen = 0;
+  const nameOff = new Uint32Array(namesParts.length + 1);
+  const pathOff = new Uint32Array(pathsParts.length + 1);
+  for (let i = 0; i < namesParts.length; i++) {
+    nameOff[i] = namesLen;
+    namesLen += enc.encode(namesParts[i]!).length;
+  }
+  nameOff[namesParts.length] = namesLen;
+  for (let i = 0; i < pathsParts.length; i++) {
+    pathOff[i] = pathsLen;
+    pathsLen += enc.encode(pathsParts[i]!).length;
+  }
+  pathOff[pathsParts.length] = pathsLen;
+  const names = new Uint8Array(namesLen);
+  const paths = new Uint8Array(pathsLen);
+  let no = 0;
+  let po = 0;
+  for (const s of namesParts) {
+    const b = enc.encode(s);
+    names.set(b, no);
+    no += b.length;
+  }
+  for (const s of pathsParts) {
+    const b = enc.encode(s);
+    paths.set(b, po);
+    po += b.length;
+  }
+  return attachColumnStoreViews({
+    v: 2,
+    ...meta,
+    store: packM3uColumnStore({
+      names,
+      paths,
+      nameOff,
+      pathOff,
+      cat: Uint16Array.from(o.cat ?? []),
+      icon: Uint16Array.from(o.icon ?? []),
+    }),
+  });
 }
 
 export function m3uColumnsFromJson(raw: string): M3uCatalogColumnsV1 | null {

@@ -18,8 +18,8 @@ async function main() {
   const { buildM3uLiveCatalogFromStream } = await import(
     pathToFileURL(path.join(root, "src/lib/m3u-playlist-parse.ts")).href
   );
-  const { m3uColumnsToJson } = await import(
-    pathToFileURL(path.join(root, "src/lib/m3u-compact-catalog.ts")).href
+  const { m3uColumnStoreByteLength } = await import(
+    pathToFileURL(path.join(root, "src/lib/m3u-column-binary.ts")).href
   );
 
   const n = 100_000;
@@ -40,7 +40,7 @@ async function main() {
   const ms = performance.now() - t0;
   const peak = mem();
 
-  const jsonBytes = Buffer.byteLength(m3uColumnsToJson(built.columns), "utf8");
+  const storeBytes = m3uColumnStoreByteLength(built.columns);
   gc();
   const retainedWithCatalog = mem();
   built.columns = null;
@@ -65,7 +65,7 @@ async function main() {
         1024
       ).toFixed(1),
       retainedHeapMb: +((settled.heap - baseline.heap) / 1024 / 1024).toFixed(1),
-      catalogJsonMb: +(jsonBytes / 1024 / 1024).toFixed(2),
+      catalogStoreMb: +(storeBytes / 1024 / 1024).toFixed(2),
     })
   );
 }

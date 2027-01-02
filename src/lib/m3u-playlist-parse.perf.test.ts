@@ -7,9 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   estimateM3uColumnsBytesPerStream,
   m3uCatalogStreamCount,
-  m3uColumnsToJson,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
+import { m3uColumnStoreByteLength } from "@/lib/m3u-column-binary";
 import { buildM3uLiveCatalogFromStream } from "@/lib/m3u-playlist-parse";
 import {
   approximateM3uBodyBytes,
@@ -27,8 +27,8 @@ function memorySnapshot() {
   return { heapUsed: mu.heapUsed, rss: mu.rss };
 }
 
-function retainedJsonMb(columns: M3uCatalogColumnsV1): number {
-  return Buffer.byteLength(m3uColumnsToJson(columns), "utf8") / (1024 * 1024);
+function retainedStoreMb(columns: M3uCatalogColumnsV1): number {
+  return m3uColumnStoreByteLength(columns) / (1024 * 1024);
 }
 
 function standalonePeakMetrics(): {
@@ -101,7 +101,7 @@ describe("m3u playlist parse performance", () => {
     expect(m3uCatalogStreamCount(columns)).toBe(entryCount);
     expect(columns.m3uStreamUrlPrefix).toMatch(/^https?:\/\//);
 
-    const jsonMb = retainedJsonMb(columns);
+    const storeMb = retainedStoreMb(columns);
     const bytesPerStream = estimateM3uColumnsBytesPerStream(columns);
 
     maybeGc();
@@ -146,7 +146,7 @@ describe("m3u playlist parse performance", () => {
     const budgetMs = 1000;
     const budgetPeakRssMb = 80;
     const budgetRetainedHeapMb = 40;
-    const budgetRetainedJsonMb = 28;
+    const budgetRetainedStoreMb = 12;
     const budgetBytesPerStream = 120;
 
     console.log(
@@ -158,14 +158,14 @@ describe("m3u playlist parse performance", () => {
         peakHeapDeltaMb: +peakHeapMb.toFixed(1),
         retainedCatalogHeapDeltaMb: +retainedCatalogHeapMb.toFixed(1),
         retainedHeapDeltaMb: +retainedHeapMb.toFixed(1),
-        retainedCatalogJsonMb: +jsonMb.toFixed(2),
+        retainedCatalogStoreMb: +storeMb.toFixed(2),
         bytesPerStream: +bytesPerStream.toFixed(1),
         topRetainersPeak: topBefore,
         topRetainersAfterRelease: topAfter,
         budgetMs,
         budgetPeakRssMb,
         budgetRetainedHeapMb,
-        budgetRetainedJsonMb,
+        budgetRetainedStoreMb,
         budgetBytesPerStream,
       })
     );
@@ -174,7 +174,7 @@ describe("m3u playlist parse performance", () => {
     expect(subprocess.peakRssDeltaMb).toBeLessThan(budgetPeakRssMb);
     expect(subprocess.peakHeapDeltaMb).toBeLessThan(budgetPeakRssMb);
     expect(subprocess.retainedCatalogHeapMb).toBeLessThan(budgetRetainedHeapMb);
-    expect(jsonMb).toBeLessThan(budgetRetainedJsonMb);
+    expect(storeMb).toBeLessThan(budgetRetainedStoreMb);
     expect(bytesPerStream).toBeLessThan(budgetBytesPerStream);
   });
 });

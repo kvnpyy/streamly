@@ -1,9 +1,9 @@
 import { buildM3uLiveCatalogFromStream } from "@/lib/m3u-playlist-parse";
 import {
   estimateM3uColumnsBytesPerStream,
-  m3uColumnsToJson,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
+import { m3uColumnStoreByteLength } from "@/lib/m3u-column-binary";
 import type { LiveCatalogBundle } from "@/lib/xtream";
 import http from "node:http";
 import https from "node:https";
@@ -181,9 +181,7 @@ export function estimateLiveCatalogBundleJsonBytes(
       streams: [],
       m3uStreamUrlPrefix: bundle.m3uStreamUrlPrefix ?? cols.m3uStreamUrlPrefix,
     });
-    return (
-      meta.length - 1 + Buffer.byteLength(m3uColumnsToJson(cols), "utf8") + 1
-    );
+    return meta.length - 1 + m3uColumnStoreByteLength(cols) + 32;
   }
   return Buffer.byteLength(JSON.stringify(bundle), "utf8");
 }

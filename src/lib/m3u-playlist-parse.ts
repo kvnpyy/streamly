@@ -1,5 +1,4 @@
 import type { Readable } from "node:stream";
-import { createInterface } from "node:readline";
 import {
   createM3uCatalogBuildScratch,
   estimateM3uColumnsBytesPerStream,
@@ -44,13 +43,50 @@ export type M3uLiveCatalogSlice = {
   stats: M3uParseStats;
 };
 
-async function* iterateUtf8Lines(
+async function* iterateBinaryLines(
   input: Readable
-): AsyncGenerator<string, void, unknown> {
-  const rl = createInterface({ input, crlfDelay: Infinity });
-  for await (const line of rl) {
-    yield line;
+): AsyncGenerator<Buffer, void, unknown> {
+  let carry = Buffer.alloc(0);
+  for await (const chunk of input) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    const data =
+      carry.length > 0 ? Buffer.concat([carry, buf]) : buf;
+    carry = Buffer.alloc(0);
+    let start = 0;
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] === 0x0a) {
+        let end = i;
+        if (end > start && data[end - 1] === 0x0d) end -= 1;
+        yield data.subarray(start, end);
+        start = i + 1;
+      }
+    }
+    if (start < data.length) {
+      carry = Buffer.from(data.subarray(start));
+    }
   }
+  if (carry.length > 0) yield carry;
+}
+
+const lineDecoder = new TextDecoder();
+function decodeLine(buf: Buffer): string {
+  return lineDecoder.decode(buf);
+}
+
+function trimAsciiWs(buf: Buffer): Buffer {
+  let s = 0;
+  let e = buf.length;
+  while (s < e && (buf[s]! <= 0x20 || buf[s] === 0x7f)) s += 1;
+  while (e > s && (buf[e - 1]! <= 0x20 || buf[e - 1] === 0x7f)) e -= 1;
+  return s === 0 && e === buf.length ? buf : buf.subarray(s, e);
+}
+
+function lineStartsWith(buf: Buffer, prefix: string): boolean {
+  if (buf.length < prefix.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (buf[i] !== prefix.charCodeAt(i)) return false;
+  }
+  return true;
 }
 
 export function expandLiveStreamsForPlayback(
@@ -215,34 +251,36 @@ export async function buildM3uLiveCatalogFromStream(
   };
 
   try {
-    for await (const rawLine of iterateUtf8Lines(input)) {
+    for await (const rawLine of iterateBinaryLines(input)) {
       if (stopped) break;
       if (parseSignal?.aborted) {
         throw new DOMException("Aborted", "AbortError");
       }
       stats.lineCount += 1;
-      const line = rawLine.trim();
-      if (!line) continue;
+      const lineBuf = trimAsciiWs(rawLine);
+      if (lineBuf.length === 0) continue;
 
-      if (line.startsWith("#EXTM3U")) {
+      if (lineStartsWith(lineBuf, "#EXTM3U")) {
         sawHeader = true;
         continue;
       }
 
-      if (line.startsWith("#EXTINF:")) {
-        pendingExtinf = parseExtinfLine(line);
+      if (lineStartsWith(lineBuf, "#EXTINF:")) {
+        pendingExtinf = parseExtinfLine(decodeLine(lineBuf));
         if (!pendingExtinf) stats.invalidLines += 1;
         continue;
       }
 
-      if (isStreamUrlLine(line)) {
+      const lineText = decodeLine(lineBuf);
+      if (isStreamUrlLine(lineText)) {
         const info = pendingExtinf;
         pendingExtinf = null;
         if (!info) {
           stats.invalidLines += 1;
           continue;
         }
-        if (m3uEntryLooksLikeVod(line)) {
+        const streamUrl = lineText;
+        if (m3uEntryLooksLikeVod(streamUrl)) {
           stats.vodSkipped += 1;
           continue;
         }
@@ -272,7 +310,7 @@ export async function buildM3uLiveCatalogFromStream(
             scratch,
             {
               name: info.displayName,
-              path: line,
+              path: streamUrl,
               categoryIndex,
               iconIndex,
             },
@@ -281,7 +319,7 @@ export async function buildM3uLiveCatalogFromStream(
         } else {
           pushM3uCatalogRow(scratch, {
             name: info.displayName,
-            path: line,
+            path: streamUrl,
             categoryIndex,
             iconIndex,
           });
@@ -304,7 +342,7 @@ export async function buildM3uLiveCatalogFromStream(
         continue;
       }
 
-      if (!line.startsWith("#")) {
+      if (lineBuf[0] !== 0x23) {
         stats.invalidLines += 1;
       }
     }
