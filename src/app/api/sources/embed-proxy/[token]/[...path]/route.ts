@@ -6,15 +6,19 @@ import {
   isEmbedProxyRequestHost,
 } from "@/lib/stream-sources/embed-proxy-config";
 import {
+  embedProxyTokenLogHash,
   extractTemplateOrigin,
   limitEmbedProxyRequest,
   logEmbedProxyError,
+  logEmbedProxyUpstreamResponse,
   parseSafeExtTargetUrl,
   rewriteProxiedCss,
   rewriteProxiedHtml,
   rewriteProxiedJs,
   rewriteProxiedM3u8,
+  shouldLogEmbedProxyUpstreamStatus,
   verifyEmbedProxyToken,
+  type EmbedProxyPathKind,
 } from "@/lib/stream-sources/embed-proxy";
 import {
   absorbUpstreamSetCookies,
@@ -54,6 +58,34 @@ function proxyResponseHeaders(req: NextRequest): Headers {
     out.set("Content-Security-Policy", embedProxyFrameAncestorsCsp());
   }
   return out;
+}
+
+function resolveEmbedProxyPathKind(
+  isExt: boolean,
+  isStaticChunk: boolean,
+  lowerContentType: string
+): EmbedProxyPathKind {
+  if (isExt) return "_ext";
+  if (isStaticChunk) return "static";
+  if (lowerContentType.includes("text/html")) return "page";
+  return "static";
+}
+
+function maybeLogEmbedProxyUpstream(input: {
+  userId: string;
+  token: string;
+  upstreamStatus: number;
+  pathKind: EmbedProxyPathKind;
+  contentType: string;
+}): void {
+  if (!shouldLogEmbedProxyUpstreamStatus(input.upstreamStatus)) return;
+  logEmbedProxyUpstreamResponse({
+    userId: input.userId,
+    tokenHash: embedProxyTokenLogHash(input.token),
+    upstreamStatus: input.upstreamStatus,
+    pathKind: input.pathKind,
+    contentType: input.contentType,
+  });
 }
 
 async function resolveProxyUserId(
@@ -215,10 +247,19 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
 
   const outHeaders = proxyResponseHeaders(req);
   const upCt = upstream.headers.get("content-type") || "";
+  const lowerCt = upCt.toLowerCase();
   if (upCt) outHeaders.set("content-type", upCt);
   outHeaders.set("x-robots-tag", "noindex, nofollow");
 
   const isStaticChunk = !isExt && segments[0] === "_next" && segments[1] === "static";
+  const pathKind = resolveEmbedProxyPathKind(isExt, isStaticChunk, lowerCt);
+  const logCtx = {
+    userId,
+    token,
+    upstreamStatus: upstream.status,
+    pathKind,
+    contentType: upCt,
+  };
   outHeaders.set(
     "cache-control",
     isStaticChunk ? "private, max-age=300" : "private, no-store"
@@ -279,11 +320,13 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
           targetUrl.href,
           proxyPrefix
         );
+        maybeLogEmbedProxyUpstream(logCtx);
         return new Response(rewritten, {
           status: upstream.status,
           headers: outHeaders,
         });
       }
+      maybeLogEmbedProxyUpstream(logCtx);
       return new Response(buf, {
         status: upstream.status,
         headers: outHeaders,
@@ -291,16 +334,17 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     }
 
     if (Number.isFinite(cl)) outHeaders.set("content-length", String(cl));
+    maybeLogEmbedProxyUpstream(logCtx);
     return new Response(upstream.body, {
       status: upstream.status,
       headers: outHeaders,
     });
   }
 
-  const lowerCt = upCt.toLowerCase();
   if (lowerCt.includes("text/html")) {
     const text = await upstream.text();
-    const rewritten = rewriteProxiedHtml(text, upstreamOrigin, proxyPrefix);
+    const rewritten = rewriteProxiedHtml(text, upstreamOrigin, proxyPrefix, token);
+    maybeLogEmbedProxyUpstream(logCtx);
     return new Response(rewritten, {
       status: upstream.status,
       headers: outHeaders,
@@ -309,6 +353,7 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
   if (lowerCt.includes("text/css")) {
     const text = await upstream.text();
     const rewritten = rewriteProxiedCss(text, upstreamOrigin, proxyPrefix);
+    maybeLogEmbedProxyUpstream(logCtx);
     return new Response(rewritten, {
       status: upstream.status,
       headers: outHeaders,
@@ -322,12 +367,14 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
       dest === "sharedworker" ||
       segments.some((s) => s.includes("worker"));
     const rewritten = rewriteProxiedJs(text, upstreamOrigin, proxyPrefix, isWorker);
+    maybeLogEmbedProxyUpstream(logCtx);
     return new Response(rewritten, {
       status: upstream.status,
       headers: outHeaders,
     });
   }
 
+  maybeLogEmbedProxyUpstream(logCtx);
   return new Response(upstream.body, {
     status: upstream.status,
     headers: outHeaders,
