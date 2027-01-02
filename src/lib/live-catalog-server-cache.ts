@@ -4,11 +4,11 @@ import {
   m3uCatalogStreamCount,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
-import { m3uColumnStoreByteLength } from "@/lib/m3u-column-binary";
 import {
   cancelLiveCatalogInflightBuild,
   fetchLiveCatalogForPlaylistDeduped,
 } from "@/lib/live-catalog-fetch-inflight";
+import { setLiveCatalogMemoryCacheEntry } from "@/lib/live-catalog-memory-cache";
 import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import {
   liveCatalogTotalStreams,
@@ -37,39 +37,12 @@ export type LiveCatalogCacheEntry = {
 type CacheEntry = LiveCatalogCacheEntry;
 
 const TTL_MS = 180_000;
-/** Retain at most one in-memory live catalog (~20–50MB plain M3U columns). */
-const MAX_MEMORY_CACHE_BYTES = 56 * 1024 * 1024;
 const cache = new Map<string, CacheEntry>();
 const refreshingKeys = new Set<string>();
 const inflightEntry = new Map<string, Promise<LiveCatalogCacheEntry>>();
 
-function cacheEntryBytes(entry: LiveCatalogCacheEntry): number {
-  if (entry.m3uColumns) return m3uColumnStoreByteLength(entry.m3uColumns);
-  let n = 0;
-  for (const s of entry.bundle.streams) {
-    n +=
-      64 +
-      String(s.name).length * 2 +
-      String(s.direct_source ?? "").length * 2;
-  }
-  return n;
-}
-
 function setMemoryCacheEntry(key: string, entry: LiveCatalogCacheEntry): void {
-  entry.at = Date.now();
-  cache.set(key, entry);
-  for (const k of [...cache.keys()]) {
-    if (k !== key) cache.delete(k);
-  }
-  let bytes = cacheEntryBytes(entry);
-  while (bytes > MAX_MEMORY_CACHE_BYTES && cache.size > 1) {
-    const oldest = [...cache.entries()]
-      .filter(([k]) => k !== key)
-      .sort((a, b) => a[1].at - b[1].at)[0];
-    if (!oldest) break;
-    cache.delete(oldest[0]);
-    bytes = [...cache.values()].reduce((s, e) => s + cacheEntryBytes(e), 0);
-  }
+  setLiveCatalogMemoryCacheEntry(cache, key, entry);
 }
 
 function bundleFromDisk(
