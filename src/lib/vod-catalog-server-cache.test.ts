@@ -1,23 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  LIVE_CATALOG_MAX_CACHE_ENTRIES,
-  getCatalogMemoryCache,
-} from "@/lib/catalog-memory-cache";
 import { catalogDiskKey } from "@/lib/xtream-catalog-disk-cache";
 import type { VodCatalogBundle } from "@/lib/vod-catalog-bundle";
 
-function vodBundle(tag: string, streamId: number): VodCatalogBundle {
+function vodBundle(streamId: number): VodCatalogBundle {
   return {
-    categories: [{ category_id: "1", category_name: `Cat ${tag}`, parent_id: 0 }],
+    categories: [{ category_id: "1", category_name: "Cat", parent_id: 0 }],
     streams: [
       {
         num: 1,
         stream_id: streamId,
-        name: `Movie ${tag}`,
+        name: `Movie ${streamId}`,
         stream_type: "movie",
         category_id: "1",
         stream_icon: "",
-        added: "1700000000",
+        added: "0",
       },
     ],
     countByCategoryId: { "1": 1 },
@@ -29,6 +25,7 @@ vi.mock("@/lib/xtream-server-vod-catalog", () => ({
   fetchVodCatalogOnServer: vi.fn(),
 }));
 
+let diskCall = 0;
 vi.mock("@/lib/xtream-catalog-disk-cache", async (importOriginal) => {
   const actual = await importOriginal<
     typeof import("@/lib/xtream-catalog-disk-cache")
@@ -36,35 +33,47 @@ vi.mock("@/lib/xtream-catalog-disk-cache", async (importOriginal) => {
   return {
     ...actual,
     readCatalogDisk: vi.fn(async (key: string) => {
-      const n = parseInt(key.slice(-2), 16) % 1000;
-      return vodBundle(`k${n}`, 1000 + n);
+      diskCall += 1;
+      const n = parseInt(key.slice(0, 8), 16) % 1000;
+      return vodBundle(1000 + n);
     }),
     writeCatalogDisk: vi.fn(async () => {}),
   };
 });
 
-describe("vod catalog server cache trim on disk hit", () => {
+describe("vod catalog server cache disk-hit trim", () => {
   afterEach(() => {
-    getCatalogMemoryCache().clear();
+    diskCall = 0;
+    vi.resetModules();
   });
 
-  it("trims shared memory cache after disk-hit load", async () => {
-    const { getCachedVodCatalogEntry } = await import(
-      "@/lib/vod-catalog-server-cache"
-    );
-    const keys: string[] = [];
-    for (let i = 0; i < LIVE_CATALOG_MAX_CACHE_ENTRIES + 2; i++) {
-      const c = {
+  it("trims vod cache after disk hits so size stays at main cap (4)", async () => {
+    const { getCachedVodCatalogEntry, __vodCatalogCacheSizeForTests } =
+      await import("@/lib/vod-catalog-server-cache");
+    for (let i = 0; i < 8; i++) {
+      await getCachedVodCatalogEntry({
         server: `http://p${i}.example`,
         username: `u${i}`,
         password: "p",
-      };
-      keys.push(catalogDiskKey("vod", c));
-      await getCachedVodCatalogEntry(c);
+      });
     }
-    expect(getCatalogMemoryCache().size).toBeLessThanOrEqual(
-      LIVE_CATALOG_MAX_CACHE_ENTRIES
+    expect(__vodCatalogCacheSizeForTests()).toBeLessThanOrEqual(4);
+  });
+
+  it("does not re-read disk for hot keys within TTL", async () => {
+    const creds = {
+      server: "http://hot.example",
+      username: "hot",
+      password: "p",
+    };
+    const { getCachedVodCatalogEntry } = await import(
+      "@/lib/vod-catalog-server-cache"
     );
-    expect(keys.some((k) => getCatalogMemoryCache().has(k))).toBe(true);
+    const key = catalogDiskKey("vod", creds);
+    await getCachedVodCatalogEntry(creds);
+    const afterWarm = diskCall;
+    await getCachedVodCatalogEntry(creds);
+    expect(diskCall).toBe(afterWarm);
+    expect(key.length).toBeGreaterThan(8);
   });
 });

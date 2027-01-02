@@ -156,3 +156,7 @@ export function setXtreamUpstreamCached(
 export function clearXtreamUpstreamCache(): void {
   store.map.clear();
 }
+
+export function xtreamUpstreamCacheSizeForTests(): number {
+  return store.map.size;
+}

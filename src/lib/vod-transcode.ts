@@ -4135,6 +4135,19 @@ export function __getVodTranscodeJobForTests(
   return jobs.get(key);
 }
 
+export function __timelineAlignStateSizeForTests(): number {
+  return timelineAlignState.size;
+}
+
+export function __timelineAlignStateSetForTests(dir: string): void {
+  timelineAlignState.set(dir, {
+    through: 1,
+    prevEndSec: 4,
+    durations: new Map([["seg_00000.m4s", 4]]),
+  });
+  timelineAlignChain.set(dir, Promise.resolve());
+}
+
 export function __activeTranscodeCountForTests(): number {
   return activeTranscodeCount();
 }

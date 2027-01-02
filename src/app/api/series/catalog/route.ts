@@ -1,9 +1,6 @@
 import { xtreamCatalogCacheControlHeader } from "@/lib/xtream-catalog-cache";
 import { slimSeriesCatalogBody } from "@/lib/slim-vod-catalog";
-import {
-  getCachedSeriesCatalogEntry,
-  seriesCatalogBundleFull,
-} from "@/lib/vod-catalog-server-cache";
+import { getCachedSeriesCatalogEntry } from "@/lib/vod-catalog-server-cache";
 import { NextRequest, NextResponse } from "next/server";
 import { emptySeriesCatalogResponse } from "@/lib/iptv-plain-m3u-api";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
@@ -34,8 +31,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const entry = await getCachedSeriesCatalogEntry(creds);
-    const bundle = slim ? entry.bundle : seriesCatalogBundleFull(entry);
+    const { bundle } = await getCachedSeriesCatalogEntry(creds);
     const body = slim ? slimSeriesCatalogBody(bundle) : bundle;
     return NextResponse.json(body, {
       headers: {

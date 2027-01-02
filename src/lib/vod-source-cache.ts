@@ -468,7 +468,6 @@ async function runDownloadExclusive(entry: SourceEntry): Promise<void> {
     entry.bytes >= entry.totalBytes &&
     entry.bytes > 0
   ) {
-    // Page cache for completed chunks is reclaimable under cgroup MemoryMax; no fadvise (hot-path cost).
     await fsp.rename(entry.partialPath, entry.finalPath);
     entry.complete = true;
     entry.error = undefined;

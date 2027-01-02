@@ -1,27 +1,18 @@
 import type { M3uCatalogColumnsV1 } from "@/lib/m3u-compact-catalog";
 import { m3uColumnStoreByteLength } from "@/lib/m3u-column-binary";
 import type { LiveCatalogBundle } from "@/lib/xtream";
-import {
-  xtreamLiveColumnsByteLength,
-  type XtreamLiveColumnsV1,
-} from "@/lib/xtream-compact-catalog";
 import type { LiveStream } from "@/lib/xtream-types";
 
 export type LiveCatalogMemoryCacheEntry = {
   bundle: LiveCatalogBundle;
   m3uColumns: M3uCatalogColumnsV1 | null;
-  xtreamLiveColumns?: XtreamLiveColumnsV1 | null;
   streamById: Map<number, LiveStream> | null;
-  index: Record<string, number[]>;
   at: number;
 };
 
-/**
- * Shared across live + VOD + series. Main kept up to 4 per map (12 total).
- * Sized so 4 concurrent playlists × 3 catalog kinds stay hot without disk re-reads.
- */
-export const LIVE_CATALOG_MAX_CACHE_ENTRIES = 12;
-/** Retained catalog RAM budget — fits 12 measured compact Xtream catalogs (see catalog-memory-cache.measure.test.ts). */
+/** Matches main's in-memory catalog entry cap. */
+export const LIVE_CATALOG_MAX_CACHE_ENTRIES = 4;
+/** Worst-case retained catalog RAM budget across all cached entries (VPS ~6GB). */
 export const LIVE_CATALOG_MAX_CACHE_BYTES = 128 * 1024 * 1024;
 
 export function estimateXtreamCatalogCacheBytes(
@@ -48,16 +39,10 @@ export function estimateXtreamCatalogCacheBytes(
 }
 
 export function liveCatalogCacheEntryBytes(
-  entry: Pick<
-    LiveCatalogMemoryCacheEntry,
-    "bundle" | "m3uColumns" | "xtreamLiveColumns" | "streamById"
-  >
+  entry: Pick<LiveCatalogMemoryCacheEntry, "bundle" | "m3uColumns" | "streamById">
 ): number {
   if (entry.m3uColumns) {
     return m3uColumnStoreByteLength(entry.m3uColumns);
-  }
-  if (entry.xtreamLiveColumns) {
-    return xtreamLiveColumnsByteLength(entry.xtreamLiveColumns);
   }
   return estimateXtreamCatalogCacheBytes(entry.bundle);
 }
