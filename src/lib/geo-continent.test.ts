@@ -93,7 +93,12 @@ describe("streamMatchesRegion", () => {
     expect(streamMatchesRegion("CA: TSN HD", "Sports", "North America")).toBe(
       true
     );
-    expect(streamMatchesRegion("TSN", "Sports", "North America")).toBe(true);
+    expect(streamMatchesRegion("TSN", "Sports", "North America")).toBe(false);
+    expect(
+      streamMatchesRegion("TSN", "Sports", "North America", {
+        m3u_tvg_country: "CA",
+      })
+    ).toBe(true);
     expect(streamMatchesRegion("UK: Sky", "Sports", "North America")).toBe(
       false
     );
@@ -164,8 +169,14 @@ describe("streamMatchesRegion", () => {
       streamMatchesRegion("MBC Action HD", "Entertainment", "North America")
     ).toBe(false);
     expect(
-      streamMatchesRegion("ESPN HD", "Sports", "North America")
+      streamMatchesRegion("ESPN HD", "Sports", "North America", {
+        name: "ESPN HD",
+        m3u_tvg_country: "US",
+      })
     ).toBe(true);
+    expect(streamMatchesRegion("ESPN HD", "Sports", "North America")).toBe(
+      false
+    );
   });
 });
 

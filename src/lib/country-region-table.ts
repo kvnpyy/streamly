@@ -25,7 +25,7 @@ export type CountryRow = {
 
 export const COUNTRY_ROWS: CountryRow[] = [
   // ---- North America
-  { key: "US", name: "United States", region: "North America", codes: ["US", "USA", "NA"], words: ["USA", "UNITED STATES", "AMERICA", "AMERICAN"] },
+  { key: "US", name: "United States", region: "North America", codes: ["US", "USA"], words: ["USA", "UNITED STATES", "AMERICA", "AMERICAN"] },
   { key: "CA", name: "Canada", region: "North America", codes: ["CA", "CAN"], words: ["CANADA", "CANADIAN", "QUEBEC"] },
 
   // ---- Latin America / Caribbean
@@ -172,6 +172,9 @@ export const COUNTRY_ROWS: CountryRow[] = [
   { key: "TZ", name: "Tanzania", region: "Africa", codes: ["TZ", "TZA"], words: ["TANZANIA"] },
   { key: "UG", name: "Uganda", region: "Africa", codes: ["UG", "UGA"], words: ["UGANDA"] },
   { key: "MR", name: "Mauritania", region: "Africa", codes: ["MR", "MRT"], words: ["MAURITANIA"] },
+  { key: "AO", name: "Angola", region: "Africa", codes: ["AO", "AGO"], words: ["ANGOLA"] },
+  { key: "NA", name: "Namibia", region: "Africa", codes: ["NAM"], words: ["NAMIBIA"] },
+  { key: "AD", name: "Andorra", region: "Europe", codes: ["AD", "AND"], words: ["ANDORRA"] },
   { key: "AFR", name: "Africa", region: "Africa", codes: ["AFR", "AFRICA"], words: ["AFRICA", "AFRICAN"] },
 
   // ---- Oceania
@@ -194,6 +197,8 @@ export const NON_PLACE_PREFIX_CODES = new Set([
 export const AMBIGUOUS_PREFIX_DEFAULT: Record<string, string> = {
   // "AM|" is the Americas block on most panels, Armenia on a few.
   AM: "NA_BLOCK",
+  // "|NA|" is the North-Americas IPTV block on most panels; ISO NA is Namibia.
+  NA: "NA_BLOCK",
   // "AR|" is Arabic on most panels, Argentina on some.
   AR: "ARB",
   // "SA|" is South America on some panels, Saudi Arabia on others.

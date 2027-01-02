@@ -184,6 +184,9 @@ export function useLiveShelfBrowse({
             const vis = Math.min(initialVisible, batch.length);
             visibleRef.current = vis;
             setVisibleShelfCount(vis);
+          } else {
+            visibleRef.current = 0;
+            setVisibleShelfCount(0);
           }
           prefetchNext();
         } catch (e) {

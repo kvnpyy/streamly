@@ -137,6 +137,6 @@ describe("buildLiveShelfMeta", () => {
       "Europe",
       generic.category_name
     );
-    expect(filtered.map((c) => c.stream_id)).toEqual([1, 2]);
+    expect(filtered.map((c) => c.stream_id)).toEqual([1]);
   });
 });

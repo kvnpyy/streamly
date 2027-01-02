@@ -1,4 +1,8 @@
-import { categoryPassesRegionGate } from "@/lib/live-category-shelf";
+import {
+  categoryPassesRegionGate,
+  categoryYieldsRegionalShelfPreview,
+} from "@/lib/live-category-shelf";
+import type { LiveStream } from "@/lib/xtream-types";
 import {
   sortLiveCategoriesForBrowse,
   type TvRegion,
@@ -18,9 +22,10 @@ function cacheKey(
   diskKey: string,
   region: TvRegion,
   categoriesLen: number,
-  countKeys: number
+  countKeys: number,
+  hideAdult: boolean
 ): string {
-  return `${diskKey}|${region}|${categoriesLen}|${countKeys}`;
+  return `${diskKey}|${region}|${categoriesLen}|${countKeys}|${hideAdult ? 1 : 0}`;
 }
 
 /**
@@ -32,9 +37,18 @@ export function getShelfCategoriesForRegion(
   region: TvRegion,
   categories: Category[],
   counts: Record<string, number>,
-  index: Record<string, number[]>
+  index: Record<string, number[]>,
+  resolveStream?: (id: number) => LiveStream | undefined,
+  opts?: { hideAdult?: boolean }
 ): Category[] {
-  const key = cacheKey(diskKey, region, categories.length, Object.keys(counts).length);
+  const hideAdult = opts?.hideAdult ?? false;
+  const key = cacheKey(
+    diskKey,
+    region,
+    categories.length,
+    Object.keys(counts).length,
+    hideAdult
+  );
   const now = Date.now();
   const hit = cache.get(key);
   if (hit && now - hit.at < CACHE_TTL_MS) return hit.categories;
@@ -44,9 +58,22 @@ export function getShelfCategoriesForRegion(
     const catId = String(c.category_id);
     const n = counts[catId] ?? counts[String(Number(catId))];
     const hasCount = typeof n === "number" && n > 0;
-    const ids = lookupStreamIdsForCategory(index, catId);
-    if (!hasCount && !ids?.length) continue;
+    const ids = lookupStreamIdsForCategory(index, catId) ?? [];
+    if (!hasCount && !ids.length) continue;
     if (!categoryPassesRegionGate(c.category_name, region)) continue;
+    if (
+      region !== "All" &&
+      resolveStream &&
+      !categoryYieldsRegionalShelfPreview(
+        ids,
+        resolveStream,
+        c.category_name,
+        region,
+        { hideAdult: opts?.hideAdult }
+      )
+    ) {
+      continue;
+    }
     out.push(c);
   }
 

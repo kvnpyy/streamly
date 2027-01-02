@@ -1,4 +1,10 @@
 import type { Category, LiveStream } from "@/lib/xtream-types";
+import { normalizeTvgCountryAttr } from "@/lib/channel-country";
+import {
+  alpha2FromIsoIndex,
+  ISO_INDEX_UNKNOWN,
+  isoIndexFromAlpha2,
+} from "@/lib/m3u-country-iso-index";
 import { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
 import {
   packM3uColumnStore,
@@ -75,7 +81,10 @@ export type M3uCatalogColumnsV1 = {
   categories: Category[];
   countByCategoryId: Record<string, number>;
   icons: string[];
-  /** Single packed blob: names, paths, offsets, cat, icon. */
+  /** Legacy disk v3 pools — not written on v4 catalogs. */
+  tvgIds?: string[];
+  tvgCountries?: string[];
+  /** Single packed blob: names, paths, offsets, cat, icon, countryIso. */
   store: Buffer;
   names: Uint8Array;
   paths: Uint8Array;
@@ -83,6 +92,10 @@ export type M3uCatalogColumnsV1 = {
   pathOff: Uint32Array;
   cat: Uint16Array;
   icon: Uint16Array;
+  countryIso: Uint16Array;
+  /** @deprecated v3 store tail — views only when loading old caches. */
+  tvgId?: Uint16Array;
+  tvgCountry?: Uint16Array;
 };
 
 export type M3uCatalogBuildScratch = {
@@ -96,6 +109,7 @@ export type M3uCatalogBuildScratch = {
   pathOff: number[];
   cat: number[];
   icon: number[];
+  countryIso: number[];
 };
 
 export function createM3uCatalogBuildScratch(
@@ -117,6 +131,7 @@ export function createM3uCatalogBuildScratch(
     pathOff: [],
     cat: n > 0 ? new Array(n) : [],
     icon: n > 0 ? new Array(n) : [],
+    countryIso: n > 0 ? new Array(n) : [],
   };
 }
 
@@ -255,6 +270,7 @@ export function pushM3uCatalogRowBytes(
     urlEnd: number;
     categoryIndex: number;
     iconIndex: number;
+    countryIsoIndex: number;
   },
   writeIndex?: number
 ): void {
@@ -268,9 +284,11 @@ export function pushM3uCatalogRowBytes(
   if (writeIndex !== undefined) {
     scratch.cat[writeIndex] = row.categoryIndex;
     scratch.icon[writeIndex] = row.iconIndex;
+    scratch.countryIso[writeIndex] = row.countryIsoIndex;
   } else {
     scratch.cat.push(row.categoryIndex);
     scratch.icon.push(row.iconIndex);
+    scratch.countryIso.push(row.countryIsoIndex);
   }
 }
 
@@ -281,15 +299,18 @@ export function pushM3uCatalogRow(
     path: string;
     categoryIndex: number;
     iconIndex: number;
+    countryIsoIndex?: number;
   },
   writeIndex?: number
 ): void {
+  const countryIsoIndex = row.countryIsoIndex ?? ISO_INDEX_UNKNOWN;
   if (writeIndex !== undefined) {
     scratch.nameOff.push(scratch.namesUtf8.length);
     scratch.namesUtf8.append(row.name);
     pushM3uPathUrl(scratch, row.path);
     scratch.cat[writeIndex] = row.categoryIndex;
     scratch.icon[writeIndex] = row.iconIndex;
+    scratch.countryIso[writeIndex] = countryIsoIndex;
     return;
   }
   scratch.nameOff.push(scratch.namesUtf8.length);
@@ -297,6 +318,7 @@ export function pushM3uCatalogRow(
   pushM3uPathUrl(scratch, row.path);
   scratch.cat.push(row.categoryIndex);
   scratch.icon.push(row.iconIndex);
+  scratch.countryIso.push(countryIsoIndex);
 }
 
 function utf8At(col: Uint8Array, off: Uint32Array, row: number): string {
@@ -418,6 +440,7 @@ export function finalizeM3uCatalogColumns(
 
   const cat = Uint16Array.from(scratch.cat);
   const icon = Uint16Array.from(scratch.icon);
+  const countryIso = Uint16Array.from(scratch.countryIso);
   const store = packM3uColumnStore({
     names,
     paths,
@@ -425,6 +448,7 @@ export function finalizeM3uCatalogColumns(
     pathOff: pathOffOut,
     cat,
     icon,
+    countryIso,
   });
   scratch.namesUtf8 = new GrowingUtf8();
   scratch.pathsUtf8 = new GrowingUtf8();
@@ -447,12 +471,20 @@ export function materializeM3uLiveStream(
   if (i < 0 || i >= m3uCatalogStreamCount(columns)) return null;
   const catRow = columns.categories[columns.cat[i]!];
   if (!catRow) return null;
+  let isoIdx = columns.countryIso[i] ?? ISO_INDEX_UNKNOWN;
+  if (!isoIdx && columns.tvgCountries && columns.tvgCountry) {
+    const raw = columns.tvgCountries[columns.tvgCountry[i]!] ?? "";
+  const norm = normalizeTvgCountryAttr(raw);
+    if (norm) isoIdx = isoIndexFromAlpha2(norm);
+  }
+  const m3uCountry = alpha2FromIsoIndex(isoIdx);
   return {
     num: streamId,
     name: m3uNameAt(columns, i),
     stream_type: "live",
     stream_id: streamId,
     stream_icon: columns.icons[columns.icon[i]!] ?? "",
+    m3u_tvg_country: m3uCountry,
     added: "",
     category_id: catRow.category_id,
     tv_archive: 0,

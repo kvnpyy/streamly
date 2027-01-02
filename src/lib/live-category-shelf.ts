@@ -5,6 +5,7 @@ import {
   type TvRegion,
 } from "@/lib/geo-continent";
 import { formatCategoryLabel } from "@/lib/category-label";
+import { looksAdult } from "@/lib/utils";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 
 export type LiveShelfMeta = {
@@ -22,6 +23,48 @@ export function categoryPassesRegionGate(
   region: TvRegion
 ): boolean {
   return categoryMatchesRegion(categoryName, region);
+}
+
+/** Same rules as shelf-batch previews (including optional adult hiding). */
+export function categoryYieldsRegionalShelfPreview(
+  streamIds: number[],
+  resolveStream: (id: number) => LiveStream | undefined,
+  categoryName: string,
+  region: TvRegion,
+  opts?: { hideAdult?: boolean }
+): boolean {
+  if (!streamIds.length) return false;
+  if (!categoryPassesRegionGate(categoryName, region)) return false;
+  const preview = collectRegionalShelfPreview(
+    streamIds,
+    resolveStream,
+    categoryName,
+    region,
+    1
+  );
+  if (!preview.length) return false;
+  if (!opts?.hideAdult) return true;
+  const stream = preview[0]!;
+  return !looksAdult({
+    category_name: categoryName,
+    name: stream.name,
+    is_adult: stream.is_adult,
+  });
+}
+
+/** @deprecated Use {@link categoryYieldsRegionalShelfPreview}. */
+export function categoryHasRegionalStreams(
+  streamIds: number[],
+  resolveStream: (id: number) => LiveStream | undefined,
+  categoryName: string,
+  region: TvRegion
+): boolean {
+  return categoryYieldsRegionalShelfPreview(
+    streamIds,
+    resolveStream,
+    categoryName,
+    region
+  );
 }
 
 /**
@@ -63,7 +106,7 @@ export function collectRegionalShelfPreview(
     if (out.length >= previewLimit) break;
     const s = resolveStream(id);
     if (!s) continue;
-    if (streamMatchesRegion(s.name, categoryName, region)) out.push(s);
+    if (streamMatchesRegion(s.name, categoryName, region, s)) out.push(s);
   }
   return out;
 }
@@ -109,7 +152,7 @@ export function buildLiveShelfMetaFromIndex(
   for (const id of streamIds) {
     const s = byId.get(id);
     if (!s) continue;
-    if (streamMatchesRegion(s.name, catName, region)) total++;
+    if (streamMatchesRegion(s.name, catName, region, s)) total++;
   }
 
   return {
@@ -154,7 +197,7 @@ export function buildLiveShelfMeta(
 
   for (let i = 0; i < scanCap; i++) {
     const ch = allChannels[i]!;
-    if (!streamMatchesRegion(ch.name, catName, region)) continue;
+    if (!streamMatchesRegion(ch.name, catName, region, ch)) continue;
     total++;
     if (preview.length < previewLimit) preview.push(ch);
   }
@@ -192,7 +235,7 @@ export function filterStreamsForTvRegion(
   const out: LiveStream[] = [];
   for (let i = 0; i < channels.length; i++) {
     const ch = channels[i]!;
-    if (streamMatchesRegion(ch.name, categoryName, region)) out.push(ch);
+    if (streamMatchesRegion(ch.name, categoryName, region, ch)) out.push(ch);
   }
   return out;
 }

@@ -3,6 +3,10 @@ import {
   internM3uIconFromBytes,
   pushM3uCatalogRowBytes,
 } from "@/lib/m3u-compact-catalog";
+import { ISO_INDEX_UNKNOWN } from "@/lib/m3u-country-iso-index";
+import {
+  M3uCountryIsoByteMemo,
+} from "@/lib/m3u-country-iso-memo";
 import type { Category } from "@/lib/xtream-types";
 
 const LF = 0x0a;
@@ -27,6 +31,11 @@ export type ExtinfFields = {
   tvgLogoEnd: number;
   tvgNameOff: number;
   tvgNameEnd: number;
+  tvgIdOff: number;
+  tvgIdEnd: number;
+  tvgCountryOff: number;
+  tvgCountryEnd: number;
+  countryIsoIndex: number;
 };
 
 export function trimAsciiWsRange(
@@ -95,32 +104,18 @@ export function lastUnquotedComma(buf: Buffer, start: number, end: number): numb
   return last;
 }
 
-function findQuotedAttr(
+function keyMatches(
   buf: Buffer,
-  attrStart: number,
+  pos: number,
   attrEnd: number,
   key: readonly number[]
-): { start: number; end: number } {
+): boolean {
   const keyLen = key.length;
-  for (let i = attrStart; i + keyLen + 2 <= attrEnd; i++) {
-    let ok = true;
-    for (let k = 0; k < keyLen; k++) {
-      if (buf[i + k] !== key[k]) {
-        ok = false;
-        break;
-      }
-    }
-    if (!ok) continue;
-    if (buf[i + keyLen] !== EQ || buf[i + keyLen + 1] !== QUOTE) continue;
-    const vStart = i + keyLen + 2;
-    for (let j = vStart; j < attrEnd; j++) {
-      if (buf[j] === QUOTE) {
-        return { start: vStart, end: j };
-      }
-    }
-    return { start: 0, end: 0 };
+  if (pos + keyLen + 2 > attrEnd) return false;
+  for (let k = 0; k < keyLen; k++) {
+    if (buf[pos + k] !== key[k]) return false;
   }
-  return { start: 0, end: 0 };
+  return buf[pos + keyLen] === EQ && buf[pos + keyLen + 1] === QUOTE;
 }
 
 const KEY_GROUP_TITLE = [
@@ -141,6 +136,165 @@ const KEY_TVG_NAME = [
 const KEY_TVG_NAME_ALT = [
   0x74, 0x76, 0x67, 0x5f, 0x6e, 0x61, 0x6d, 0x65,
 ] as const;
+const KEY_TVG_ID = [0x74, 0x76, 0x67, 0x2d, 0x69, 0x64] as const;
+const KEY_TVG_ID_ALT = [0x74, 0x76, 0x67, 0x5f, 0x69, 0x64] as const;
+const KEY_TVG_COUNTRY = [
+  0x74,
+  0x76,
+  0x67,
+  0x2d,
+  0x63,
+  0x6f,
+  0x75,
+  0x6e,
+  0x74,
+  0x72,
+  0x79,
+] as const;
+const KEY_TVG_COUNTRY_ALT = [
+  0x74,
+  0x76,
+  0x67,
+  0x5f,
+  0x63,
+  0x6f,
+  0x75,
+  0x6e,
+  0x74,
+  0x72,
+  0x79,
+] as const;
+
+function setSpan(
+  fields: ExtinfFields,
+  slot:
+    | "groupTitleOff"
+    | "tvgLogoOff"
+    | "tvgNameOff"
+    | "tvgIdOff"
+    | "tvgCountryOff",
+  start: number,
+  end: number
+): void {
+  fields[slot] = start;
+  const endKey = slot.replace("Off", "End") as keyof ExtinfFields;
+  (fields[endKey] as number) = end;
+}
+
+function assignAttrKey(
+  fields: ExtinfFields,
+  buf: Buffer,
+  attrEnd: number,
+  keyStart: number,
+  vStart: number,
+  vEnd: number
+): void {
+  if (
+    fields.groupTitleEnd <= fields.groupTitleOff &&
+    (keyMatches(buf, keyStart, attrEnd, KEY_GROUP_TITLE) ||
+      keyMatches(buf, keyStart, attrEnd, KEY_GROUP_TITLE_ALT))
+  ) {
+    setSpan(fields, "groupTitleOff", vStart, vEnd);
+    return;
+  }
+  if (
+    fields.tvgLogoEnd <= fields.tvgLogoOff &&
+    (keyMatches(buf, keyStart, attrEnd, KEY_TVG_LOGO) ||
+      keyMatches(buf, keyStart, attrEnd, KEY_TVG_LOGO_ALT))
+  ) {
+    setSpan(fields, "tvgLogoOff", vStart, vEnd);
+    return;
+  }
+  if (
+    fields.tvgNameEnd <= fields.tvgNameOff &&
+    (keyMatches(buf, keyStart, attrEnd, KEY_TVG_NAME) ||
+      keyMatches(buf, keyStart, attrEnd, KEY_TVG_NAME_ALT))
+  ) {
+    setSpan(fields, "tvgNameOff", vStart, vEnd);
+    return;
+  }
+  if (
+    fields.tvgIdEnd <= fields.tvgIdOff &&
+    (keyMatches(buf, keyStart, attrEnd, KEY_TVG_ID) ||
+      keyMatches(buf, keyStart, attrEnd, KEY_TVG_ID_ALT))
+  ) {
+    setSpan(fields, "tvgIdOff", vStart, vEnd);
+    return;
+  }
+  if (
+    fields.tvgCountryEnd <= fields.tvgCountryOff &&
+    (keyMatches(buf, keyStart, attrEnd, KEY_TVG_COUNTRY) ||
+      keyMatches(buf, keyStart, attrEnd, KEY_TVG_COUNTRY_ALT))
+  ) {
+    setSpan(fields, "tvgCountryOff", vStart, vEnd);
+  }
+}
+
+function scanQuotedAttrs(
+  buf: Buffer,
+  attrStart: number,
+  attrEnd: number,
+  memo?: M3uCountryIsoByteMemo
+): ExtinfFields {
+  const fields: ExtinfFields = {
+    displayNameOff: 0,
+    displayNameEnd: 0,
+    groupTitleOff: 0,
+    groupTitleEnd: 0,
+    tvgLogoOff: 0,
+    tvgLogoEnd: 0,
+    tvgNameOff: 0,
+    tvgNameEnd: 0,
+    tvgIdOff: 0,
+    tvgIdEnd: 0,
+    tvgCountryOff: 0,
+    tvgCountryEnd: 0,
+    countryIsoIndex: ISO_INDEX_UNKNOWN,
+  };
+  let i = attrStart;
+  while (i < attrEnd) {
+    while (i < attrEnd && buf[i]! <= 0x20) i += 1;
+    if (i >= attrEnd) break;
+    const keyStart = i;
+    while (i < attrEnd && buf[i]! !== EQ && buf[i]! > 0x20) i += 1;
+    if (i >= attrEnd || buf[i]! !== EQ) {
+      i += 1;
+      continue;
+    }
+    if (i + 1 >= attrEnd || buf[i + 1]! !== QUOTE) {
+      i += 1;
+      continue;
+    }
+    const vStart = i + 2;
+    let vEnd = vStart;
+    while (vEnd < attrEnd && buf[vEnd]! !== QUOTE) vEnd += 1;
+    assignAttrKey(fields, buf, attrEnd, keyStart, vStart, vEnd);
+    if (memo && fields.tvgCountryEnd > fields.tvgCountryOff) {
+      fields.countryIsoIndex = memo.resolveFromSpans(
+        buf,
+        fields.tvgCountryOff,
+        fields.tvgCountryEnd,
+        0,
+        0
+      );
+    }
+    i = vEnd < attrEnd ? vEnd + 1 : attrEnd;
+  }
+  if (
+    memo &&
+    fields.countryIsoIndex === ISO_INDEX_UNKNOWN &&
+    fields.tvgIdEnd > fields.tvgIdOff
+  ) {
+    fields.countryIsoIndex = memo.resolveFromSpans(
+      buf,
+      0,
+      0,
+      fields.tvgIdOff,
+      fields.tvgIdEnd
+    );
+  }
+  return fields;
+}
 
 export function parseExtinfLineBytes(
   buf: Buffer,
@@ -174,29 +328,49 @@ export function parseExtinfLineBytes(
   const attrStart = bodyStart;
   while (attrEnd > attrStart && buf[attrEnd - 1]! <= 0x20) attrEnd -= 1;
 
-  let group = findQuotedAttr(buf, attrStart, attrEnd, KEY_GROUP_TITLE);
-  if (group.start >= group.end) {
-    group = findQuotedAttr(buf, attrStart, attrEnd, KEY_GROUP_TITLE_ALT);
+  const attrs = scanQuotedAttrs(buf, attrStart, attrEnd);
+  attrs.displayNameOff = displayNameOff;
+  attrs.displayNameEnd = displayNameEnd;
+  return attrs;
+}
+
+export function parseExtinfLineBytesWithCountry(
+  buf: Buffer,
+  lineStart: number,
+  lineEnd: number,
+  memo: M3uCountryIsoByteMemo
+): ExtinfFields | null {
+  const { start, end } = trimAsciiWsRange(buf, lineStart, lineEnd);
+  if (end - start < PAT_EXTINF.length) return null;
+  if (!bytesEqual(buf, start, start + PAT_EXTINF.length, PAT_EXTINF)) {
+    return null;
   }
-  let logo = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_LOGO);
-  if (logo.start >= logo.end) {
-    logo = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_LOGO_ALT);
-  }
-  let tvgName = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_NAME);
-  if (tvgName.start >= tvgName.end) {
-    tvgName = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_NAME_ALT);
+  let bodyStart = start + PAT_EXTINF.length;
+  while (bodyStart < end && buf[bodyStart]! <= 0x20) bodyStart += 1;
+
+  const comma = lastUnquotedComma(buf, bodyStart, end);
+  let displayNameOff = 0;
+  let displayNameEnd = 0;
+  let attrEnd = end;
+  if (comma >= 0) {
+    attrEnd = comma;
+    displayNameOff = comma + 1;
+    while (displayNameOff < end && buf[displayNameOff]! <= 0x20) {
+      displayNameOff += 1;
+    }
+    displayNameEnd = end;
+    while (displayNameEnd > displayNameOff && buf[displayNameEnd - 1]! <= 0x20) {
+      displayNameEnd -= 1;
+    }
   }
 
-  return {
-    displayNameOff,
-    displayNameEnd,
-    groupTitleOff: group.start,
-    groupTitleEnd: group.end,
-    tvgLogoOff: logo.start,
-    tvgLogoEnd: logo.end,
-    tvgNameOff: tvgName.start,
-    tvgNameEnd: tvgName.end,
-  };
+  const attrStart = bodyStart;
+  while (attrEnd > attrStart && buf[attrEnd - 1]! <= 0x20) attrEnd -= 1;
+
+  const attrs = scanQuotedAttrs(buf, attrStart, attrEnd, memo);
+  attrs.displayNameOff = displayNameOff;
+  attrs.displayNameEnd = displayNameEnd;
+  return attrs;
 }
 
 function bytesMatchAt(
@@ -301,6 +475,9 @@ export type PendingExtinf = ExtinfFields & { lineBuf: Buffer };
 
 export type M3uByteCatalogSink = {
   stats: M3uByteParseStats;
+  /** When false, skips per-channel ISO indexing (main-line parse budget). */
+  resolveChannelCountryIso?: boolean;
+  countryIsoMemo?: M3uCountryIsoByteMemo;
   scratch: M3uCatalogBuildScratch;
   categories: Category[];
   groupToCategoryIndex: Map<string, number>;
@@ -342,7 +519,10 @@ export function ingestExtinfLine(
   start: number,
   end: number
 ): PendingExtinf | null {
-  const fields = parseExtinfLineBytes(lineBuf, start, end);
+  const fields =
+    sink.resolveChannelCountryIso !== false && sink.countryIsoMemo
+      ? parseExtinfLineBytesWithCountry(lineBuf, start, end, sink.countryIsoMemo)
+      : parseExtinfLineBytes(lineBuf, start, end);
   if (!fields) {
     sink.stats.invalidLines += 1;
     return null;
@@ -401,6 +581,10 @@ export function ingestUrlLine(
     p.tvgLogoOff,
     p.tvgLogoEnd
   );
+  const countryIsoIndex =
+    sink.resolveChannelCountryIso === false
+      ? ISO_INDEX_UNKNOWN
+      : p.countryIsoIndex;
 
   const row = {
     nameBuf: p.lineBuf,
@@ -414,6 +598,7 @@ export function ingestUrlLine(
     urlEnd: u1,
     categoryIndex,
     iconIndex,
+    countryIsoIndex,
   };
 
   if (sink.expected > 0) {

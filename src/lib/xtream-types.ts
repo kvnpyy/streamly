@@ -55,6 +55,8 @@ export type LiveStream = {
   tv_archive: 0 | 1 | string;
   direct_source?: string;
   tv_archive_duration?: number | string;
+  /** Plain M3U `tvg-country` attribute when present. */
+  m3u_tvg_country?: string;
 };
 
 export type VodStream = {
