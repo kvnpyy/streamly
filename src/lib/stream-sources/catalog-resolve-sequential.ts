@@ -91,6 +91,7 @@ export async function resolveSourcesSequential(
       reason: "no_sources",
     });
   }
+  const embedRows: ResolvedPlaybackStream[] = [];
   for (const source of sources) {
     if (source.protocol === "embed_player") {
       const { row, reason } = await resolveEmbedSource(source, ref);
@@ -101,14 +102,15 @@ export async function resolveSourcesSequential(
           outcome: "resolved",
           reason: "embed_player",
         });
-        return [row];
+        embedRows.push(row);
+      } else {
+        logSourceResolve({
+          userId: log.userId,
+          sourceId: source.id,
+          outcome: "skipped",
+          reason,
+        });
       }
-      logSourceResolve({
-        userId: log.userId,
-        sourceId: source.id,
-        outcome: "skipped",
-        reason,
-      });
       continue;
     }
     try {
@@ -137,6 +139,7 @@ export async function resolveSourcesSequential(
       });
     }
   }
+  if (embedRows.length > 0) return embedRows;
   return [];
 }
 

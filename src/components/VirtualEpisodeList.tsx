@@ -5,13 +5,15 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 const ROW_EST_PX = 108;
 const VIRTUALIZE_MIN = 24;
+const EPISODE_LIST_MAX_HEIGHT =
+  "min(70dvh, calc(100vh - 14rem))" as const;
 
 export type VirtualEpisodeListProps<T> = {
   items: T[];
   itemKey: (item: T) => string | number;
   renderItem: (item: T) => ReactNode;
-  /** Scroll this row into view when the season opens. */
   scrollToIndex?: number;
+  scrollFocusIntoView?: boolean;
 };
 
 /** Single-column episode list; virtualizes long seasons. */
@@ -20,6 +22,7 @@ export function VirtualEpisodeList<T>({
   itemKey,
   renderItem,
   scrollToIndex = -1,
+  scrollFocusIntoView = false,
 }: VirtualEpisodeListProps<T>) {
   if (items.length < VIRTUALIZE_MIN) {
     return (
@@ -28,6 +31,7 @@ export function VirtualEpisodeList<T>({
         itemKey={itemKey}
         renderItem={renderItem}
         scrollToIndex={scrollToIndex}
+        scrollFocusIntoView={scrollFocusIntoView}
       />
     );
   }
@@ -47,21 +51,37 @@ function ShortEpisodeList<T>({
   itemKey,
   renderItem,
   scrollToIndex = -1,
+  scrollFocusIntoView = false,
 }: VirtualEpisodeListProps<T>) {
-  useEffect(() => {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
     if (scrollToIndex < 0) return;
-    document
-      .querySelector(`[data-episode-index="${scrollToIndex}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [scrollToIndex]);
+    const row = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-episode-index="${scrollToIndex}"]`
+    );
+    if (!row) return;
+    if (scrollFocusIntoView) {
+      row.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const container = scrollRef.current;
+    if (!container) return;
+    const target =
+      row.offsetTop -
+      container.clientHeight / 2 +
+      row.offsetHeight / 2;
+    container.scrollTop = Math.max(0, target);
+  }, [scrollToIndex, scrollFocusIntoView]);
 
   return (
-    <div className="space-y-2">
+    <div
+      ref={scrollRef}
+      className="w-full space-y-2 max-md:overflow-y-auto max-md:overscroll-y-contain max-md:rounded-xl max-md:border max-md:border-(--line) max-md:bg-(--bg-1)/20 max-md:p-2 max-md:max-h-[min(70dvh,calc(100vh-14rem))]"
+      style={{ WebkitOverflowScrolling: "touch" }}
+    >
       {items.map((item, index) => (
-        <div
-          key={itemKey(item)}
-          data-episode-index={index}
-        >
+        <div key={itemKey(item)} data-episode-index={index}>
           {renderItem(item)}
         </div>
       ))}
@@ -99,7 +119,7 @@ function VirtualEpisodeListInner<T>({
       ref={scrollRef}
       className="w-full overflow-y-auto overscroll-y-contain rounded-xl border border-(--line) bg-(--bg-1)/20"
       style={{
-        maxHeight: "min(70dvh, calc(100vh - 14rem))",
+        maxHeight: EPISODE_LIST_MAX_HEIGHT,
         WebkitOverflowScrolling: "touch",
       }}
     >

@@ -2,7 +2,9 @@
 
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { useNativeTvUa } from "@/components/TvBrowserProvider";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
+import { EMBED_STAGE_DATA_ATTR } from "@/lib/player-embed-compositing";
 import {
   applyEmbedPreferencePlaceholders,
 } from "@/lib/stream-sources/embed-template";
@@ -66,6 +68,7 @@ export function PlayerEmbedSurface({
   onEmbedProgress,
   onEmbedStarted,
 }: PlayerEmbedSurfaceProps) {
+  const nativeTv = useNativeTvUa();
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -211,7 +214,7 @@ export function PlayerEmbedSurface({
   const observeStage = (node: HTMLDivElement | null) => {
     if (!node) return;
     setTestRequested(syncEmbedTestSessionFlag(window.location.search));
-    if (typeof IntersectionObserver === "undefined") {
+    if (nativeTv || typeof IntersectionObserver === "undefined") {
       setInView(true);
       return;
     }
@@ -227,7 +230,7 @@ export function PlayerEmbedSurface({
   return (
     <div
       ref={observeStage}
-      data-embed-stage=""
+      {...{ [EMBED_STAGE_DATA_ATTR]: "" }}
       className="absolute inset-0 z-[20] flex h-full w-full flex-col bg-black"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 pointer-events-auto">
@@ -296,7 +299,7 @@ export function PlayerEmbedSurface({
             ref={bindFrame}
             src={frameSrc}
             title="Embed playback"
-            loading="lazy"
+            loading="eager"
             className="absolute inset-0 z-[20] h-full w-full border-0 bg-black"
             sandbox="allow-scripts allow-same-origin allow-presentation"
             referrerPolicy="no-referrer"

@@ -30,8 +30,10 @@ export default async function HomePage() {
     sourcesHomeActive,
     hasSessionCreds: hasProvider,
   });
-  const tvSourcesServerPreview =
-    homeSurface === "tv-sources-home" && initial != null;
+  const sourcesServerPreview =
+    (homeSurface === "tv-sources-home" ||
+      homeSurface === "sources-home") &&
+    initial != null;
 
   return (
     <div className="home-route">
@@ -52,7 +54,7 @@ export default async function HomePage() {
         sourcesHomeActive={sourcesHomeActive}
         tvLivingRoom={tvLivingRoom}
       />
-      {tvSourcesServerPreview ? (
+      {sourcesServerPreview ? (
         <SourcesHomeServerPreview initial={initial} />
       ) : null}
     </div>

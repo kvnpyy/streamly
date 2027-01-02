@@ -7,7 +7,6 @@ import {
 } from "@/lib/stream-sources/embed-proxy-config";
 import {
   extractTemplateOrigin,
-  filterUpstreamRequestCookies,
   limitEmbedProxyRequest,
   logEmbedProxyError,
   parseSafeExtTargetUrl,
@@ -15,9 +14,13 @@ import {
   rewriteProxiedHtml,
   rewriteProxiedJs,
   rewriteProxiedM3u8,
-  rewriteUpstreamSetCookie,
   verifyEmbedProxyToken,
 } from "@/lib/stream-sources/embed-proxy";
+import {
+  absorbUpstreamSetCookies,
+  getEmbedProxyJarCookieHeader,
+  mergeJarFromClientCookieString,
+} from "@/lib/stream-sources/embed-proxy-cookie-jar";
 import { userMayResolveSourceForUser } from "@/lib/stream-sources/grants";
 import { resolveSourcesModeActive } from "@/lib/stream-sources/mode";
 import { readStreamSourcesSiteOptions } from "@/lib/stream-sources/settings";
@@ -33,6 +36,7 @@ type RouteContext = {
 };
 
 const M3U8_MAX_BYTES = 512 * 1024;
+const JAR_MAX_BODY = 4096;
 
 function notFound(): Response {
   return new Response(null, {
@@ -102,6 +106,25 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     extractTemplateOrigin(source.embedTvUrlTemplate);
   if (!upstreamOrigin) return notFound();
 
+  const proxyPrefix = `${EMBED_PROXY_BASE_PATH}/${token}`;
+  const isJar = segments.length === 1 && segments[0] === "_jar";
+
+  if (isJar) {
+    if (req.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: proxyResponseHeaders(req),
+      });
+    }
+    if (req.method !== "POST") return notFound();
+    const raw = await req.text();
+    if (raw.length > JAR_MAX_BODY) return notFound();
+    mergeJarFromClientCookieString(token, raw);
+    const headers = proxyResponseHeaders(req);
+    headers.set("cache-control", "private, no-store");
+    return new Response(null, { status: 204, headers });
+  }
+
   const rl = limitEmbedProxyRequest(userId);
   if (!rl.ok) {
     return new Response("Too Many Requests", {
@@ -113,7 +136,6 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     });
   }
 
-  const proxyPrefix = `${EMBED_PROXY_BASE_PATH}/${token}`;
   const isExt = segments.length === 1 && segments[0] === "_ext";
   let targetUrl: URL;
 
@@ -157,8 +179,8 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
   if (range) fwdHeaders.set("range", range);
 
   if (!isExt) {
-    const filteredCookies = filterUpstreamRequestCookies(req.headers.get("cookie"));
-    if (filteredCookies) fwdHeaders.set("cookie", filteredCookies);
+    const jarCookies = getEmbedProxyJarCookieHeader(token);
+    if (jarCookies) fwdHeaders.set("cookie", jarCookies);
     req.headers.forEach((value, key) => {
       const lower = key.toLowerCase();
       if (lower.startsWith("x-")) {
@@ -202,10 +224,6 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
     isStaticChunk ? "private, max-age=300" : "private, no-store"
   );
 
-  const isHttps =
-    req.nextUrl.protocol === "https:" ||
-    req.headers.get("x-forwarded-proto") === "https";
-
   if (!isExt) {
     const setCookies =
       typeof upstream.headers.getSetCookie === "function"
@@ -213,9 +231,7 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
         : upstream.headers.get("set-cookie")
           ? [upstream.headers.get("set-cookie")!]
           : [];
-    for (const sc of setCookies) {
-      outHeaders.append("set-cookie", rewriteUpstreamSetCookie(sc, isHttps));
-    }
+    absorbUpstreamSetCookies(token, setCookies);
   }
 
   const loc = upstream.headers.get("location");

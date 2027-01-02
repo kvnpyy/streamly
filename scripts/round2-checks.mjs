@@ -52,6 +52,7 @@ const vitestFiles = [
   "src/app/app/home-tv-sources-ssr.shift-left.test.ts",
   "src/app/app/home-no-provider-secrets.shift-left.test.ts",
   "src/lib/no-css-has-selector.shift-left.test.ts",
+  "src/app/app/home-desktop-sources-first-paint.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
 ];
 
@@ -59,6 +60,7 @@ const playwrightSteps = [
   { name: "round2-search-results", script: "scripts/round2-search-results.mjs" },
   { name: "round2-genre-distinct", script: "scripts/round2-genre-distinct.mjs" },
   { name: "ui-audit-tv-navigation", script: "scripts/ui-audit-tv-navigation.mjs" },
+  { name: "round2-tv-search-nav", script: "scripts/round2-tv-search-nav.mjs" },
   { name: "round2-topbar-scroll", script: "scripts/round2-topbar-scroll.mjs" },
   { name: "round2-document-scroll", script: "scripts/round2-document-scroll.mjs" },
   { name: "round2-home-sections", script: "scripts/round2-home-sections.mjs" },
@@ -77,6 +79,10 @@ const playwrightSteps = [
   {
     name: "home-sources-no-duplicate-featured",
     script: "scripts/home-sources-no-duplicate-featured.mjs",
+  },
+  {
+    name: "series-detail-mobile-scroll",
+    script: "scripts/series-detail-mobile-scroll.mjs",
   },
 ];
 

@@ -163,9 +163,14 @@ export function rewriteUpstreamSetCookie(
 
 export function buildProxyBootstrapScript(proxyPrefix: string): string {
   const p = JSON.stringify(proxyPrefix);
+  const jarPath = JSON.stringify(`${proxyPrefix}/_jar`);
   return [
     "<script>(function(){",
-    `var P=${p};`,
+    `var P=${p};var J=${jarPath};var CS={};`,
+    "function jarSync(){var p=[];for(var k in CS){if(Object.prototype.hasOwnProperty.call(CS,k))p.push(k+'='+CS[k]);}var b=p.join('; ');try{fetch(J,{method:'POST',credentials:'same-origin',headers:{'content-type':'text/plain;charset=UTF-8'},body:b});}catch(e){}}",
+    "function jarPut(s){var i=s.indexOf('=');if(i<=0)return;var n=s.slice(0,i).trim();var r=s.slice(i+1);var j=r.indexOf(';');var v=j>=0?r.slice(0,j):r;v=v.trim();if(/;\\s*max-age=\\s*0\\b/i.test(s)||v==='')delete CS[n];else CS[n]=v;jarSync();}",
+    "var dCookie=Object.getOwnPropertyDescriptor(Document.prototype,'cookie')||Object.getOwnPropertyDescriptor(HTMLDocument.prototype,'cookie');",
+    "if(dCookie&&dCookie.configurable){Object.defineProperty(Document.prototype,'cookie',{configurable:true,enumerable:dCookie.enumerable,get:function(){var p=[];for(var k in CS){if(Object.prototype.hasOwnProperty.call(CS,k))p.push(k+'='+CS[k]);}return p.join('; ');},set:function(v){if(typeof v==='string')jarPut(v);}});}",
     "function rw(u){",
     'if(typeof u!=="string")return u;',
     'if(u.startsWith(P+"/")||u===P)return u;',

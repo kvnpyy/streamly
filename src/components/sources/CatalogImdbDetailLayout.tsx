@@ -53,6 +53,7 @@ export function CatalogImdbDetailLayout({
     >
       <CatalogDetailHero
         fullBleed
+        compactMobile={mediaType === "tv"}
         title={meta.name ?? "Title"}
         logoUrl={meta.logo}
         backdrop={meta.background}

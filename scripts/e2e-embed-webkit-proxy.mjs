@@ -89,22 +89,24 @@ const embedHttpsPort =
   Number(process.env.EMBED_HTTPS_PORT) || (await freePort());
 const appPort = Number(process.env.E2E_PORT) || (await freePort());
 
-function ensureMediaLocalHosts() {
+function ensureReproHosts() {
+  const needed = ["media.local", "app.repro.test", "embed.repro.test"];
   try {
     const hosts = fs.readFileSync("/etc/hosts", "utf8");
-    if (!/\bmedia\.local\b/.test(hosts)) {
-      spawnSync("sudo", ["sh", "-c", 'echo "127.0.0.1 media.local" >> /etc/hosts'], {
+    const missing = needed.filter((h) => !new RegExp(`\\b${h.replace(".", "\\.")}\\b`).test(hosts));
+    for (const h of missing) {
+      spawnSync("sudo", ["sh", "-c", `echo "127.0.0.1 ${h}" >> /etc/hosts`], {
         stdio: "inherit",
       });
     }
   } catch (err) {
     throw new Error(
-      `media.local hosts entry required for embed proxy SSRF-safe upstream (${err instanceof Error ? err.message : err})`
+      `hosts entries required for embed e2e (${err instanceof Error ? err.message : err})`
     );
   }
 }
 
-ensureMediaLocalHosts();
+ensureReproHosts();
 const embedBase = `http://media.local:${embedHttpPort}`;
 
 const CATALOG_META = {
@@ -233,8 +235,12 @@ try {
     }, 50);
   });
 
-  const origin = process.env.ORIGIN ?? `http://127.0.0.1:${appPort}`;
-  if (!process.env.ORIGIN && !(await probeOrigin(origin))) {
+  const appOrigin = process.env.APP_ORIGIN ?? `http://app.repro.test:${appPort}`;
+  const embedProxyOrigin =
+    process.env.EMBED_PROXY_ORIGIN_E2E ?? `http://embed.repro.test:${appPort}`;
+  const probeOriginUrl = process.env.ORIGIN ?? appOrigin;
+
+  if (!process.env.ORIGIN && !(await probeOrigin(probeOriginUrl))) {
     if (!process.env.SKIP_E2E_BUILD) {
       await run("npm", ["run", "build"]);
     }
@@ -245,143 +251,189 @@ try {
         ...process.env,
         PORT: String(appPort),
         STREAMLY_ADMIN_EMAILS: adminEmail,
-        NEXT_PUBLIC_SITE_URL: origin,
-        AUTH_URL: origin,
-        NEXTAUTH_URL: origin,
+        NEXT_PUBLIC_SITE_URL: appOrigin,
+        STREAMLY_PUBLIC_ORIGIN: appOrigin,
+        AUTH_URL: appOrigin,
+        NEXTAUTH_URL: appOrigin,
+        EMBED_PROXY_ORIGIN: embedProxyOrigin,
         SQLITE_PATH: process.env.SQLITE_PATH,
         DATABASE_URL: process.env.DATABASE_URL ?? `file:${process.env.SQLITE_PATH}`,
       },
     });
-    await waitForOrigin(origin);
+    await waitForOrigin(probeOriginUrl);
+    await waitForOrigin(embedProxyOrigin);
   }
 
-  process.env.ORIGIN = origin;
+  process.env.ORIGIN = appOrigin;
   process.env.EMBED_SCHEME = "http";
   process.env.EMBED_REPRO_HTTP_BASE = embedBase;
-  process.env.EMBED_REPRO_GATED = "1";
   process.env.EMBED_REPRO_PROXY = "1";
-  await import("./seed-e2e-embed-config.mjs");
 
   const email = process.env.E2E_EMAIL ?? "demo-admin@streamly.test";
   const password = process.env.E2E_PASSWORD ?? "TestPass123!";
 
   browser = await webkit.launch({ headless: true });
   const iphone = devices["iPhone 14"];
-  const context = await browser.newContext({
-    ...iphone,
-    userAgent: iphone.userAgent,
-    viewport: iphone.viewport,
-    deviceScaleFactor: iphone.deviceScaleFactor,
-    isMobile: iphone.isMobile,
-    hasTouch: iphone.hasTouch,
-    ignoreHTTPSErrors: true,
-  });
 
-  await mockCatalogApi(context);
-
-  const page = await context.newPage();
-  let popupCount = 0;
-  page.on("popup", () => {
-    popupCount += 1;
-  });
-
-  const assertProxiedEmbed = async (label) => {
-    await page.locator('iframe[src*="embed-proxy"]').first().waitFor({
-      state: "attached",
-      timeout: 20000,
+  function seedDb(mode) {
+    const r = spawnSync(process.execPath, [path.join(__dirname, "seed-e2e-embed-config.mjs")], {
+      cwd: root,
+      stdio: "inherit",
+      env: { ...process.env, EMBED_REPRO_MODE: mode },
     });
-    const iframeMeta = await page.evaluate(() => {
-      const f = document.querySelector('iframe[src*="embed-proxy"]');
-      return f
-        ? { src: f.getAttribute("src") || "", sandbox: f.getAttribute("sandbox") || "" }
-        : null;
+    if (r.status !== 0) throw new Error(`seed failed for mode=${mode}`);
+  }
+
+  async function freshContext() {
+    const context = await browser.newContext({
+      ...iphone,
+      userAgent: iphone.userAgent,
+      viewport: iphone.viewport,
+      deviceScaleFactor: iphone.deviceScaleFactor,
+      isMobile: iphone.isMobile,
+      hasTouch: iphone.hasTouch,
+      ignoreHTTPSErrors: true,
     });
-    if (!iframeMeta?.src.includes("/api/sources/embed-proxy/")) {
-      throw new Error(
-        `${label}: expected proxied iframe src, got ${iframeMeta?.src ?? "no iframe"}`
-      );
+    await mockCatalogApi(context);
+    const page = await context.newPage();
+    page.on("popup", () => {
+      popupCount += 1;
+    });
+    return { context, page };
+  }
+
+  async function gotoMovieDetail(page) {
+    for (let navTry = 0; navTry < 3; navTry++) {
+      try {
+        await page.goto(`${appOrigin}/app/movies/tt0137523`, {
+          waitUntil: "domcontentloaded",
+          timeout: 30000,
+        });
+        await page.waitForURL(/\/app\/movies\/tt0137523/, { timeout: 15000 });
+        return;
+      } catch (err) {
+        if (navTry === 2) throw err;
+        await page.waitForTimeout(800);
+      }
     }
-    if (/\ballow-popups\b/.test(iframeMeta.sandbox)) {
+  }
+
+  async function login(page) {
+    await page.goto(`${appOrigin}/login`);
+    const form = page
+      .locator("form")
+      .filter({ has: page.getByRole("button", { name: "Sign in", exact: true }) })
+      .last();
+    await form.getByLabel("Email").fill(email);
+    await form.getByLabel("Password", { exact: true }).fill(password);
+    await form.getByRole("button", { name: "Sign in", exact: true }).click();
+    for (let i = 0; i < 40; i++) {
+      const ok = await page.evaluate(async () => {
+        const s = await fetch("/api/auth/session", { cache: "no-store" }).then((r) =>
+          r.json()
+        );
+        return Boolean(s?.user?.email);
+      });
+      if (ok) return;
+      await page.waitForTimeout(500);
+    }
+    throw new Error("sign-in failed");
+  }
+
+  let popupCount = 0;
+
+  const assertProxiedEmbed = async (page, label, opts = {}) => {
+    const markerNeedle = opts.markerNeedle ?? "LOCAL EMBED PLAYER";
+    const iframe = page.locator('iframe[src*="embed-proxy"]').first();
+    await iframe.waitFor({ state: "attached", timeout: 20000 });
+    const src = await iframe.getAttribute("src");
+    if (!src?.includes("/api/sources/embed-proxy/")) {
+      throw new Error(`${label}: expected proxied iframe, got ${src ?? "none"}`);
+    }
+    if (!src.includes("embed.repro.test")) {
+      throw new Error(`${label}: iframe must load on separate embed host (got ${src.slice(0, 120)})`);
+    }
+    const sandbox = (await iframe.getAttribute("sandbox")) ?? "";
+    if (/\ballow-popups\b/.test(sandbox)) {
       throw new Error(`${label}: sandbox must not include allow-popups`);
     }
-    await page.waitForFunction(
-      () => {
-        const f = document.querySelector('iframe[src*="embed-proxy"]');
-        if (!f) return false;
-        try {
-          const t = f.contentDocument?.getElementById("embed-marker")?.textContent ?? "";
-          return t.includes("LOCAL EMBED PLAYER") && !t.includes("awaiting cookie");
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 25000 }
-    );
-    const snapshot = await page.evaluate(() => {
-      const f = document.querySelector('iframe[src*="embed-proxy"]');
-      let marker = "";
-      let frameHref = "";
-      try {
-        marker = f?.contentDocument?.getElementById("embed-marker")?.textContent ?? "";
-        frameHref = f?.contentWindow?.location?.href ?? "";
-      } catch {}
-      return { marker, frameHref, stall: document.querySelector('[data-embed-stall=""]') != null };
-    });
-    if (!snapshot.frameHref.includes("/api/sources/embed-proxy/")) {
-      throw new Error(
-        `${label}: embed navigated outside proxy (${snapshot.frameHref.slice(0, 140)})`
-      );
+    let frame = null;
+    for (let i = 0; i < 60; i++) {
+      frame = page.frames().find((f) => /embed-proxy/.test(f.url())) ?? null;
+      if (frame) break;
+      await page.waitForTimeout(500);
     }
-    await page.waitForTimeout(14_000);
-    const stall = await page.locator('[data-embed-stall=""]').count();
-    if (stall > 0) {
-      throw new Error(`${label}: stall overlay (marker=${snapshot.marker.slice(0, 80)})`);
+    if (!frame) {
+      const urls = page.frames().map((f) => f.url());
+      throw new Error(`${label}: missing embed-proxy frame (frames=${urls.join("|")})`);
+    }
+    await frame.locator("#embed-marker").filter({ hasText: markerNeedle }).waitFor({
+      timeout: 25000,
+    });
+    const marker = (await frame.locator("#embed-marker").textContent()) ?? "";
+    if (marker.includes("/embed/stall/")) {
+      throw new Error(`${label}: still on non-playing stall embed`);
+    }
+    if (marker.includes("awaiting cookie")) {
+      throw new Error(`${label}: gated cookie never activated`);
+    }
+    if (!frame.url().includes("/api/sources/embed-proxy/")) {
+      throw new Error(`${label}: frame left proxy (${frame.url().slice(0, 140)})`);
+    }
+    if (!opts.skipStallProbe) {
+      await page.waitForTimeout(opts.shortStallProbe ? 6000 : 14_000);
+      if (await page.locator('[data-embed-stall=""]').isVisible()) {
+        throw new Error(`${label}: stall overlay after playback`);
+      }
     }
   };
 
-  await page.goto(`${origin}/login`);
-  const form = page
-    .locator("form")
-    .filter({ has: page.getByRole("button", { name: "Sign in", exact: true }) })
-    .last();
-  await form.getByLabel("Email").fill(email);
-  await form.getByLabel("Password", { exact: true }).fill(password);
-  await form.getByRole("button", { name: "Sign in", exact: true }).click();
-  for (let i = 0; i < 40; i++) {
-    const ok = await page.evaluate(async () => {
-      const s = await fetch("/api/auth/session", { cache: "no-store" }).then((r) =>
-        r.json()
-      );
-      return Boolean(s?.user?.email);
+  await seedDb("setcookie-movie");
+  {
+    const { context, page } = await freshContext();
+    await login(page);
+    await gotoMovieDetail(page);
+    await page.getByRole("button", { name: /^play$/i }).first().click({ timeout: 25000 });
+    await assertProxiedEmbed(page, "cross-origin-setcookie-movie");
+    await context.close();
+  }
+
+  await seedDb("gated-js-series");
+  {
+    const { context, page } = await freshContext();
+    await login(page);
+    await page.goto(`${appOrigin}/app/series/tt0903747`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
     });
-    if (ok) break;
-    await page.waitForTimeout(500);
+    await page
+      .getByRole("button", { name: /^play s1 e1$/i })
+      .first()
+      .click({ timeout: 25000 });
+    await assertProxiedEmbed(page, "cross-origin-gated-js-series");
+    await context.close();
   }
 
-  for (let navTry = 0; navTry < 3; navTry++) {
-    try {
-      await page.goto(`${origin}/app/movies/tt0137523`, {
-        waitUntil: "domcontentloaded",
-        timeout: 30000,
-      });
-      await page.waitForURL(/\/app\/movies\/tt0137523/, { timeout: 15000 });
-      break;
-    } catch (err) {
-      if (navTry === 2) throw err;
-      await page.waitForTimeout(800);
+  await seedDb("dual");
+  {
+    const { context, page } = await freshContext();
+    await login(page);
+    await gotoMovieDetail(page);
+    await page.getByRole("button", { name: /^play$/i }).first().click({ timeout: 25000 });
+    await page.locator('iframe[src*="embed-proxy"]').first().waitFor({ timeout: 20000 });
+    await page.locator('[data-embed-stall=""]').waitFor({ timeout: 40_000 });
+    const nextBtn = page.getByRole("button", { name: /try another source/i });
+    if ((await nextBtn.count()) === 0) {
+      throw new Error("try-another-source-fallback: no Try another source control");
     }
+    await nextBtn.click({ timeout: 15000 });
+    await page.waitForTimeout(2000);
+    await assertProxiedEmbed(page, "try-another-source-fallback", {
+      markerNeedle: "/embed/gated/",
+      skipStallProbe: true,
+    });
+    await context.close();
   }
-  await page.getByRole("button", { name: /^play$/i }).first().click({ timeout: 25000 });
-  await page.waitForTimeout(2000);
-  await assertProxiedEmbed("catalog-movie");
-
-  await page.goto(`${origin}/app/series/tt0903747`);
-  await page
-    .getByRole("button", { name: /^play s1 e1$/i })
-    .first()
-    .click({ timeout: 25000 });
-  await page.waitForTimeout(2000);
-  await assertProxiedEmbed("catalog-series");
 
   if (popupCount > 0) {
     throw new Error(`unexpected popups: ${popupCount}`);

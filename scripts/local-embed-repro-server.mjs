@@ -26,8 +26,9 @@ function parseCookieHeader(raw) {
 function embedHtml(pathname, opts = {}) {
   const gated = opts.gated === true;
   const gateOk = opts.gateOk === true;
+  const withProgress = opts.withProgress !== false;
   const progress =
-    !gated || gateOk
+    withProgress && (!gated || gateOk)
       ? `<script>(function(){var t=0;setInterval(function(){try{t+=1;parent.postMessage({type:"streamly:progress",currentTime:t},location.origin);}catch(e){}},400);})();</script>`
       : "";
   const popupProbe = `<script>try{window.open("about:blank","_blank");}catch(e){}</script>`;
@@ -40,6 +41,26 @@ ${popupProbe}
 
 function handler(req, res) {
   const pathname = new URL(req.url ?? "/", "http://media.local").pathname;
+  if (pathname.startsWith("/embed/gated-js/")) {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const gateOk = cookies.gate === "1";
+    if (!gateOk) {
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>gated-js</title></head><body><script>document.cookie="gate=1; path=/";location.reload();</script></body></html>`
+      );
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(embedHtml(pathname, { gated: true, gateOk: true }));
+    return;
+  }
   if (pathname.startsWith("/embed/gated/")) {
     const cookies = parseCookieHeader(req.headers.cookie);
     const gateOk = cookies.gate === "1";
@@ -59,6 +80,11 @@ function handler(req, res) {
       "Cache-Control": "no-store",
     });
     res.end(embedHtml(pathname, { gated: true, gateOk: true }));
+    return;
+  }
+  if (pathname.startsWith("/embed/stall/")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(embedHtml(pathname, { withProgress: false }));
     return;
   }
   if (pathname.startsWith("/embed/movie/") || pathname.startsWith("/embed/tv/")) {

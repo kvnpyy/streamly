@@ -35,9 +35,12 @@ import {
   rewriteProxiedHtml,
   rewriteProxiedJs,
   rewriteProxiedM3u8,
-  rewriteUpstreamSetCookie,
   verifyEmbedProxyToken,
 } from "@/lib/stream-sources/embed-proxy";
+import {
+  clearEmbedProxyCookieJars,
+  getEmbedProxyJarCookieHeader,
+} from "@/lib/stream-sources/embed-proxy-cookie-jar";
 import { selectEmbedFrameSrc } from "@/lib/stream-sources/embed-fallback";
 import { embedOriginFromUrl } from "@/lib/stream-sources/embed-events";
 import { GET } from "@/app/api/sources/embed-proxy/[token]/[...path]/route";
@@ -102,6 +105,8 @@ describe("embed-proxy token and redaction", () => {
     expect(script).not.toContain("history.replaceState");
     expect(script).not.toContain("location.pathname");
     expect(script).toContain("L.assign");
+    expect(script).toContain("/_jar");
+    expect(script).toContain("Document.prototype");
   });
 
   it("scrubs upstream origin from HTML and JS and rewrites root-relative assets", () => {
@@ -138,7 +143,7 @@ describe("embed-proxy token and redaction", () => {
     );
   });
 
-  it("strips Streamly session cookies upstream and scopes upstream Set-Cookie", () => {
+  it("filters Streamly session cookies from browser cookie forwarding helper", () => {
     const filtered = filterUpstreamRequestCookies(
       "__Secure-authjs.session-token=secret; next-auth.csrf-token=x; __ddg1_=abc; cs_ac=tok"
     );
@@ -146,15 +151,6 @@ describe("embed-proxy token and redaction", () => {
     expect(filtered).not.toContain("next-auth");
     expect(filtered).toContain("__ddg1_=abc");
     expect(filtered).toContain("cs_ac=tok");
-
-    const rewritten = rewriteUpstreamSetCookie(
-      "cs_ac=tok; Domain=.embed.example.test; Path=/; HttpOnly; SameSite=None; Secure",
-      true
-    );
-    expect(rewritten).not.toContain("embed.example.test");
-    expect(rewritten).toContain("Path=/api/sources/embed-proxy/");
-    expect(rewritten).toContain("SameSite=Lax");
-    expect(rewritten).toContain("Secure");
   });
 });
 
@@ -164,6 +160,7 @@ describe("embed-proxy route gating", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     clearEmbedProxyRateLimitBuckets();
+    clearEmbedProxyCookieJars();
     authMock.mockResolvedValue({ user: { id: "user-1" } });
     readOptionsMock.mockResolvedValue({
       iptvFallbackEnabled: true,
@@ -287,6 +284,43 @@ describe("embed-proxy route gating", () => {
     expect(res.status).toBe(404);
   });
 
+  it("stores upstream Set-Cookie in the server jar and replays on the next hop", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("<html><head></head><body>gate</body></html>", {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "set-cookie": "gate=1; Path=/; HttpOnly; SameSite=Lax",
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response("<html><head></head><body>ok</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        })
+      );
+
+    const first = await GET(
+      makeProxyRequest(token, "embed/gated/movie/550", { ua: IPHONE_UA }),
+      { params: Promise.resolve({ token, path: ["embed", "gated", "movie", "550"] }) }
+    );
+    expect(first.status).toBe(200);
+    expect(first.headers.getSetCookie?.() ?? []).toEqual([]);
+    expect(getEmbedProxyJarCookieHeader(token)).toBe("gate=1");
+
+    const second = await GET(
+      makeProxyRequest(token, "embed/gated/movie/550", { ua: IPHONE_UA }),
+      { params: Promise.resolve({ token, path: ["embed", "gated", "movie", "550"] }) }
+    );
+    expect(second.status).toBe(200);
+    const hop2Headers = fetchSpy.mock.calls[1]?.[1]?.headers as Headers;
+    expect(hop2Headers.get("cookie")).toBe("gate=1");
+    fetchSpy.mockRestore();
+  });
+
   it("proxies and rewrites HTML for a granted user", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
@@ -302,10 +336,7 @@ describe("embed-proxy route gating", () => {
     );
 
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", {
-        ua: IPHONE_UA,
-        cookie: "__Secure-authjs.session-token=secret; cs_ac=old",
-      }),
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
 
@@ -313,9 +344,10 @@ describe("embed-proxy route gating", () => {
     const body = await res.text();
     expect(body).not.toContain("embed.example.test");
     expect(body).toContain(`/api/sources/embed-proxy/${token}/_next/app.js`);
+    expect(res.headers.getSetCookie?.() ?? []).toEqual([]);
     const forwardedHeaders = fetchSpy.mock.calls[0]?.[1]?.headers as Headers;
-    expect(forwardedHeaders.get("cookie") || "").not.toContain("authjs");
-    expect(forwardedHeaders.get("cookie") || "").toContain("cs_ac=old");
+    expect(forwardedHeaders.get("cookie") || "").toBe("");
+    fetchSpy.mockRestore();
   });
 });
 

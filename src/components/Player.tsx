@@ -61,6 +61,7 @@ import { waitForVodTranscodePlaylistReady } from "@/lib/vod-transcode-http";
 import { TvPlayerRemoteHints } from "@/components/TvPlayerRemoteHints";
 import { VodPrepareOverlay } from "@/components/VodPrepareOverlay";
 import { useTvBrowser } from "@/components/TvBrowserProvider";
+import { PLAYER_EMBED_PLAYBACK_ROOT_CLASS } from "@/lib/player-embed-compositing";
 import { useAuth } from "@/store/auth";
 import { useMovieCollection } from "@/hooks/use-movie-collection";
 import { buildMoviePlayUrl } from "@/lib/xtream";
@@ -2154,13 +2155,21 @@ export function PlayerOverlay() {
    */
   const fullscreenGestureToggle = useCallback(() => {
     const el = containerRef.current;
-    const v = videoRef.current as VideoWebKit | null;
-    if (!el || !v) return;
+    if (!el) return;
 
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
       return;
     }
+
+    const embedFrame = el.querySelector("[data-embed-stage] iframe");
+    if (embedFrame) {
+      requestDomFullscreen(embedFrame);
+      return;
+    }
+
+    const v = videoRef.current as VideoWebKit | null;
+    if (!v) return;
 
     if (isFsRef.current) {
       if (typeof v.webkitExitFullscreen === "function") {
@@ -3241,15 +3250,17 @@ export function PlayerOverlay() {
         >
           <motion.div
             initial={
-              instantPlayerTransition || appleMobileWebKit
+              instantPlayerTransition || appleMobileWebKit || isEmbedVod
                 ? false
                 : { scale: 0.96, y: 20 }
             }
             animate={
-              appleMobileWebKit ? { opacity: 1 } : { scale: 1, y: 0 }
+              appleMobileWebKit || isEmbedVod
+                ? { opacity: 1 }
+                : { scale: 1, y: 0 }
             }
             exit={
-              instantPlayerTransition
+              instantPlayerTransition || isEmbedVod
                 ? undefined
                 : { scale: 0.96, y: 20 }
             }
@@ -3265,6 +3276,7 @@ export function PlayerOverlay() {
               "select-none",
               chromiumDesktopClient && "player-chromium-live-surface",
               appleMobileWebKit && "player-ios-surface",
+              isEmbedVod && PLAYER_EMBED_PLAYBACK_ROOT_CLASS,
               playerImmersive && (tvBrowser || silkLikeClient) && "player-immersive-surface"
             )}
           >
