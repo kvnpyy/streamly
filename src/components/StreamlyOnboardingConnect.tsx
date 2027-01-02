@@ -9,9 +9,9 @@ import {
   fetchSavedProviderAccounts,
 } from "@/lib/provider-account-client";
 import { persistIptvAfterBrowserLogin } from "@/lib/persist-iptv-session-client";
-import { tryParseM3uPortalUrl } from "@/lib/provider-account-label";
+import { resolveProviderCredsInput } from "@/lib/resolve-provider-creds-input";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site-brand";
-import { cn, normalizeServer } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { xtream } from "@/lib/xtream";
 import { writeAuthSessionBridge, useAuth } from "@/store/auth";
 import { useAuthBootstrapReady } from "@/components/AuthSessionBootstrap";
@@ -164,25 +164,17 @@ export function StreamlyOnboardingConnect() {
     setError(null);
     setLoading(true);
     try {
-      let creds: { server: string; username: string; password: string };
-      if (activeTab === "m3u") {
-        const parsed = tryParseM3uPortalUrl(m3u);
-        if (!parsed) {
-          throw new Error(
-            "Could not parse M3U URL. It must include username and password params."
-          );
-        }
-        creds = parsed;
-      } else {
-        if (!server || !username) {
-          throw new Error("Server and username are required.");
-        }
-        creds = {
-          server: normalizeServer(server),
-          username: username.trim(),
-          password: password.trim(),
-        };
+      const resolved = resolveProviderCredsInput({
+        mode: activeTab === "m3u" ? "m3u" : "xtream",
+        server,
+        username,
+        password: password.trim(),
+        m3uUrl: m3u,
+      });
+      if (!resolved.ok) {
+        throw new Error(resolved.error);
       }
+      const creds = resolved.creds;
 
       if (needsClientTurnstile && !turnstileToken) {
         throw new Error("Complete the verification challenge, then try again.");

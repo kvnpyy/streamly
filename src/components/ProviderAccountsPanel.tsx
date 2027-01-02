@@ -12,17 +12,19 @@ import {
   isStaleStreamSessionStatus,
   signOutFully,
 } from "@/lib/sign-out-client";
+import { ProviderPlaylistConnectFields } from "@/components/ProviderPlaylistConnectFields";
 import { providerLabelFromCreds } from "@/lib/provider-account-label";
+import {
+  resolveProviderCredsInput,
+  type ProviderCredsConnectMode,
+} from "@/lib/resolve-provider-creds-input";
 import { SITE_NAME } from "@/lib/site-brand";
-import { normalizeServer } from "@/lib/utils";
 import { useAuth, writeAuthSessionBridge } from "@/store/auth";
 import { usePrefs } from "@/store/preferences";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   ChevronUp,
-  Eye,
-  EyeOff,
   Loader2,
   Pencil,
   Plus,
@@ -34,7 +36,17 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function ProviderAccountsPanel() {
+type ProviderAccountsPanelProps = {
+  /** Store-demo / screenshots: open the add playlist form on first paint. */
+  demoOpenAdd?: boolean;
+  /** Store-demo: skip account list fetches (no signed-in API). */
+  demoQuiet?: boolean;
+};
+
+export function ProviderAccountsPanel({
+  demoOpenAdd = false,
+  demoQuiet = false,
+}: ProviderAccountsPanelProps) {
   const router = useRouter();
   const { status } = useSession();
   const qc = useQueryClient();
@@ -46,15 +58,17 @@ export function ProviderAccountsPanel() {
   const activeCreds = useAuth((s) => s.creds);
 
   const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!demoQuiet);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Add form state
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(demoOpenAdd);
+  const [addMode, setAddMode] = useState<ProviderCredsConnectMode>("xtream");
   const [addServer, setAddServer] = useState("");
   const [addUsername, setAddUsername] = useState("");
   const [addPassword, setAddPassword] = useState("");
+  const [addM3uUrl, setAddM3uUrl] = useState("");
   const [addLabel, setAddLabel] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
@@ -64,9 +78,11 @@ export function ProviderAccountsPanel() {
 
   // Edit form state
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState<ProviderCredsConnectMode>("xtream");
   const [editServer, setEditServer] = useState("");
   const [editUsername, setEditUsername] = useState("");
   const [editPassword, setEditPassword] = useState("");
+  const [editM3uUrl, setEditM3uUrl] = useState("");
   const [editLabel, setEditLabel] = useState("");
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [editBusy, setEditBusy] = useState(false);
@@ -75,6 +91,7 @@ export function ProviderAccountsPanel() {
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (demoQuiet) return;
     if (status !== "authenticated") return;
     setLoading(true);
     setError(null);
@@ -88,12 +105,13 @@ export function ProviderAccountsPanel() {
     } finally {
       setLoading(false);
     }
-  }, [status, setActiveSavedId]);
+  }, [demoQuiet, status, setActiveSavedId]);
 
   useEffect(() => {
+    if (demoQuiet) return;
     const t = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(t);
-  }, [load]);
+  }, [demoQuiet, load]);
 
   useEffect(() => {
     if (showAddForm) {
@@ -102,9 +120,11 @@ export function ProviderAccountsPanel() {
   }, [showAddForm]);
 
   const resetAddForm = useCallback(() => {
+    setAddMode("xtream");
     setAddServer("");
     setAddUsername("");
     setAddPassword("");
+    setAddM3uUrl("");
     setAddLabel("");
     setAddError(null);
     setAddSuccess(null);
@@ -118,9 +138,11 @@ export function ProviderAccountsPanel() {
 
   const resetEditForm = useCallback(() => {
     setEditingId(null);
+    setEditMode("xtream");
     setEditServer("");
     setEditUsername("");
     setEditPassword("");
+    setEditM3uUrl("");
     setEditLabel("");
     setEditError(null);
     setEditSuccess(null);
@@ -135,6 +157,8 @@ export function ProviderAccountsPanel() {
       setEditError(null);
       setEditSuccess(null);
       setEditPassword("");
+      setEditM3uUrl("");
+      setEditMode("xtream");
       setShowEditPassword(false);
       try {
         const detail = await fetchSavedProviderAccount(id);
@@ -223,25 +247,29 @@ export function ProviderAccountsPanel() {
     setEditError(null);
     setEditSuccess(null);
 
-    const server = normalizeServer(editServer);
-    const username = editUsername.trim();
-    const label = editLabel.trim() || providerLabelFromCreds({ server, username });
+    const resolved = resolveProviderCredsInput({
+      mode: editMode,
+      server: editServer,
+      username: editUsername,
+      password: editPassword,
+      m3uUrl: editM3uUrl,
+      requirePassword: false,
+    });
+    if (!resolved.ok) {
+      setEditError(resolved.error);
+      return;
+    }
 
-    if (!server) {
-      setEditError("Server URL is required.");
-      return;
-    }
-    if (!username) {
-      setEditError("Username is required.");
-      return;
-    }
+    const { server, username, password } = resolved.creds;
+    const label =
+      editLabel.trim() || providerLabelFromCreds({ server, username });
 
     const creds: { server: string; username: string; password?: string } = {
       server,
       username,
     };
-    if (editPassword) {
-      creds.password = editPassword;
+    if (password) {
+      creds.password = password;
     }
 
     setEditBusy(true);
@@ -278,19 +306,21 @@ export function ProviderAccountsPanel() {
     setAddError(null);
     setAddSuccess(null);
 
-    const server = normalizeServer(addServer);
-    const username = addUsername.trim();
-    const password = addPassword;
-    const label = addLabel.trim() || providerLabelFromCreds({ server, username });
+    const resolved = resolveProviderCredsInput({
+      mode: addMode,
+      server: addServer,
+      username: addUsername,
+      password: addPassword,
+      m3uUrl: addM3uUrl,
+    });
+    if (!resolved.ok) {
+      setAddError(resolved.error);
+      return;
+    }
 
-    if (!server) {
-      setAddError("Server URL is required.");
-      return;
-    }
-    if (!username || !password) {
-      setAddError("Username and password are required.");
-      return;
-    }
+    const { server, username, password } = resolved.creds;
+    const label =
+      addLabel.trim() || providerLabelFromCreds({ server, username });
 
     setAddBusy(true);
     try {
@@ -319,7 +349,7 @@ export function ProviderAccountsPanel() {
       }
 
       const newId = data.id;
-      trackPlaylistAdded("xtream");
+      trackPlaylistAdded(addMode === "m3u" ? "m3u" : "xtream");
       setAddSuccess("Playlist added successfully!");
       resetAddForm();
 
@@ -433,64 +463,29 @@ export function ProviderAccountsPanel() {
             </div>
           )}
 
+          <ProviderPlaylistConnectFields
+            variant="settings"
+            mode={addMode}
+            onModeChange={(next) => {
+              setAddMode(next);
+              setAddError(null);
+              setTimeout(() => serverInputRef.current?.focus(), 50);
+            }}
+            server={addServer}
+            onServerChange={setAddServer}
+            username={addUsername}
+            onUsernameChange={setAddUsername}
+            password={addPassword}
+            onPasswordChange={setAddPassword}
+            m3uUrl={addM3uUrl}
+            onM3uUrlChange={setAddM3uUrl}
+            disabled={addBusy}
+            showPassword={showPassword}
+            onToggleShowPassword={() => setShowPassword((v) => !v)}
+            firstInputRef={serverInputRef}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs text-(--text-muted) mb-1 font-medium">
-                Server URL
-              </label>
-              <input
-                ref={serverInputRef}
-                type="text"
-                value={addServer}
-                onChange={(e) => setAddServer(e.target.value)}
-                placeholder="http://provider.com:8080"
-                autoComplete="off"
-                disabled={addBusy}
-                className="w-full h-10 px-3 rounded-lg bg-(--bg-3) border border-(--line) text-sm focus:border-(--brand)/50 outline-none disabled:opacity-60"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-(--text-muted) mb-1 font-medium">
-                Username
-              </label>
-              <input
-                type="text"
-                value={addUsername}
-                onChange={(e) => setAddUsername(e.target.value)}
-                placeholder="username"
-                autoComplete="username"
-                disabled={addBusy}
-                className="w-full h-10 px-3 rounded-lg bg-(--bg-3) border border-(--line) text-sm focus:border-(--brand)/50 outline-none disabled:opacity-60"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-(--text-muted) mb-1 font-medium">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={addPassword}
-                  onChange={(e) => setAddPassword(e.target.value)}
-                  placeholder="password"
-                  autoComplete="current-password"
-                  disabled={addBusy}
-                  className="w-full h-10 px-3 pr-9 rounded-lg bg-(--bg-3) border border-(--line) text-sm focus:border-(--brand)/50 outline-none disabled:opacity-60"
-                />
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text)"
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-4" />
-                  ) : (
-                    <Eye className="size-4" />
-                  )}
-                </button>
-              </div>
-            </div>
             <div className="sm:col-span-2">
               <label className="block text-xs text-(--text-muted) mb-1 font-medium">
                 Name{" "}
@@ -633,63 +628,28 @@ export function ProviderAccountsPanel() {
                       </div>
                     )}
 
+                    <ProviderPlaylistConnectFields
+                      variant="settings"
+                      mode={editMode}
+                      onModeChange={(next) => {
+                        setEditMode(next);
+                        setEditError(null);
+                      }}
+                      server={editServer}
+                      onServerChange={setEditServer}
+                      username={editUsername}
+                      onUsernameChange={setEditUsername}
+                      password={editPassword}
+                      onPasswordChange={setEditPassword}
+                      m3uUrl={editM3uUrl}
+                      onM3uUrlChange={setEditM3uUrl}
+                      disabled={editBusy || editLoading}
+                      passwordOptional
+                      showPassword={showEditPassword}
+                      onToggleShowPassword={() => setShowEditPassword((v) => !v)}
+                    />
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs text-(--text-muted) mb-1 font-medium">
-                          Server URL
-                        </label>
-                        <input
-                          type="text"
-                          value={editServer}
-                          onChange={(e) => setEditServer(e.target.value)}
-                          placeholder="http://provider.com:8080"
-                          autoComplete="off"
-                          disabled={editBusy || editLoading}
-                          className="w-full h-10 px-3 rounded-lg bg-(--bg-3) border border-(--line) text-sm focus:border-(--brand)/50 outline-none disabled:opacity-60"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-(--text-muted) mb-1 font-medium">
-                          Username
-                        </label>
-                        <input
-                          type="text"
-                          value={editUsername}
-                          onChange={(e) => setEditUsername(e.target.value)}
-                          placeholder="username"
-                          autoComplete="username"
-                          disabled={editBusy || editLoading}
-                          className="w-full h-10 px-3 rounded-lg bg-(--bg-3) border border-(--line) text-sm focus:border-(--brand)/50 outline-none disabled:opacity-60"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-(--text-muted) mb-1 font-medium">
-                          Password
-                        </label>
-                        <div className="relative">
-                          <input
-                            type={showEditPassword ? "text" : "password"}
-                            value={editPassword}
-                            onChange={(e) => setEditPassword(e.target.value)}
-                            placeholder="Leave blank to keep current"
-                            autoComplete="new-password"
-                            disabled={editBusy || editLoading}
-                            className="w-full h-10 px-3 pr-9 rounded-lg bg-(--bg-3) border border-(--line) text-sm focus:border-(--brand)/50 outline-none disabled:opacity-60"
-                          />
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onClick={() => setShowEditPassword((v) => !v)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text)"
-                          >
-                            {showEditPassword ? (
-                              <EyeOff className="size-4" />
-                            ) : (
-                              <Eye className="size-4" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs text-(--text-muted) mb-1 font-medium">
                           Name

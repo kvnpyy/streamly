@@ -54,6 +54,9 @@ const vitestFiles = [
   "src/lib/no-css-has-selector.shift-left.test.ts",
   "src/app/app/home-desktop-sources-first-paint.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
+  "src/lib/resolve-provider-creds-input.test.ts",
+  "src/components/ProviderAccountsPanel.m3u.test.tsx",
+  "src/components/tv/TvSimpleSettings.m3u.test.tsx",
 ];
 
 const playwrightSteps = [
