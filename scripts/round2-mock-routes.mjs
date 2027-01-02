@@ -3,6 +3,9 @@ import {
   MOCK_CLS_RECENTS,
   MOCK_CLS_VOD_RESUME,
 } from "./round2-mock-cls-prefs.mjs";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   MOCK_AUTH_SESSION,
   MOCK_CREDS,
@@ -14,6 +17,38 @@ import {
   mockShortEpgListings,
   AUDIT_BACKDROP,
 } from "./ui-audit-fixtures.mjs";
+
+const round2Root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export function encodeRound2SessionCookieValue() {
+  const cookieModule = path.join(
+    round2Root,
+    "src/lib/auth-session-cookie.ts"
+  );
+  const snippet = `import { encodeLegacyPlainSessionCookie } from ${JSON.stringify(cookieModule)}; console.log(encodeLegacyPlainSessionCookie(${JSON.stringify(MOCK_CREDS)}));`;
+  const r = spawnSync("npx", ["tsx", "-e", snippet], {
+    cwd: round2Root,
+    encoding: "utf8",
+  });
+  if (r.status !== 0) {
+    throw new Error(r.stderr || "encodeRound2SessionCookieValue failed");
+  }
+  return r.stdout.trim();
+}
+
+export async function applyRound2SessionCookie(context, baseUrl) {
+  const { hostname } = new URL(baseUrl);
+  await context.addCookies([
+    {
+      name: "iptv-auth-sess",
+      value: encodeRound2SessionCookieValue(),
+      domain: hostname,
+      path: "/",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+}
 
 const poster = (n) => `/audit-fixtures/poster-${String(n).padStart(2, "0")}.png`;
 

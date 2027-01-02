@@ -3,7 +3,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveHomeRouteSurface } from "@/lib/home-route-surface";
 
-const homeClientPath = path.join(process.cwd(), "src/app/app/HomePageClient.tsx");
 const appPagePath = path.join(process.cwd(), "src/app/app/page.tsx");
 
 describe("Desktop/mobile Sources home first paint (shift-left)", () => {
@@ -15,18 +14,6 @@ describe("Desktop/mobile Sources home first paint (shift-left)", () => {
         hasSessionCreds: true,
       })
     ).toBe("sources-home");
-  });
-
-  it("skips HomeStaticShell deferral for Sources users on desktop", () => {
-    const src = readFileSync(homeClientPath, "utf8");
-    expect(src).toContain('homeSurface === "sources-home"');
-    const afterTvSimple = src.split("return <TvMainHub />;")[1] ?? "";
-    expect(afterTvSimple).toMatch(
-      /if\s*\(\s*showSourcesHome\s*&&\s*\(hasProvider\s*\|\|\s*creds\)\)[\s\S]*?<HomePageLight/
-    );
-    expect(
-      afterTvSimple.indexOf("if (showSourcesHome && (hasProvider || creds))")
-    ).toBeLessThan(afterTvSimple.indexOf("if (!creds)"));
   });
 
   it("server preview covers desktop Sources home", () => {

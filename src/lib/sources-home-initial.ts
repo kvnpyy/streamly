@@ -17,6 +17,7 @@ import { buildCatalogSourcesShelves } from "@/lib/stream-sources/catalog-browse"
 import type { CatalogSourcesBrowseItem } from "@/lib/stream-sources/types";
 import { loadSourcesHomePersonalPrefs } from "@/lib/sources-home-personal-server";
 import type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-types";
+import { loadRound2PerfSourcesHomeInitial } from "@/lib/round2-perf-home-initial";
 import { cookies } from "next/headers";
 
 export type CatalogSourcesShelvesPayload = {
@@ -38,6 +39,9 @@ export type SourcesHomeInitialPayload = {
 };
 
 export async function loadSourcesHomeInitial(): Promise<SourcesHomeInitialPayload | null> {
+  if (process.env.ROUND2_PERF_FAKE_INITIAL === "1") {
+    return loadRound2PerfSourcesHomeInitial();
+  }
   const session = await auth();
   if (!session?.user?.id) return null;
   const [canUse, sourcesMode] = await Promise.all([

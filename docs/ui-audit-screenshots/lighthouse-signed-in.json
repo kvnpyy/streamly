@@ -1,0 +1,39 @@
+{
+  "capturedAt": "2027-01-02T00:00:25.204Z",
+  "base": "http://127.0.0.1:3000",
+  "hero": "/audit-fixtures/hero-poster-1280x1920.jpg",
+  "rows": [
+    {
+      "route": "home",
+      "preset": "mobile",
+      "score": 98,
+      "lcpMs": 1359.9468000000002,
+      "cls": 0.09048895969001088,
+      "lcpElement": "<p class=\"text-sm text-(--text-muted) leading-relaxed mb-6 max-w-prose\">"
+    },
+    {
+      "route": "movies",
+      "preset": "mobile",
+      "score": 98,
+      "lcpMs": 1504.1794,
+      "cls": 0.09048895969001088,
+      "lcpElement": "<p class=\"text-sm text-(--text-muted) leading-relaxed mb-6 max-w-prose\">"
+    },
+    {
+      "route": "home",
+      "preset": "desktop",
+      "score": 100,
+      "lcpMs": 407.066,
+      "cls": 0.02315884773662551,
+      "lcpElement": "<p class=\"text-sm text-(--text-muted) leading-relaxed mb-6 max-w-prose\">"
+    },
+    {
+      "route": "movies",
+      "preset": "desktop",
+      "score": 100,
+      "lcpMs": 368.8127866149902,
+      "cls": 0.02315884773662551,
+      "lcpElement": "<p class=\"text-sm text-(--text-muted) leading-relaxed mb-6 max-w-prose\">"
+    }
+  ]
+}

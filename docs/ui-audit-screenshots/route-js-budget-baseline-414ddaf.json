@@ -1,0 +1,14 @@
+{
+  "sha": "414ddaf",
+  "note": "main after PR #63 (#60) before perf branch delta",
+  "routes": {
+    "/app/page": {
+      "bytes": 530000,
+      "budget": 424000
+    },
+    "/app/movies/page": {
+      "bytes": 640000,
+      "budget": 538000
+    }
+  }
+}

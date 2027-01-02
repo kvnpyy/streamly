@@ -1,0 +1,12 @@
+home mobile run 1: perf=82 LCP=4.58s TBT=39 CLS=0.090
+home mobile run 2: perf=82 LCP=4.44s TBT=104 CLS=0.090
+home mobile run 3: perf=82 LCP=4.58s TBT=54 CLS=0.090
+movies mobile run 1: perf=80 LCP=4.88s TBT=59 CLS=0.090
+movies mobile run 2: perf=80 LCP=4.74s TBT=99 CLS=0.090
+movies mobile run 3: perf=81 LCP=4.74s TBT=48 CLS=0.090
+home desktop run 1: perf=99 LCP=0.97s TBT=0 CLS=0.023
+home desktop run 2: perf=99 LCP=0.96s TBT=0 CLS=0.023
+home desktop run 3: perf=99 LCP=0.95s TBT=0 CLS=0.023
+movies desktop run 1: perf=99 LCP=0.96s TBT=0 CLS=0.023
+movies desktop run 2: perf=99 LCP=0.97s TBT=0 CLS=0.023
+movies desktop run 3: perf=99 LCP=0.97s TBT=0 CLS=0.023

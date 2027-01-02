@@ -4,6 +4,7 @@ import {
   catalogHeroImageProxy,
   catalogHeroImageSrcSet,
 } from "@/lib/catalog-hero-image";
+import { isAppPublicMediaPath } from "@/lib/image-proxy";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
 import { CONTINUE_WATCHING_SECTION_MIN_H } from "@/lib/sources-shelf-layout";
 import Link from "next/link";
@@ -26,7 +27,10 @@ export function SourcesHomeServerPreview({
   );
   const featured =
     heroSlides[initial.heroSlideIndex] ?? heroSlides[0] ?? null;
-  const backdrop = catalogHeroImageProxy(featured?.backdrop ?? featured?.poster);
+  const rawHero = featured?.backdrop ?? featured?.poster;
+  const auditHero =
+    rawHero && isAppPublicMediaPath(rawHero) ? rawHero.trim() : undefined;
+  const backdrop = auditHero ?? catalogHeroImageProxy(rawHero);
   const trendingMovies = initial.movieShelves.trending.slice(0, 12);
   const trendingShows = initial.seriesShelves.trending.slice(0, 12);
 
@@ -41,11 +45,16 @@ export function SourcesHomeServerPreview({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={backdrop}
-            srcSet={catalogHeroImageSrcSet(featured.backdrop ?? featured.poster)}
+            srcSet={
+              auditHero
+                ? undefined
+                : catalogHeroImageSrcSet(featured.backdrop ?? featured.poster)
+            }
             sizes={catalogHeroBillboardImgSizes()}
             alt=""
             className="absolute inset-0 size-full object-cover"
             fetchPriority="high"
+            decoding="sync"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-(--bg) via-(--bg)/70 to-transparent" />
           <div className="relative p-6 sm:p-10 max-w-2xl space-y-3">

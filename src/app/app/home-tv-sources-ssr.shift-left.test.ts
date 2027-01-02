@@ -45,14 +45,13 @@ describe("TV Sources home SSR (shift-left)", () => {
     const src = readFileSync(homeClientPath, "utf8");
     expect(src).toContain("homeSurface");
     expect(src).toContain('homeSurface === "tv-sources-home"');
-    expect(src).toContain("<HomePageLight");
+    expect(src).toContain("SourcesHomeDashboardMount");
     expect(src).toContain("hasProvider");
     expect(src).not.toContain("serverCreds");
     expect(src).not.toMatch(
       /if\s*\(\s*tvSimple\s*\)\s*\{[\s\S]*?sourcesMode\s*&&\s*creds[\s\S]*?TvMainHub/
     );
-    expect(src).toContain("HomePageLightDeferred");
-    expect(src).toMatch(/import\s*\{\s*HomePageLight\s*\}/);
+    expect(src).not.toMatch(/import\s*\{\s*HomePageLight\s*\}/);
   });
 
   it("server preview renders Sources shelves without client credentials", () => {

@@ -1661,3 +1661,9 @@ html[data-player-open] [data-mobile-bottom-nav] {
   display: none;
 }
 
+@media (max-width: 1023px) {
+  [data-app-main-content] {
+    padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+

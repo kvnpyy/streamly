@@ -6,6 +6,10 @@ const home = readFileSync(
   path.join(process.cwd(), "src/components/sources/SourcesHomeDashboard.tsx"),
   "utf8"
 );
+const homeTail = readFileSync(
+  path.join(process.cwd(), "src/components/sources/SourcesHomeDashboardTail.tsx"),
+  "utf8"
+);
 const appPage = readFileSync(
   path.join(process.cwd(), "src/app/app/HomePageClient.tsx"),
   "utf8"
@@ -33,13 +37,13 @@ const appShell = readFileSync(
 
 describe("Sources home round2 shift-left", () => {
   it("labels duplicate genre rows as Movies vs Shows", () => {
-    expect(home).toContain("${row.genre} Movies");
-    expect(home).toContain("${row.genre} Shows");
+    expect(homeTail).toContain("${row.genre} Movies");
+    expect(homeTail).toContain("${row.genre} Shows");
   });
 
   it("hides empty Live TV row instead of placeholder gap", () => {
-    expect(home).not.toContain("LiveTvHomePlaceholder");
-    expect(home).toContain("liveChannels.length > 0");
+    expect(homeTail).not.toContain("LiveTvHomePlaceholder");
+    expect(homeTail).toContain("liveChannels.length > 0");
   });
 
   it("uses account vod resume keys for continue watching", () => {

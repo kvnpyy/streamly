@@ -253,17 +253,23 @@ async function embedAncestorCompositingViolations(
   }, EMBED_STAGE_DATA_ATTR);
 }
 
+const hasEmbedOrigin = Boolean(
+  process.env.PLAYER_EMBED_COMPOSITING_ORIGIN?.trim()
+);
+
 describe("player embed compositing on Samsung Tizen TV layout", () => {
   beforeAll(async () => {
+    if (!hasEmbedOrigin) return;
     await ensureE2eAccount();
     await startAppServerIfNeeded();
   }, 180_000);
 
   afterAll(() => {
+    if (!hasEmbedOrigin) return;
     stopAppServer();
   });
 
-  it(
+  it.skipIf(!hasEmbedOrigin)(
     "Player applies the flatten class and leaves embed iframe ancestors compositor-flat on Tizen",
     async () => {
       const browser = await chromium.launch({

@@ -2,6 +2,7 @@
 
 import { HomeRecentTile } from "@/components/home/HomeRecentTile";
 import { SourcesHomeDashboard } from "@/components/sources/SourcesHomeDashboard";
+import { SourcesHomeDashboardLazy } from "@/components/sources/SourcesHomeDashboardLazy";
 import { useStreamSourcesAccess } from "@/hooks/use-stream-sources-access";
 import { LibraryDiscordNudge } from "@/components/LibraryDiscordNudge";
 import { TvHomeLight } from "@/components/home/TvHomeLight";
@@ -41,17 +42,37 @@ type HomePageLightProps = {
   sourcesHomeFromServer?: boolean;
 };
 
-export function HomePageLight({
-  creds,
-  showRichPrompt,
-  onLoadRich,
-  initial,
-  sourcesHomeFromServer = false,
-}: HomePageLightProps) {
+export function HomePageLight(props: HomePageLightProps) {
   const clientSourcesMode =
     useStreamSourcesAccess().data?.sourcesMode === true;
   const sourcesMode =
-    sourcesHomeFromServer || initial != null || clientSourcesMode;
+    props.sourcesHomeFromServer ||
+    props.initial != null ||
+    clientSourcesMode;
+  if (sourcesMode) {
+    if (props.sourcesHomeFromServer) {
+      return (
+        <SourcesHomeDashboard
+          creds={props.creds ?? undefined}
+          initial={props.initial}
+        />
+      );
+    }
+    return (
+      <SourcesHomeDashboardLazy
+        creds={props.creds ?? undefined}
+        initial={props.initial}
+      />
+    );
+  }
+  return <HomePageLightIptvBody {...props} />;
+}
+
+function HomePageLightIptvBody({
+  creds,
+  showRichPrompt,
+  onLoadRich,
+}: HomePageLightProps) {
   const { data: streamSession } = useSession();
   const account = useAuth((s) => s.account);
   const greetingName = welcomeDisplayName({
@@ -94,12 +115,6 @@ export function HomePageLight({
     play,
     addRecent
   );
-
-  if (sourcesMode) {
-    return (
-      <SourcesHomeDashboard creds={creds ?? undefined} initial={initial} />
-    );
-  }
 
   if (!creds) {
     return null;

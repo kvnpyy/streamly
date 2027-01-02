@@ -23,6 +23,8 @@ import {
 import type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-types";
 import { CONTINUE_WATCHING_SECTION_MIN_H } from "@/lib/sources-shelf-layout";
 import { SourcesPersonalRowPlaceholder } from "@/components/sources/SourcesPersonalRowPlaceholder";
+import type { CatalogSourcesShelvesPayload } from "@/lib/sources-home-initial";
+import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useMemo, useRef, useSyncExternalStore } from "react";
 import type { MediaShelfItem } from "@/components/MediaShelf";
 
@@ -100,9 +102,11 @@ function RowSkeleton() {
 export function SourcesCatalogBrowse({
   kind,
   initialPersonal,
+  initialShelves,
 }: {
   kind: VodCatalogKind;
   initialPersonal?: SourcesHomePersonalPayload;
+  initialShelves?: CatalogSourcesShelvesPayload;
 }) {
   const focusRootRef = useRef<HTMLDivElement>(null);
   const creds = useAuth((s) => s.creds);
@@ -129,9 +133,12 @@ export function SourcesCatalogBrowse({
   const personalKnown =
     (serverPersonal?.resolved === true) || cloudPrefsReady;
   const { qFilter } = useCatalogBrowseSearch();
+  const belowFoldReady = useDeferredMount(1_100, 7_000);
   const shelves = useQuery({
     queryKey: ["catalog-sources-shelves", kind],
     queryFn: () => fetchShelves(kind),
+    initialData: initialShelves,
+    staleTime: 60_000,
   });
   const search = useQuery({
     queryKey: ["catalog-sources-search", kind, qFilter],
@@ -332,21 +339,24 @@ export function SourcesCatalogBrowse({
                   }))}
                 />
               </section>
-              <section data-tv-shelf-row>
-                <MediaShelf
-                  title="Top rated"
-                  hoverPreview
-                  items={(shelves.data?.top ?? []).map((item) => ({
-                    id: item.imdbId as unknown as number,
-                    href: itemHref(kind, item.imdbId),
-                    poster: item.poster,
-                    title: item.title,
-                    subtitle: item.year,
-                    rating: item.rating,
-                  }))}
-                />
-              </section>
-              {(shelves.data?.genreShelves ?? []).map((row, genreIdx) => (
+              {belowFoldReady ? (
+                <section data-tv-shelf-row>
+                  <MediaShelf
+                    title="Top rated"
+                    hoverPreview
+                    items={(shelves.data?.top ?? []).map((item) => ({
+                      id: item.imdbId as unknown as number,
+                      href: itemHref(kind, item.imdbId),
+                      poster: item.poster,
+                      title: item.title,
+                      subtitle: item.year,
+                      rating: item.rating,
+                    }))}
+                  />
+                </section>
+              ) : null}
+              {belowFoldReady
+                ? (shelves.data?.genreShelves ?? []).map((row, genreIdx) => (
                 <section
                   key={row.genre}
                   data-tv-shelf-row
@@ -365,7 +375,8 @@ export function SourcesCatalogBrowse({
                     }))}
                   />
                 </section>
-              ))}
+              ))
+                : null}
             </>
           )}
         </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { HomePageLight } from "@/components/home/HomePageLight";
 import { HomeStaticShell } from "@/components/home/HomeStaticShell";
 import { TvMainHub } from "@/components/tv/TvMainHub";
 import {
@@ -15,7 +14,24 @@ import { useTvSimpleMode } from "@/lib/tv-simple-mode";
 import { useDeferredMount } from "@/hooks/use-deferred-mount";
 import { useAuth } from "@/store/auth";
 import type { SourcesHomeInitialPayload } from "@/lib/sources-home-initial";
+import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useEffect, useState } from "react";
+
+const SourcesHomeDashboardMount = dynamic(
+  () =>
+    import("@/components/sources/SourcesHomeDashboard").then((m) => ({
+      default: m.SourcesHomeDashboard,
+    })),
+  { ssr: false, loading: () => null }
+);
+
+const SourcesHomeDashboardLazy = dynamic(
+  () =>
+    import("@/components/sources/SourcesHomeDashboardLazy").then((m) => ({
+      default: m.SourcesHomeDashboardLazy,
+    })),
+  { ssr: false, loading: () => null }
+);
 
 const HomePageLightDeferred = dynamic(
   () =>
@@ -32,6 +48,16 @@ const HomePageRich = dynamic(
     })),
   { ssr: false, loading: () => null }
 );
+
+function SourcesHomeBody({
+  creds,
+  initial,
+}: {
+  creds?: XtreamCredentials;
+  initial?: SourcesHomeInitialPayload;
+}) {
+  return <SourcesHomeDashboardMount creds={creds} initial={initial} />;
+}
 
 export default function HomePageClient({
   initial,
@@ -77,19 +103,7 @@ export default function HomePageClient({
   if (tvSimple) {
     if (showSourcesHome) {
       return (
-        <div data-sources-home-client-ready>
-          <HomePageLight
-            creds={creds}
-            showRichPrompt={false}
-            onLoadRich={() => {}}
-            initial={initial ?? undefined}
-            sourcesHomeFromServer={
-              sourcesHomeActive ||
-              homeSurface === "tv-sources-home" ||
-              homeSurface === "sources-home"
-            }
-          />
-        </div>
+        <SourcesHomeBody creds={creds ?? undefined} initial={initial ?? undefined} />
       );
     }
     return <TvMainHub />;
@@ -99,35 +113,24 @@ export default function HomePageClient({
     if (!creds) {
       return null;
     }
-    return (
-      <div data-sources-home-client-ready>
-        <HomePageLight
-          creds={creds}
-          showRichPrompt={false}
-          onLoadRich={() => setShowRich(true)}
-          initial={initial ?? undefined}
-          sourcesHomeFromServer={
-            sourcesHomeActive ||
-            homeSurface === "tv-sources-home" ||
-            homeSurface === "sources-home"
-          }
-        />
-      </div>
-    );
+    return <SourcesHomeBody creds={creds} initial={initial ?? undefined} />;
   }
 
   if (!creds) {
     if (showSourcesHome) {
       return (
-        <HomePageLight
-          creds={null}
-          showRichPrompt={false}
-          onLoadRich={() => {}}
+        <SourcesHomeDashboardLazy
           initial={initial ?? undefined}
         />
       );
     }
     return <HomeStaticShell />;
+  }
+
+  if (showSourcesHome) {
+    return (
+      <SourcesHomeBody creds={creds} initial={initial ?? undefined} />
+    );
   }
 
   if (!interactiveReady) {

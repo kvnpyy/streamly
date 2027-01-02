@@ -54,6 +54,7 @@ const vitestFiles = [
   "src/lib/no-css-has-selector.shift-left.test.ts",
   "src/app/app/home-desktop-sources-first-paint.shift-left.test.ts",
   "src/lib/browse-account-key.test.ts",
+  "src/lib/route-js-budget.shift-left.test.ts",
 ];
 
 const playwrightSteps = [
@@ -84,6 +85,15 @@ const playwrightSteps = [
     name: "series-detail-mobile-scroll",
     script: "scripts/series-detail-mobile-scroll.mjs",
   },
+  {
+    name: "home-sources-first-paint-dom",
+    script: "scripts/home-sources-first-paint-dom.mjs",
+  },
+  {
+    name: "lighthouse-signed-in",
+    script: "scripts/lighthouse-signed-in.mjs",
+  },
+  { name: "route-js-budget", script: "scripts/route-js-budget.mjs" },
 ];
 
 function log(line) {
