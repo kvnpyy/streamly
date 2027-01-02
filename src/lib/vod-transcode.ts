@@ -99,6 +99,7 @@ import {
   waitForVodSourceForSeek,
   waitForVodSourceGrowth,
 } from "@/lib/vod-source-cache";
+import { posixAdviseDontNeed } from "@/lib/posix-fadvise-dontneed";
 import { processSingleton } from "@/lib/process-singleton";
 import {
   cacheKeyForUpstream,
@@ -1617,6 +1618,27 @@ async function reapOrphanFfmpegProcesses(): Promise<void> {
   killStrayFfmpegFromProcessTable(processTable, unownedDirs);
 }
 
+export async function evictIdleFinishedTranscodeJobsFromMemory(): Promise<number> {
+  let n = 0;
+  for (const [key, job] of [...jobs.entries()]) {
+    if (job.proc && job.proc.exitCode == null) continue;
+    if (jobViewerActive(job) || job.hasPlayerViewer) continue;
+    let playlistComplete = false;
+    try {
+      const raw = await fsp.readFile(path.join(job.dir, MANIFEST_NAME), "utf8");
+      playlistComplete = await isPlaylistFullyEncoded(job, raw);
+    } catch {
+      playlistComplete = false;
+    }
+    if (!playlistComplete) continue;
+    timelineAlignState.delete(job.dir);
+    timelineAlignChain.delete(job.dir);
+    jobs.delete(key);
+    n += 1;
+  }
+  return n;
+}
+
 async function sweepIdleTranscodeJobs(): Promise<void> {
   if (idleSweepInFlight) return;
   idleSweepInFlight = true;
@@ -1647,6 +1669,7 @@ async function sweepIdleTranscodeJobs(): Promise<void> {
       }
       stopTranscodeProcOnly(job, "idle");
     }
+    await evictIdleFinishedTranscodeJobsFromMemory();
   } finally {
     idleSweepDepthForTests -= 1;
     idleSweepInFlight = false;
@@ -2646,6 +2669,7 @@ async function alignFmp4ThroughIndex(
       const tmp = `${filePath}.align`;
       await fsp.writeFile(tmp, shiftFmp4Timeline(raw, shift, timescales));
       await fsp.rename(tmp, filePath);
+      posixAdviseDontNeed(filePath);
     }
     state.prevEndSec = end + shift;
     if (end > start) state.durations.set(path.basename(filePath), end - start);
@@ -3107,6 +3131,7 @@ async function wipeTranscodeJobDir(
   }
   jobs.delete(key);
   timelineAlignState.delete(dir);
+  timelineAlignChain.delete(dir);
   try {
     await fsp.rm(dir, { recursive: true, force: true });
   } catch {
@@ -4061,6 +4086,9 @@ export async function handleVodTranscodeRequest(opts: {
     }
   }
   phase.mark("read");
+  if (media.endsWith(".m4s") || media.endsWith(".ts")) {
+    posixAdviseDontNeed(segPath);
+  }
   if (!opts.head) phase.report(`${media} key=${job.key.slice(0, 12)}`);
   return {
     status: 200,

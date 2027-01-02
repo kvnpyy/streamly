@@ -1,12 +1,18 @@
 import type { M3uCatalogColumnsV1 } from "@/lib/m3u-compact-catalog";
 import { m3uColumnStoreByteLength } from "@/lib/m3u-column-binary";
 import type { LiveCatalogBundle } from "@/lib/xtream";
+import {
+  xtreamLiveColumnsByteLength,
+  type XtreamLiveColumnsV1,
+} from "@/lib/xtream-compact-catalog";
 import type { LiveStream } from "@/lib/xtream-types";
 
 export type LiveCatalogMemoryCacheEntry = {
   bundle: LiveCatalogBundle;
   m3uColumns: M3uCatalogColumnsV1 | null;
+  xtreamLiveColumns?: XtreamLiveColumnsV1 | null;
   streamById: Map<number, LiveStream> | null;
+  index: Record<string, number[]>;
   at: number;
 };
 
@@ -39,10 +45,16 @@ export function estimateXtreamCatalogCacheBytes(
 }
 
 export function liveCatalogCacheEntryBytes(
-  entry: Pick<LiveCatalogMemoryCacheEntry, "bundle" | "m3uColumns" | "streamById">
+  entry: Pick<
+    LiveCatalogMemoryCacheEntry,
+    "bundle" | "m3uColumns" | "xtreamLiveColumns" | "streamById"
+  >
 ): number {
   if (entry.m3uColumns) {
     return m3uColumnStoreByteLength(entry.m3uColumns);
+  }
+  if (entry.xtreamLiveColumns) {
+    return xtreamLiveColumnsByteLength(entry.xtreamLiveColumns);
   }
   return estimateXtreamCatalogCacheBytes(entry.bundle);
 }

@@ -156,9 +156,10 @@ describe("live catalog memory cache (multi-user)", () => {
     const fake = new Map();
     const entry = {
       bundle: xtreamDiskBundle("solo"),
-      index: { "1": [1] },
+      index: { "1": [1] } as Record<string, number[]>,
       streamById: null,
       m3uColumns: null,
+      xtreamLiveColumns: null,
       at: 0,
     };
     const overBudget = LIVE_CATALOG_MAX_CACHE_BYTES + 64 * 1024 * 1024;
@@ -181,9 +182,10 @@ describe("live catalog memory cache (multi-user)", () => {
     const fake = new Map();
     const mk = (id: string, at: number) => ({
       bundle: xtreamDiskBundle(id),
-      index: { "1": [1] },
+      index: { "1": [1] } as Record<string, number[]>,
       streamById: null,
       m3uColumns: null,
+      xtreamLiveColumns: null,
       at,
     });
     setLiveCatalogMemoryCacheEntry(fake as never, "k-a", mk("a", 10));

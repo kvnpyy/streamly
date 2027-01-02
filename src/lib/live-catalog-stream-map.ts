@@ -3,6 +3,10 @@ import {
   m3uCatalogStreamCount,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
+import {
+  materializeXtreamLiveStream,
+  type XtreamLiveColumnsV1,
+} from "@/lib/xtream-compact-catalog";
 import type { LiveCatalogBundle } from "@/lib/xtream";
 import { expandLiveStreamDirectSource } from "@/lib/m3u-playlist-client-expand";
 import type { LiveStream } from "@/lib/xtream-types";
@@ -59,6 +63,7 @@ export function materializeLiveCatalogStreams(
   entry: {
     streamById: Map<number, LiveStream> | null;
     m3uColumns: M3uCatalogColumnsV1 | null;
+    xtreamLiveColumns?: XtreamLiveColumnsV1 | null;
     bundle: LiveCatalogBundle;
   },
   ids: number[],
@@ -71,6 +76,15 @@ export function materializeLiveCatalogStreams(
     if (!prefix?.trim()) return rows;
     return rows.map((s) => expandLiveStreamDirectSource(s, prefix));
   }
+  if (entry.xtreamLiveColumns) {
+    const cols = entry.xtreamLiveColumns;
+    const out: LiveStream[] = [];
+    for (let i = 0; i < ids.length && out.length < limit; i++) {
+      const s = materializeXtreamLiveStream(cols, ids[i]!);
+      if (s) out.push(expandLiveStreamDirectSource(s, prefix));
+    }
+    return out;
+  }
   if (!entry.streamById) return [];
   return materializeStreamIds(entry.streamById, ids, limit, prefix);
 }
@@ -78,7 +92,9 @@ export function materializeLiveCatalogStreams(
 export function liveCatalogTotalStreams(entry: {
   bundle: LiveCatalogBundle;
   m3uColumns: M3uCatalogColumnsV1 | null;
+  xtreamLiveColumns?: XtreamLiveColumnsV1 | null;
 }): number {
   if (entry.m3uColumns) return m3uCatalogStreamCount(entry.m3uColumns);
+  if (entry.xtreamLiveColumns) return entry.xtreamLiveColumns.rows;
   return entry.bundle.streams.length;
 }

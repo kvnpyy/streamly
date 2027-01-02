@@ -11,6 +11,7 @@ import {
   registerDiskReclaimer,
 } from "@/lib/disk-pressure";
 import { isNoSpaceError } from "@/lib/vod-transcode-disk-cache";
+import { posixAdviseDontNeed } from "@/lib/posix-fadvise-dontneed";
 import { processSingleton } from "@/lib/process-singleton";
 
 const IPTV_UA_VOD = "VLC/3.0.20 LibVLC/3.0.20";
@@ -469,6 +470,7 @@ async function runDownloadExclusive(entry: SourceEntry): Promise<void> {
     entry.bytes > 0
   ) {
     await fsp.rename(entry.partialPath, entry.finalPath);
+    posixAdviseDontNeed(entry.finalPath);
     entry.complete = true;
     entry.error = undefined;
     await syncEntryBytes(entry);

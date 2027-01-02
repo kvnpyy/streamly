@@ -8,7 +8,15 @@ import {
   cancelLiveCatalogInflightBuild,
   fetchLiveCatalogForPlaylistDeduped,
 } from "@/lib/live-catalog-fetch-inflight";
-import { setLiveCatalogMemoryCacheEntry } from "@/lib/live-catalog-memory-cache";
+import {
+  getCatalogMemoryCache,
+  setCatalogMemoryCacheEntry,
+} from "@/lib/catalog-memory-cache";
+import {
+  buildXtreamLiveColumns,
+  materializeXtreamLiveStream,
+  type XtreamLiveColumnsV1,
+} from "@/lib/xtream-compact-catalog";
 import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import {
   liveCatalogTotalStreams,
@@ -31,18 +39,29 @@ export type LiveCatalogCacheEntry = {
   index: Record<string, number[]>;
   streamById: Map<number, LiveStream> | null;
   m3uColumns: M3uCatalogColumnsV1 | null;
+  xtreamLiveColumns?: XtreamLiveColumnsV1 | null;
   at: number;
 };
 
 type CacheEntry = LiveCatalogCacheEntry;
 
 const TTL_MS = 180_000;
-const cache = new Map<string, CacheEntry>();
 const refreshingKeys = new Set<string>();
 const inflightEntry = new Map<string, Promise<LiveCatalogCacheEntry>>();
 
 function setMemoryCacheEntry(key: string, entry: LiveCatalogCacheEntry): void {
-  setLiveCatalogMemoryCacheEntry(cache, key, entry);
+  setCatalogMemoryCacheEntry(getCatalogMemoryCache(), key, {
+    kind: "live",
+    at: entry.at,
+    live: entry,
+  });
+}
+
+function liveMemoryHit(key: string, now: number): LiveCatalogCacheEntry | null {
+  const row = getCatalogMemoryCache().get(key);
+  if (!row || row.kind !== "live") return null;
+  if (now - row.live.at >= TTL_MS) return null;
+  return row.live;
 }
 
 function bundleFromDisk(
@@ -88,6 +107,39 @@ function normalizeBundle(bundle: LiveCatalogBundle): CacheEntry {
       index,
       streamById: null,
       m3uColumns: cols,
+      xtreamLiveColumns: null,
+      at: Date.now(),
+    };
+  }
+
+  const streams = bundle.streams ?? [];
+  if (streams.length > 0) {
+    const counts =
+      bundle.countByCategoryId ??
+      Object.fromEntries(
+        Object.entries(index).map(([k, v]) => [k, v.length])
+      );
+    const cols = buildXtreamLiveColumns(
+      bundle.categories,
+      streams,
+      counts,
+      index
+    );
+    return {
+      bundle: {
+        categories: bundle.categories,
+        countByCategoryId: counts,
+        streams: [],
+        streamIdsByCategory: index,
+      },
+      index,
+      streamById: {
+        get(streamId: number) {
+          return materializeXtreamLiveStream(cols, streamId) ?? undefined;
+        },
+      } as unknown as Map<number, LiveStream>,
+      m3uColumns: null,
+      xtreamLiveColumns: cols,
       at: Date.now(),
     };
   }
@@ -95,8 +147,9 @@ function normalizeBundle(bundle: LiveCatalogBundle): CacheEntry {
   return {
     bundle,
     index,
-    streamById: streamByIdMapForCatalog(bundle.streams),
+    streamById: streamByIdMapForCatalog(streams),
     m3uColumns: null,
+    xtreamLiveColumns: null,
     at: Date.now(),
   };
 }
@@ -149,10 +202,18 @@ export function catalogStreamLookup(
 ): Map<number, LiveStream> {
   if (entry.streamById) return entry.streamById;
   const cols = entry.m3uColumns;
-  if (!cols) return new Map();
+  if (cols) {
+    return {
+      get(streamId: number) {
+        return materializeM3uLiveStream(cols, streamId) ?? undefined;
+      },
+    } as unknown as Map<number, LiveStream>;
+  }
+  const liveCols = entry.xtreamLiveColumns;
+  if (!liveCols) return new Map();
   return {
     get(streamId: number) {
-      return materializeM3uLiveStream(cols, streamId) ?? undefined;
+      return materializeXtreamLiveStream(liveCols, streamId) ?? undefined;
     },
   } as unknown as Map<number, LiveStream>;
 }
@@ -212,7 +273,7 @@ export function evictLiveCatalogMemoryCache(
   creds: IptvPlaylistCredentials
 ): void {
   const key = liveCatalogDiskKey(creds);
-  cache.delete(key);
+  getCatalogMemoryCache().delete(key);
   inflightEntry.delete(key);
   cancelLiveCatalogInflightBuild(key);
 }
@@ -264,8 +325,8 @@ export async function getCachedLiveCatalogEntry(
 ): Promise<LiveCatalogCacheEntry> {
   const key = liveCatalogDiskKey(creds);
   const now = Date.now();
-  const hit = cache.get(key);
-  if (hit && now - hit.at < TTL_MS) return hit;
+  const hit = liveMemoryHit(key, now);
+  if (hit) return hit;
 
   const pending = inflightEntry.get(key);
   if (pending) return pending;
