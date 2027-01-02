@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 import { XTREAM_CATALOG_CACHE_MAX_AGE_SEC } from "@/lib/xtream-catalog-cache";
 import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
-import { iptvPlaylistCacheKey } from "@/lib/iptv-provider-creds-cache-key";
+import { iptvPlaylistCacheKey } from "@/lib/iptv-playlist-cache-key";
 
 export type LiveCatalogBundle = {
   categories: Category[];
@@ -118,6 +118,7 @@ async function writePackedM3uLiveCatalogDisk(
     `"m3uStreamUrlPrefix":${JSON.stringify(bundle.m3uStreamUrlPrefix ?? cols.m3uStreamUrlPrefix)},`
   );
   w.write(`"m3uColumns":${columnsJson}}}`);
+  w.end();
   await finished(w);
 }
 

@@ -1,4 +1,41 @@
 import type { Category, LiveStream } from "@/lib/xtream-types";
+import { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
+
+class GrowingUtf8 {
+  private buf = new Uint8Array(256 * 1024);
+  private len = 0;
+  private readonly enc = new TextEncoder();
+
+  get length(): number {
+    return this.len;
+  }
+
+  append(text: string): number {
+    const start = this.len;
+    const bytes = this.enc.encode(text);
+    this.ensure(this.len + bytes.length);
+    this.buf.set(bytes, this.len);
+    this.len += bytes.length;
+    return start;
+  }
+
+  private ensure(need: number): void {
+    if (need <= this.buf.length) return;
+    let cap = this.buf.length;
+    while (cap < need) cap *= 2;
+    const next = new Uint8Array(cap);
+    next.set(this.buf.subarray(0, this.len));
+    this.buf = next;
+  }
+
+  toString(): string {
+    return new TextDecoder().decode(this.buf.subarray(0, this.len));
+  }
+
+  slice(start: number, end: number): string {
+    return new TextDecoder().decode(this.buf.subarray(start, end));
+  }
+}
 
 export type M3uCatalogColumnsV1 = {
   v: 1;
@@ -21,10 +58,10 @@ export type M3uCatalogColumnsV1 = {
 export type M3uCatalogBuildScratch = {
   icons: string[];
   iconLookup: Map<string, number>;
-  namesPack: string;
+  namesUtf8: GrowingUtf8;
   nameOff: number[];
   pathPrefix: string;
-  pathsPack: string;
+  pathsUtf8: GrowingUtf8;
   pathOff: number[];
   cat: number[];
   icon: number[];
@@ -37,10 +74,10 @@ export function createM3uCatalogBuildScratch(
   return {
     icons: [""],
     iconLookup: new Map([["", 0]]),
-    namesPack: "",
+    namesUtf8: new GrowingUtf8(),
     nameOff: [],
     pathPrefix: "",
-    pathsPack: "",
+    pathsUtf8: new GrowingUtf8(),
     pathOff: [],
     cat: n > 0 ? new Array(n) : [],
     icon: n > 0 ? new Array(n) : [],
@@ -55,16 +92,14 @@ function widenM3uPathSuffixes(scratch: M3uCatalogBuildScratch, dropped: string):
   for (let i = 0; i < n; i++) {
     const start = scratch.pathOff[i]!;
     const end =
-      i + 1 < n ? scratch.pathOff[i + 1]! : scratch.pathsPack.length;
-    parts.push(dropped + scratch.pathsPack.slice(start, end));
+      i + 1 < n ? scratch.pathOff[i + 1]! : scratch.pathsUtf8.length;
+    parts.push(dropped + scratch.pathsUtf8.slice(start, end));
   }
-  let pack = "";
+  scratch.pathsUtf8 = new GrowingUtf8();
   const nextOff: number[] = [];
   for (const part of parts) {
-    nextOff.push(pack.length);
-    pack += part;
+    nextOff.push(scratch.pathsUtf8.append(part));
   }
-  scratch.pathsPack = pack;
   scratch.pathOff = nextOff;
 }
 
@@ -72,7 +107,7 @@ export function pushM3uPathUrl(scratch: M3uCatalogBuildScratch, fullUrl: string)
   if (scratch.pathOff.length === 0) {
     scratch.pathPrefix = fullUrl;
     scratch.pathOff.push(0);
-    scratch.pathsPack += "";
+    scratch.pathsUtf8.append("");
     return;
   }
   let prefix = scratch.pathPrefix;
@@ -82,8 +117,8 @@ export function pushM3uPathUrl(scratch: M3uCatalogBuildScratch, fullUrl: string)
     widenM3uPathSuffixes(scratch, dropped);
   }
   scratch.pathPrefix = prefix;
-  scratch.pathOff.push(scratch.pathsPack.length);
-  scratch.pathsPack += fullUrl.slice(prefix.length);
+  scratch.pathOff.push(scratch.pathsUtf8.length);
+  scratch.pathsUtf8.append(fullUrl.slice(prefix.length));
 }
 
 export function internM3uIcon(scratch: M3uCatalogBuildScratch, raw: string): number {
@@ -108,15 +143,15 @@ export function pushM3uCatalogRow(
   writeIndex?: number
 ): void {
   if (writeIndex !== undefined) {
-    scratch.nameOff.push(scratch.namesPack.length);
-    scratch.namesPack += row.name;
+    scratch.nameOff.push(scratch.namesUtf8.length);
+    scratch.namesUtf8.append(row.name);
     pushM3uPathUrl(scratch, row.path);
     scratch.cat[writeIndex] = row.categoryIndex;
     scratch.icon[writeIndex] = row.iconIndex;
     return;
   }
-  scratch.nameOff.push(scratch.namesPack.length);
-  scratch.namesPack += row.name;
+  scratch.nameOff.push(scratch.namesUtf8.length);
+  scratch.namesUtf8.append(row.name);
   pushM3uPathUrl(scratch, row.path);
   scratch.cat.push(row.categoryIndex);
   scratch.icon.push(row.iconIndex);
@@ -188,32 +223,34 @@ export function finalizeM3uCatalogColumns(
 ): M3uCatalogColumnsV1 {
   scratch.iconLookup.clear();
   const n = scratch.cat.length;
+  const namesPack = scratch.namesUtf8.toString();
+  scratch.namesUtf8 = new GrowingUtf8();
   const nameOff = new Uint32Array(n + 1);
   for (let i = 0; i < n; i++) {
-    nameOff[i] = scratch.nameOff[i] ?? scratch.namesPack.length;
+    nameOff[i] = scratch.nameOff[i] ?? namesPack.length;
   }
-  nameOff[n] = scratch.namesPack.length;
+  nameOff[n] = namesPack.length;
 
   const pathOff = new Uint32Array(n + 1);
   for (let i = 0; i < n; i++) {
-    pathOff[i] = scratch.pathOff[i] ?? scratch.pathsPack.length;
+    pathOff[i] = scratch.pathOff[i] ?? scratch.pathsUtf8.length;
   }
-  pathOff[n] = scratch.pathsPack.length;
+  pathOff[n] = scratch.pathsUtf8.length;
 
   const rawPrefix = scratch.pathPrefix;
   let prefix = rawPrefix;
-  let pathsPack = scratch.pathsPack;
+  let pathsPack = scratch.pathsUtf8.toString();
+  scratch.pathsUtf8 = new GrowingUtf8();
   let pathOffOut = pathOff;
   if (rawPrefix.length < 20) {
     prefix = "";
     const full = new Uint32Array(n + 1);
-    let pack = "";
+  let pack = "";
     for (let i = 0; i < n; i++) {
       full[i] = pack.length;
       const start = scratch.pathOff[i]!;
-      const end =
-        i + 1 < n ? scratch.pathOff[i + 1]! : scratch.pathsPack.length;
-      const suffix = scratch.pathsPack.slice(start, end);
+      const end = i + 1 < n ? scratch.pathOff[i + 1]! : pathsPack.length;
+      const suffix = pathsPack.slice(start, end);
       pack += rawPrefix + suffix;
     }
     full[n] = pack.length;
@@ -227,7 +264,7 @@ export function finalizeM3uCatalogColumns(
     categories: columns.categories,
     countByCategoryId: columns.countByCategoryId,
     icons: scratch.icons,
-    namesPack: scratch.namesPack,
+    namesPack,
     nameOff,
     pathsPack,
     pathOff: pathOffOut,
@@ -253,7 +290,10 @@ export function materializeM3uLiveStream(
     added: "",
     category_id: catRow.category_id,
     tv_archive: 0,
-    direct_source: m3uPathAt(columns, i),
+    direct_source: resolveM3uDirectSource(
+      m3uPathAt(columns, i),
+      columns.m3uStreamUrlPrefix
+    ),
   };
 }
 

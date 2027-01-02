@@ -1,5 +1,5 @@
 import type { Readable } from "node:stream";
-import { StringDecoder } from "node:string_decoder";
+import { createInterface } from "node:readline";
 import {
   createM3uCatalogBuildScratch,
   estimateM3uColumnsBytesPerStream,
@@ -10,8 +10,11 @@ import {
   pushM3uCatalogRow,
   type M3uCatalogColumnsV1,
 } from "@/lib/m3u-compact-catalog";
+import { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 import { yieldToMain } from "@/lib/yield-to-main";
+
+export { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
 
 export type M3uParsedChannel = {
   name: string;
@@ -44,42 +47,10 @@ export type M3uLiveCatalogSlice = {
 async function* iterateUtf8Lines(
   input: Readable
 ): AsyncGenerator<string, void, unknown> {
-  const decoder = new StringDecoder("utf8");
-  let pending = "";
-  for await (const chunk of input) {
-    pending += decoder.write(
-      typeof chunk === "string"
-        ? chunk
-        : Buffer.isBuffer(chunk)
-          ? chunk
-          : Buffer.from(chunk as Uint8Array)
-    );
-    let nl = pending.indexOf("\n");
-    while (nl >= 0) {
-      let line = pending.slice(0, nl);
-      pending = pending.slice(nl + 1);
-      if (line.endsWith("\r")) line = line.slice(0, -1);
-      yield line;
-      nl = pending.indexOf("\n");
-    }
+  const rl = createInterface({ input, crlfDelay: Infinity });
+  for await (const line of rl) {
+    yield line;
   }
-  pending += decoder.end();
-  pending = pending.trimEnd();
-  if (pending.length > 0) {
-    if (pending.endsWith("\r")) pending = pending.slice(0, -1);
-    yield pending;
-  }
-}
-
-export function resolveM3uDirectSource(
-  directSource: string | undefined,
-  m3uStreamUrlPrefix?: string
-): string {
-  const ds = directSource?.trim() ?? "";
-  if (!ds) return "";
-  if (/^https?:\/\//i.test(ds)) return ds;
-  const prefix = m3uStreamUrlPrefix?.trim() ?? "";
-  return prefix ? `${prefix}${ds}` : ds;
 }
 
 export function expandLiveStreamsForPlayback(
@@ -97,7 +68,7 @@ export function expandLiveStreamsForPlayback(
 
 const VOD_PATH_RE = /\/(movie|series|vod)\//i;
 const VOD_EXT_RE = /\.(mp4|mkv|avi|webm|mov)(\?|#|$)/i;
-const PARSE_YIELD_EVERY = 1_000;
+const PARSE_YIELD_EVERY = 4_000;
 
 class StringIntern {
   private readonly byKey = new Map<string, string>();
@@ -229,8 +200,15 @@ export async function buildM3uLiveCatalogFromStream(
   let writeIndex = 0;
 
   let stopped = false;
+  const bodyAbort =
+    maxLive < Number.POSITIVE_INFINITY ? new AbortController() : null;
+  const parseSignal =
+    bodyAbort && signal
+      ? AbortSignal.any([signal, bodyAbort.signal])
+      : bodyAbort?.signal ?? signal;
   const stopEarly = (): void => {
     stopped = true;
+    bodyAbort?.abort();
     if (typeof input.destroy === "function") {
       input.destroy();
     }
@@ -239,7 +217,7 @@ export async function buildM3uLiveCatalogFromStream(
   try {
     for await (const rawLine of iterateUtf8Lines(input)) {
       if (stopped) break;
-      if (signal?.aborted) {
+      if (parseSignal?.aborted) {
         throw new DOMException("Aborted", "AbortError");
       }
       stats.lineCount += 1;

@@ -29,7 +29,7 @@ describe("buildM3uLiveCatalogFromStream", () => {
       name: "Channel One",
       stream_id: 1,
       stream_icon: "http://example.test/logo.png",
-      direct_source: "one.m3u8",
+      direct_source: "http://streams.example.test/live/one.m3u8",
     });
     expect(columns.categories.map((c) => c.category_name).sort()).toEqual([
       "News",
