@@ -68,6 +68,12 @@ import { buildLivePlayUrl } from "@/lib/xtream";
 import { useContinueRecentPlay } from "@/hooks/use-continue-recent-play";
 import { usePlayer } from "@/store/player";
 import { forgetContinueWatching } from "@/lib/continue-watching";
+import { LiveGuideCoverageToggle } from "@/components/LiveGuideCoverageToggle";
+import {
+  filterLiveStreamsByGuideSet,
+  liveSearchGuideSubtitle,
+} from "@/lib/live-guide-channel-filter";
+import { useLiveGuideCoverageSet } from "@/lib/live-guide-coverage-client";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { nowPlayingTitleFromListings } from "@/lib/hooks";
 import { buildLiveChannelIndex } from "@/lib/live-channel-index";
@@ -141,11 +147,16 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
     hideAdult,
     parentalUnlocked,
     filteredCats,
+    accountKey,
   } = shell;
 
   const playerOpen = usePlayerOpen();
   useLiveBrowseChannelZap(true);
   const { play } = usePlayer();
+  const liveShowAllChannels = usePrefs(
+    (s) => s.browseByAccount[accountKey]?.liveShowAllChannels ?? false
+  );
+  const setBrowsePref = usePrefs((s) => s.setBrowsePref);
   const isFavorite = usePrefs((s) => s.isFavorite);
   const toggleFavorite = usePrefs((s) => s.toggleFavorite);
   const addRecent = usePrefs((s) => s.addRecent);
@@ -252,13 +263,49 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
     )
   );
 
-  const categoryFilteredStreams = useMemo(() => {
+  const guideCoverageChannels = useMemo(() => {
     const rows = categoryChannelsQuery.data ?? EMPTY_LIVE_STREAMS;
-    if (view === "guide") {
-      return rows.slice(0, LIVE_GUIDE_MAX_CHANNELS);
+    if (qLower && liveSearchActive) {
+      const pool = liveChannelSearchQuery.data?.scanPool;
+      if (pool?.length) return pool;
+      return liveChannelSearchQuery.data?.matches ?? rows;
     }
     return rows;
-  }, [categoryChannelsQuery.data, view]);
+  }, [
+    categoryChannelsQuery.data,
+    qLower,
+    liveSearchActive,
+    liveChannelSearchQuery.data?.scanPool,
+    liveChannelSearchQuery.data?.matches,
+  ]);
+
+  const guideCoverageQuery = useLiveGuideCoverageSet(
+    creds,
+    guideCoverageChannels,
+    shouldLoadChannelList &&
+      guideCoverageChannels.length > 0 &&
+      (!liveShowAllChannels || Boolean(qLower))
+  );
+  const guideSet = guideCoverageQuery.data;
+  const xmltvGuideReady =
+    liveShowAllChannels ||
+    guideCoverageQuery.isSuccess ||
+    guideCoverageChannels.length === 0;
+
+  const categoryFilteredStreams = useMemo(() => {
+    const rows = categoryChannelsQuery.data ?? EMPTY_LIVE_STREAMS;
+    const capped =
+      view === "guide" ? rows.slice(0, LIVE_GUIDE_MAX_CHANNELS) : rows;
+    if (qLower || liveShowAllChannels) return capped;
+    return filterLiveStreamsByGuideSet(capped, false, guideSet, xmltvGuideReady);
+  }, [
+    categoryChannelsQuery.data,
+    view,
+    qLower,
+    liveShowAllChannels,
+    guideSet,
+    xmltvGuideReady,
+  ]);
 
   const searchScanPool = liveChannelSearchQuery.data?.scanPool ?? [];
   const searchNameMatches = liveChannelSearchQuery.data?.matches ?? [];
@@ -801,6 +848,14 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
           className="flex flex-1 min-w-0"
         />
       ) : null}
+      <LiveGuideCoverageToggle
+        showAllChannels={liveShowAllChannels}
+        onChange={(showAll) =>
+          setBrowsePref(accountKey, { liveShowAllChannels: showAll })
+        }
+        tvFocus={tvBrowser || tvLivingRoom}
+        className="shrink-0"
+      />
     </div>
   );
 
@@ -1207,10 +1262,23 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
                 items={displayVisible}
                 maxItems={LIVE_LIST_MAX_CHANNELS}
                 itemKey={(c) => c.stream_id}
-                renderItem={(c) => (
+                renderItem={(c) => {
+                  const categoryLine = liveSearchGuideSubtitle(
+                    categoryNameById[c.category_id],
+                    c.stream_id,
+                    {
+                      searching: Boolean(qLower),
+                      showAllChannels: liveShowAllChannels,
+                      withGuide: guideSet,
+                      guideReady:
+                        xmltvGuideReady ||
+                        Boolean(qLower && guideCoverageQuery.isSuccess),
+                    }
+                  );
+                  return (
                   <LiveChannelGridTile
                     stream={c}
-                    categoryLine={categoryNameById[c.category_id]}
+                    categoryLine={categoryLine}
                     knownNowPlaying={
                       categoryNowPlayingMap.get(c.stream_id) ??
                       nowPlayingMap.get(c.stream_id) ??
@@ -1237,7 +1305,8 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
                     }
                     onPlay={() => openChannel(c)}
                   />
-                )}
+                );
+                }}
               />
             </>
           )}

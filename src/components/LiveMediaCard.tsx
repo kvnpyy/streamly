@@ -40,6 +40,7 @@ type LiveMediaCardProps = Omit<MediaCardProps, "subtitle"> & {
   categoryLine?: string;
   /** Skip per-tile EPG (home recents) — avoids dozens of guide requests. */
   skipTileEpg?: boolean;
+  epgChannelId?: string;
 };
 
 export function LiveMediaCard({
@@ -48,6 +49,7 @@ export function LiveMediaCard({
   warmPlaybackUrl,
   categoryLine,
   skipTileEpg = false,
+  epgChannelId,
   ...rest
 }: LiveMediaCardProps) {
   const warmStream = useCallback(() => {
@@ -73,6 +75,7 @@ export function LiveMediaCard({
     enabled: inView && !skipTileEpg,
     channelName: rest.title,
     country: countryCode,
+    epgChannelId,
   });
   const now = useNow(60_000);
 

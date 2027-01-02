@@ -259,7 +259,8 @@ const CODE_TO_REGION: Record<string, TvRegion> = {
   ZW: "Africa",
   ZM: "Africa",
   MZ: "Africa",
-  AO: "Africa",
+  AO: "Africa", AGO: "Africa",
+  AD: "Europe", AND: "Europe",
   CM: "Africa",
   SN: "Africa",
   CI: "Africa",
@@ -684,6 +685,8 @@ export function categoryMatchesRegion(
   const catRegion = getCategoryRegion(categoryName);
   if (catRegion !== null) return catRegion === region;
   if (region === "North America" && categoryHas24_7(categoryName)) return true;
+  // Generic shelves (Sports, 4K, …) still appear, but channels inside are
+  // filtered per stream; unknown-origin categories stay visible on every region.
   return true;
 }
 

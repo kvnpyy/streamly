@@ -46,6 +46,11 @@ export type BrowsePrefs = {
   moviesVisibleCategoryIds?: string[];
   /** Same as `liveVisibleCategoryIds` for Series genres. */
   seriesVisibleCategoryIds?: string[];
+  /**
+   * Live channel list: when false / omitted, default to channels that have TV
+   * guide coverage (provider id, iptv-org guide, or cached schedule).
+   */
+  liveShowAllChannels?: boolean;
 };
 
 /** Last season/episode opened for a series. Key: `${accountKey}|series|${seriesId}`. */

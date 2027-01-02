@@ -34,6 +34,7 @@ type LiveChannelTileProps = Omit<
   /** Set **`false`** to skip provider EPG requests on this tile (rare). Omit to
    *  always try short + full schedule by stream id even when `epg_channel_id` is missing. */
   hasEpgChannelId?: boolean;
+  epgChannelId?: string;
   /** Fallback subtitle (e.g. category name) when no EPG is available. */
   fallbackSubtitle?: string;
   /** Xtream category title — improves public EPG region matching. */
@@ -57,6 +58,7 @@ function formatRemaining(seconds: number): string {
 export function LiveChannelTile({
   streamId,
   hasEpgChannelId,
+  epgChannelId,
   fallbackSubtitle,
   categoryLine,
   onNowPlaying,
@@ -86,6 +88,7 @@ export function LiveChannelTile({
       enabled: inView && !skipNetworkEpg,
       channelName: rest.name,
       country: countryCode,
+      epgChannelId,
       shortLimit: 2,
     });
   const now = useNow(60_000);

@@ -17,6 +17,13 @@ import { buildLivePlayUrl, xtream } from "@/lib/xtream";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
 import { VirtualLiveChannelGrid } from "@/components/VirtualMediaCatalogGrid";
 import { LIVE_LIST_MAX_CHANNELS } from "@/lib/live-guide-limits";
+import { LiveGuideCoverageToggle } from "@/components/LiveGuideCoverageToggle";
+import {
+  filterLiveStreamsByGuideSet,
+  liveSearchGuideSubtitle,
+} from "@/lib/live-guide-channel-filter";
+import { useLiveGuideCoverageSet } from "@/lib/live-guide-coverage-client";
+import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Heart, Play, Radio, Search, X } from "lucide-react";
 import {
@@ -91,6 +98,21 @@ export function TvCategoryView({
 }: TvCategoryViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
+  const accountKey = creds ? browseAccountKey(creds) : "";
+  const liveShowAllChannels = usePrefs(
+    (s) => s.browseByAccount[accountKey]?.liveShowAllChannels ?? false
+  );
+  const setBrowsePref = usePrefs((s) => s.setBrowsePref);
+  const guideCoverageQuery = useLiveGuideCoverageSet(
+    creds,
+    channels,
+    Boolean(creds) && channels.length > 0 && !liveShowAllChannels
+  );
+  const guideSet = guideCoverageQuery.data;
+  const guideReady =
+    liveShowAllChannels ||
+    guideCoverageQuery.isSuccess ||
+    channels.length === 0;
 
   // ── EPG ────────────────────────────────────────────────────────────────
   /**
@@ -119,15 +141,28 @@ export function TvCategoryView({
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // ── Filtered list ───────────────────────────────────────────────────────
+  const guideScopedChannels = useMemo(
+    () =>
+      filterLiveStreamsByGuideSet(
+        channels,
+        liveShowAllChannels,
+        guideSet,
+        guideReady
+      ),
+    [channels, liveShowAllChannels, guideSet, guideReady]
+  );
+
   const filteredChannels = useMemo(() => {
-    if (!searchQuery.trim()) return channels;
+    if (!searchQuery.trim()) return guideScopedChannels;
     return filterStreamsByLiveQuery(
-      channels,
+      guideScopedChannels,
       searchQuery,
       nowPlayingMap,
       localEpg
     );
-  }, [channels, searchQuery, nowPlayingMap, localEpg]);
+  }, [guideScopedChannels, searchQuery, nowPlayingMap, localEpg]);
+
+  const searchActive = Boolean(searchQuery.trim());
 
   const displayChannels = useDeferredValue(filteredChannels);
 
@@ -379,6 +414,15 @@ export function TvCategoryView({
           </p>
         </div>
 
+        <LiveGuideCoverageToggle
+          showAllChannels={liveShowAllChannels}
+          onChange={(showAll) =>
+            setBrowsePref(accountKey, { liveShowAllChannels: showAll })
+          }
+          tvFocus
+          className="shrink-0"
+        />
+
         {/* Search */}
         <div className="flex items-center gap-2.5 bg-white/6 border border-white/10 rounded-xl px-3.5 py-2.5 min-w-0">
           <Search className="size-4 text-white/40 shrink-0" />
@@ -433,6 +477,14 @@ export function TvCategoryView({
               <ChannelRow
                 channel={c}
                 nowPlaying={getNowPlaying(c.stream_id)}
+                subtitle={liveSearchGuideSubtitle(undefined, c.stream_id, {
+                  searching: searchActive,
+                  showAllChannels: liveShowAllChannels,
+                  withGuide: guideSet,
+                  guideReady:
+                    guideReady ||
+                    (searchActive && guideCoverageQuery.isSuccess),
+                })}
                 active={c.stream_id === activeStreamId}
                 onPlay={onPlay}
                 creds={creds}
@@ -462,6 +514,7 @@ export function TvCategoryView({
 type ChannelRowProps = {
   channel: LiveStream;
   nowPlaying?: string;
+  subtitle?: string;
   active: boolean;
   onPlay: (c: LiveStream) => void;
   creds?: XtreamCredentials;
@@ -473,6 +526,7 @@ const ChannelRow = memo(
   function ChannelRow({
     channel,
     nowPlaying,
+    subtitle,
     active,
     onPlay,
     creds,
@@ -568,6 +622,9 @@ const ChannelRow = memo(
               </span>
             </div>
           )}
+          {subtitle ? (
+            <p className="text-sm text-white/40 truncate mt-0.5">{subtitle}</p>
+          ) : null}
         </div>
 
         {/* My List heart — always visible when favorited; hover/focus otherwise */}

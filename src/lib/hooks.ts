@@ -70,17 +70,32 @@ export function useFullEPG(streamId?: number, enabled = true) {
 export function useExternalEPG(opts: {
   channelName?: string;
   country?: string;
+  epgChannelId?: string;
   enabled: boolean;
   /** Max programmes returned (Guide uses more than tiles). Clamped server-side. */
   programmeLimit?: number;
   /** Serialize iptv-org fetches (programme guide rows). */
   guideThrottled?: boolean;
 }) {
-  const { channelName, country, enabled, programmeLimit = 8, guideThrottled } =
-    opts;
+  const {
+    channelName,
+    country,
+    epgChannelId,
+    enabled,
+    programmeLimit = 8,
+    guideThrottled,
+  } = opts;
   const lim = Math.max(1, Math.min(48, programmeLimit || 8));
+  const epgId = epgChannelId?.trim() || "";
   return useQuery({
-    queryKey: ["ext-epg", country, channelName, lim, guideThrottled ? 1 : 0],
+    queryKey: [
+      "ext-epg",
+      country,
+      channelName,
+      epgId,
+      lim,
+      guideThrottled ? 1 : 0,
+    ],
     queryFn: async ({ signal }) => {
       const run = async () => {
       const params = new URLSearchParams({
@@ -88,6 +103,7 @@ export function useExternalEPG(opts: {
         country: country!,
         limit: String(lim),
       });
+      if (epgId) params.set("epgChannelId", epgId);
       const res = await fetch(`/api/external-epg?${params.toString()}`, {
         signal,
         cache: "no-store",
@@ -133,6 +149,7 @@ export function useGuideChannelEPG(opts: {
   streamId: number;
   channelName: string;
   country?: string;
+  epgChannelId?: string;
   /** Guide grid bounds (unix sec); use same padding as row filtering. */
   viewportSec?: { lo: number; hi: number };
   /**
@@ -141,8 +158,14 @@ export function useGuideChannelEPG(opts: {
    */
   epgEnabled?: boolean;
 }) {
-  const { streamId, channelName, country, viewportSec, epgEnabled = true } =
-    opts;
+  const {
+    streamId,
+    channelName,
+    country,
+    epgChannelId,
+    viewportSec,
+    epgEnabled = true,
+  } = opts;
 
   const short = useShortEPG(streamId, GUIDE_SHORT_FALLBACK_LIMIT, epgEnabled);
   const shortListings =
@@ -175,6 +198,7 @@ export function useGuideChannelEPG(opts: {
   const ext = useExternalEPG({
     channelName,
     country,
+    epgChannelId,
     programmeLimit: GUIDE_EXTERNAL_PROGRAMME_LIMIT,
     guideThrottled: true,
     enabled:
@@ -279,6 +303,7 @@ export function useChannelEPG(opts: {
   enabled?: boolean;
   channelName?: string;
   country?: string;
+  epgChannelId?: string;
   /** Rows for provider short EPG (tiles use 2; guide uses more). */
   shortLimit?: number;
 }) {
@@ -288,8 +313,12 @@ export function useChannelEPG(opts: {
     enabled = true,
     channelName,
     country,
+    epgChannelId: epgChannelIdProp,
     shortLimit = 6,
   } = opts;
+  const epgChannelId =
+    epgChannelIdProp?.trim() ||
+    undefined;
   const creds = useAuth((s) => s.creds);
   const now = useNow(60_000);
   const canFetchProvider =
@@ -327,6 +356,7 @@ export function useChannelEPG(opts: {
   const ext = useExternalEPG({
     channelName,
     country,
+    epgChannelId,
     enabled:
       enabled &&
       providerExhausted &&

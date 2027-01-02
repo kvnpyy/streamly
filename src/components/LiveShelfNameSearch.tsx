@@ -12,7 +12,9 @@ import { LIVE_LIST_MAX_CHANNELS } from "@/lib/live-guide-limits";
 import type { TvRegion } from "@/lib/geo-continent";
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
-import { usePrefs } from "@/store/preferences";
+import { liveSearchGuideSubtitle } from "@/lib/live-guide-channel-filter";
+import { useLiveGuideCoverageSet } from "@/lib/live-guide-coverage-client";
+import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { useQuery } from "@tanstack/react-query";
 import { SkeletonGrid } from "@/components/SectionHeader";
 import { useMemo } from "react";
@@ -37,6 +39,10 @@ export function LiveShelfNameSearch({
 }) {
   const hideAdult = usePrefs((s) => s.hideAdult);
   const parentalUnlocked = usePrefs((s) => s.parentalUnlocked);
+  const accountKey = browseAccountKey(creds);
+  const liveShowAllChannels = usePrefs(
+    (s) => s.browseByAccount[accountKey]?.liveShowAllChannels ?? false
+  );
   const programmeSearchOn = isLiveProgrammeSearchEnabled();
   const searchEnabled = qLower.trim().length >= MIN_SEARCH_QUERY_LEN;
 
@@ -84,6 +90,14 @@ export function LiveShelfNameSearch({
     (stream) => !onAirIds.has(stream.stream_id)
   );
   const guideHasHits = (onAir.data?.matches.length ?? 0) > 0;
+
+  const guideCoverageQuery = useLiveGuideCoverageSet(
+    creds,
+    matches,
+    searchEnabled && matches.length > 0
+  );
+  const guideSet = guideCoverageQuery.data;
+  const guideReady = guideCoverageQuery.isSuccess || matches.length === 0;
 
   if (!searchEnabled) {
     return (
@@ -160,7 +174,16 @@ export function LiveShelfNameSearch({
           renderItem={(c) => (
             <LiveChannelGridTile
               stream={c}
-              categoryLine={categoryNameById[c.category_id]}
+              categoryLine={liveSearchGuideSubtitle(
+                categoryNameById[c.category_id],
+                c.stream_id,
+                {
+                  searching: true,
+                  showAllChannels: liveShowAllChannels,
+                  withGuide: guideSet,
+                  guideReady,
+                }
+              )}
               isFavorite={isFavorite(c.stream_id)}
               onToggleFavorite={() => onToggleFavorite(c)}
               onPlay={() => openChannel(c)}

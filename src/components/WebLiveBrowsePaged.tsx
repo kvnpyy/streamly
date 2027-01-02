@@ -19,9 +19,12 @@ import {
   isMobileShellWidth,
   mobileShellMediaQuery,
 } from "@/lib/shell-layout";
+import { LiveGuideCoverageToggle } from "@/components/LiveGuideCoverageToggle";
+import { filterLiveShelvesByGuideSet } from "@/lib/live-guide-channel-filter";
+import { useLiveGuideCoverageSet } from "@/lib/live-guide-coverage-client";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { usePlayer } from "@/store/player";
-import { usePrefs } from "@/store/preferences";
+import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { ChevronDown } from "lucide-react";
 import {
   memo,
@@ -64,6 +67,11 @@ function WebLiveBrowsePagedInner({
   const region: TvRegion = coerceTvRegion(storedRegion) ?? detectRegionFromTimezone();
   const hideAdult = usePrefs((s) => s.hideAdult);
   const parentalUnlocked = usePrefs((s) => s.parentalUnlocked);
+  const accountKey = browseAccountKey(creds);
+  const liveShowAllChannels = usePrefs(
+    (s) => s.browseByAccount[accountKey]?.liveShowAllChannels ?? false
+  );
+  const setBrowsePref = usePrefs((s) => s.setBrowsePref);
 
   const maxPerShelf = tvLivingRoom ? MAX_PER_SHELF_TV : MAX_PER_SHELF_WEB;
   const initialVisible = tvLivingRoom
@@ -113,23 +121,51 @@ function WebLiveBrowsePagedInner({
     [openCategory]
   );
 
-  const shelfEpgChannels = useMemo(
-    () =>
-      allShelves
-        .slice(0, visibleShelfCount)
-        .flatMap((s) => s.preview),
+  const shelfCoverageChannels = useMemo(
+    () => allShelves.slice(0, visibleShelfCount).flatMap((s) => s.preview),
     [allShelves, visibleShelfCount]
+  );
+  const guideCoverageQuery = useLiveGuideCoverageSet(
+    creds,
+    shelfCoverageChannels,
+    !liveShowAllChannels && shelfCoverageChannels.length > 0
+  );
+  const guideSet = guideCoverageQuery.data;
+  const guideReady =
+    liveShowAllChannels ||
+    guideCoverageQuery.isSuccess ||
+    shelfCoverageChannels.length === 0;
+
+  const guideFilteredShelves = useMemo(() => {
+    const slice = allShelves.slice(0, visibleShelfCount);
+    return filterLiveShelvesByGuideSet(
+      slice,
+      liveShowAllChannels,
+      guideSet,
+      guideReady
+    );
+  }, [
+    allShelves,
+    visibleShelfCount,
+    liveShowAllChannels,
+    guideSet,
+    guideReady,
+  ]);
+
+  const shelfEpgChannels = useMemo(
+    () => guideFilteredShelves.flatMap((s) => s.preview),
+    [guideFilteredShelves]
   );
 
   const categoryNameById = useMemo(() => {
     const out: Record<string, string> = {};
-    for (const shelf of allShelves.slice(0, visibleShelfCount)) {
+    for (const shelf of guideFilteredShelves) {
       for (const c of shelf.preview) {
         out[c.category_id] = shelf.title;
       }
     }
     return out;
-  }, [allShelves, visibleShelfCount]);
+  }, [guideFilteredShelves]);
 
   const mobileShell = useSyncExternalStore(
     (onStoreChange) => {
@@ -156,19 +192,14 @@ function WebLiveBrowsePagedInner({
 
   useEffect(() => {
     const hints: Array<{ streamId: number; title: string }> = [];
-    for (const shelf of allShelves.slice(0, visibleShelfCount)) {
+    for (const shelf of guideFilteredShelves) {
       for (const c of shelf.preview) {
         const title = shelfNowPlayingMap.get(c.stream_id);
         if (title) hints.push({ streamId: c.stream_id, title });
       }
     }
     setShelfEpgHints(hints);
-  }, [
-    allShelves,
-    visibleShelfCount,
-    shelfNowPlayingMap,
-    setShelfEpgHints,
-  ]);
+  }, [guideFilteredShelves, shelfNowPlayingMap, setShelfEpgHints]);
 
   const renderShelfRow = useCallback(
     (shelf: LiveShelfMeta) => (
@@ -254,7 +285,16 @@ function WebLiveBrowsePagedInner({
               </span>
             ) : null}
           </p>
-          <WebRegionPicker region={region} onChange={handleRegionChange} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <LiveGuideCoverageToggle
+              showAllChannels={liveShowAllChannels}
+              onChange={(showAll) =>
+                setBrowsePref(accountKey, { liveShowAllChannels: showAll })
+              }
+              tvFocus={tvLivingRoom}
+            />
+            <WebRegionPicker region={region} onChange={handleRegionChange} />
+          </div>
         </div>
 
         {shelfError ? (
@@ -271,8 +311,8 @@ function WebLiveBrowsePagedInner({
         ) : null}
 
         <LiveShelfList
-          items={allShelves}
-          visibleCount={visibleShelfCount}
+          items={guideFilteredShelves}
+          visibleCount={guideFilteredShelves.length}
           itemKey={(shelf) => shelf.id}
           renderItem={renderShelfRow}
           footer={
