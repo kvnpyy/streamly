@@ -11,8 +11,9 @@
  *     with per-channel filtering when the shelf is built).
  */
 
+import { classifyCategory, classifiedTvRegion } from "@/lib/category-classifier";
 import { inferCountryFromCategory, parseChannelMeta } from "@/lib/channel-meta";
-import { classifiedTvRegion } from "@/lib/category-classifier";
+import { tvRegionForIsoCountryStrict } from "@/lib/iso-country-tv-region";
 import type { Category } from "@/lib/xtream-types";
 
 export type TvRegion =
@@ -170,7 +171,6 @@ const CODE_TO_REGION: Record<string, TvRegion> = {
   ASIA: "Asia",
   /** IPTV mega-region prefix |AS| / AS | (Asia), not American Samoa. */
   AS: "Asia",
-  NA: "North America",
   /** IPTV mega-region prefix `|AM|` (Americas) — not Armenia ISO `AM`. */
   AM: "North America",
   LAT: "Latin America",
@@ -514,7 +514,9 @@ export function normalizeCountryIso(token: string | null | undefined): string | 
   if (!token?.trim()) return null;
   const u = token.trim().toUpperCase();
   if (isLanguageOnlyPrefix(u)) return null;
+  if (isRegionalBlockToken(u)) return null;
   if (PREFIX_ALIAS_TO_ISO[u]) return PREFIX_ALIAS_TO_ISO[u]!;
+  if (u.length === 2 && tvRegionForIsoCountryStrict(u)) return u;
   if (u.length === 2 && CODE_TO_REGION[u]) return u;
   // 3–6 letter provider codes (ALB, SWE, …) and regional blocks (EU, LATAM)
   if (CODE_TO_REGION[u]) return PREFIX_ALIAS_TO_ISO[u] ?? u;
@@ -583,7 +585,8 @@ export function getStreamCountryIso(channelName: string): string | null {
 
 export function countryIsoToTvRegion(iso: string): TvRegion | null {
   const code = iso.toUpperCase();
-  if (code === "CA") return "North America";
+  const fromIso = tvRegionForIsoCountryStrict(code);
+  if (fromIso) return fromIso;
   return CODE_TO_REGION[code] ?? null;
 }
 
@@ -684,7 +687,7 @@ export function categoryMatchesRegion(
   const catRegion = getCategoryRegion(categoryName);
   if (catRegion !== null) return catRegion === region;
   if (region === "North America" && categoryHas24_7(categoryName)) return true;
-  return true;
+  return isNonGeographicLiveCategory(categoryName);
 }
 
 /**
@@ -713,7 +716,7 @@ export function streamMatchesRegion(
 
   const catRegion = getCategoryRegion(categoryName);
   if (catRegion !== null) return catRegion === region;
-  return true;
+  return isNonGeographicLiveCategory(categoryName);
 }
 
 /**
@@ -761,4 +764,13 @@ export function coerceTvRegion(
 export function parseTvRegion(regionParam: string | null | undefined): TvRegion {
   const coerced = coerceTvRegion(regionParam);
   return coerced ?? "All";
+}
+
+/** Category titles like "Sports" with no geographic signal (not "Angola", "AO | …"). */
+export function isNonGeographicLiveCategory(categoryName: string): boolean {
+  if (classifiedTvRegion(categoryName) !== null) return false;
+  if (detectPanRegionalSignal(categoryName) !== null) return false;
+  if (getCategoryCountryIso(categoryName) !== null) return false;
+  const cls = classifyCategory(categoryName);
+  return cls.region === "Other" && cls.matchedBy === "none";
 }
