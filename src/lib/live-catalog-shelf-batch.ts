@@ -2,6 +2,7 @@ import type { LiveShelfMeta } from "@/lib/live-category-shelf";
 import type { TvRegion } from "@/lib/geo-continent";
 import { applyLiveVisibility } from "@/lib/live-visibility-client";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 
 export type ShelfBatchItem = {
   id: string;
@@ -9,14 +10,6 @@ export type ShelfBatchItem = {
   preview: LiveStream[];
   total: number;
 };
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 export type ShelfBatchResponse = {
   shelves: ShelfBatchItem[];

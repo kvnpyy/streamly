@@ -1,5 +1,10 @@
 "use client";
 
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
+import {
+  iptvCredsSettingsServerLabel,
+  iptvCredsSettingsUsernameLabel,
+} from "@/lib/iptv-provider-creds";
 import { SITE_NAME } from "@/lib/site-brand";
 import { formatDate } from "@/lib/utils";
 import { Lock, ShieldCheck, ShieldOff, Unlock } from "lucide-react";
@@ -348,7 +353,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export function accountSummaryLines(
-  creds: { server?: string; username?: string } | null,
+  creds: IptvPlaylistCredentials | null,
   account: {
     user_info: {
       status?: string;
@@ -360,8 +365,10 @@ export function accountSummaryLines(
     server_info?: { time_now?: string };
   } | null
 ) {
-  const username = creds?.username?.trim() || "Not connected";
-  const serverHost = creds?.server?.trim() || "—";
+  const username = creds
+    ? iptvCredsSettingsUsernameLabel(creds)
+    : "Not connected";
+  const serverHost = creds ? iptvCredsSettingsServerLabel(creds) : "—";
   const status = account?.user_info.status || "Unknown";
   const expires = account?.user_info.exp_date
     ? formatDate(account.user_info.exp_date)

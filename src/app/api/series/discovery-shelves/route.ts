@@ -9,6 +9,7 @@ import {
 } from "@/lib/discovery/tmdb-trending-load";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,10 @@ export async function GET(req: NextRequest) {
   const recentIds = parseIdList(sp.get("recentIds"));
   const favoriteIds = parseIdList(sp.get("favoriteIds"));
   const region = sp.get("region")?.trim() || "US";
+
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    return NextResponse.json({ shelves: [] });
+  }
 
   try {
     const [{ bundle }, tmdb] = await Promise.all([

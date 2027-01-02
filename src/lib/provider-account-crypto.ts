@@ -1,4 +1,7 @@
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import {
+  type IptvPlaylistCredentials,
+  normalizeIptvPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
 import {
   createCipheriv,
   createDecipheriv,
@@ -53,13 +56,12 @@ export function getProviderEncryptKey(
 export function encryptProviderCredentials(
   userId: string,
   accountId: string,
-  creds: XtreamCredentials
+  creds: IptvPlaylistCredentials
 ): string {
-  const trimmed: XtreamCredentials = {
-    server: creds.server.trim(),
-    username: creds.username.trim(),
-    password: creds.password,
-  };
+  const trimmed = normalizeIptvPlaylistCredentials(creds);
+  if (!trimmed) {
+    throw new ProviderCryptoError("Invalid provider credentials.");
+  }
   const key = getProviderEncryptKey(userId, accountId);
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
@@ -74,7 +76,7 @@ export function decryptProviderCredentials(
   userId: string,
   accountId: string,
   blob: string
-): XtreamCredentials | null {
+): IptvPlaylistCredentials | null {
   if (!blob.startsWith(PREFIX)) return null;
   try {
     const key = getProviderEncryptKey(userId, accountId);
@@ -88,19 +90,7 @@ export function decryptProviderCredentials(
     const plain = Buffer.concat([decipher.update(enc), decipher.final()]).toString(
       "utf8"
     );
-    const o = JSON.parse(plain) as XtreamCredentials;
-    if (
-      o &&
-      typeof o.server === "string" &&
-      typeof o.username === "string" &&
-      typeof o.password === "string"
-    ) {
-      return {
-        server: o.server.trim(),
-        username: o.username.trim(),
-        password: o.password,
-      };
-    }
+    return normalizeIptvPlaylistCredentials(JSON.parse(plain));
   } catch {
     /* noop */
   }

@@ -12,6 +12,7 @@ import {
   TRENDING_ON_TV_RESPONSE_TTL_MS,
   TRENDING_ON_TV_SHELF_HINT_WAIT_MS,
 } from "@/lib/epg-constants";
+import { iptvCatalogHeaders } from "@/lib/iptv-catalog-headers";
 import { isLiveTrendingShelfEnabled } from "@/lib/live-epg-policy";
 import {
   applyLiveVisibility,
@@ -118,9 +119,7 @@ function mergeEpgHints(
 function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
   return {
     "Content-Type": "application/json",
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
+    ...iptvCatalogHeaders(creds),
   };
 }
 

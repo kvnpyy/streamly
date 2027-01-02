@@ -14,9 +14,15 @@ import {
   encryptProviderCredentials,
   ProviderCryptoError,
 } from "@/lib/provider-account-crypto";
-import { authenticateXtreamPanel } from "@/lib/xtream-panel-auth";
+import {
+  type IptvPlaylistCredentials,
+  iptvPlaylistCredentialsEqual,
+  isPlainM3uPlaylistCredentials,
+  normalizeIptvPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
+import { purgeLiveCatalogCacheForPlaylist } from "@/lib/live-catalog-server-cache";
+import { verifyIptvPlaylistCredentials } from "@/lib/iptv-playlist-server";
 import { recordIptvApiError } from "@/lib/iptv-api-error-metrics";
-import type { XtreamCredentials } from "@/lib/xtream-types";
 import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -25,20 +31,47 @@ export const dynamic = "force-dynamic";
 
 type RouteCtx = { params: Promise<{ id: string }> };
 
-function normalizeServer(server: string): string {
-  return server.trim().toLowerCase().replace(/\/+$/, "");
-}
-
-function normalizeUsername(username: string): string {
-  return username.trim().toLowerCase();
-}
-
-function credsMatch(a: XtreamCredentials, b: XtreamCredentials): boolean {
-  return (
-    normalizeServer(a.server) === normalizeServer(b.server) &&
-    normalizeUsername(a.username) === normalizeUsername(b.username) &&
-    a.password === b.password
-  );
+function mergeCredsPatch(
+  existing: IptvPlaylistCredentials,
+  patch: {
+    server?: string;
+    username?: string;
+    password?: string;
+    playlistUrl?: string;
+    kind?: string;
+  }
+): IptvPlaylistCredentials | null {
+  if (patch.kind === "plain-m3u" || isPlainM3uPlaylistCredentials(existing)) {
+    const url =
+      typeof patch.playlistUrl === "string" && patch.playlistUrl.trim()
+        ? patch.playlistUrl.trim()
+        : isPlainM3uPlaylistCredentials(existing)
+          ? existing.playlistUrl
+          : "";
+    return normalizeIptvPlaylistCredentials({
+      kind: "plain-m3u",
+      playlistUrl: url,
+    });
+  }
+  const base = existing;
+  if (!isPlainM3uPlaylistCredentials(base)) {
+    return normalizeIptvPlaylistCredentials({
+      kind: "xtream",
+      server:
+        typeof patch.server === "string" && patch.server.trim()
+          ? patch.server.trim()
+          : base.server,
+      username:
+        typeof patch.username === "string" && patch.username.trim()
+          ? patch.username.trim()
+          : base.username,
+      password:
+        typeof patch.password === "string" && patch.password
+          ? patch.password
+          : base.password,
+    });
+  }
+  return null;
 }
 
 /** Return label + non-secret connection fields for the edit form. */
@@ -78,9 +111,18 @@ export async function GET(_req: NextRequest, ctx: RouteCtx) {
     );
   }
 
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    return NextResponse.json({
+      id: row.id,
+      label: row.label,
+      kind: "plain-m3u",
+      playlistUrl: creds.playlistUrl,
+    });
+  }
   return NextResponse.json({
     id: row.id,
     label: row.label,
+    kind: "xtream",
     server: creds.server,
     username: creds.username,
   });
@@ -104,9 +146,11 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx) {
   const b = body as {
     label?: string;
     creds?: {
+      kind?: string;
       server?: string;
       username?: string;
       password?: string;
+      playlistUrl?: string;
     };
   };
 
@@ -144,29 +188,16 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx) {
       : row.label;
 
   const hasCredsPatch = b.creds && typeof b.creds === "object";
-  const nextCreds: XtreamCredentials = hasCredsPatch
-    ? {
-        server:
-          typeof b.creds?.server === "string" && b.creds.server.trim()
-            ? b.creds.server.trim()
-            : existingCreds.server,
-        username:
-          typeof b.creds?.username === "string" && b.creds.username.trim()
-            ? b.creds.username.trim()
-            : existingCreds.username,
-        password:
-          typeof b.creds?.password === "string" && b.creds.password
-            ? b.creds.password
-            : existingCreds.password,
-      }
+  const nextCreds = hasCredsPatch
+    ? mergeCredsPatch(existingCreds, b.creds ?? {})
     : existingCreds;
 
-  if (!nextCreds.server.trim() || !nextCreds.username.trim()) {
-    return NextResponse.json({ error: "Server and username are required." }, { status: 400 });
+  if (!nextCreds) {
+    return NextResponse.json({ error: "Invalid credentials." }, { status: 400 });
   }
 
   const labelChanged = nextLabel !== row.label;
-  const credsChanged = !credsMatch(nextCreds, existingCreds);
+  const credsChanged = !iptvPlaylistCredentialsEqual(nextCreds, existingCreds);
 
   if (!labelChanged && !credsChanged) {
     return NextResponse.json({ ok: true });
@@ -174,29 +205,14 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx) {
 
   let accountResponse;
   if (credsChanged) {
-    try {
-      accountResponse = await authenticateXtreamPanel(nextCreds);
-    } catch {
+    await purgeLiveCatalogCacheForPlaylist(existingCreds);
+    const verified = await verifyIptvPlaylistCredentials(nextCreds);
+    if (!verified.ok) {
       recordIptvApiError("provider_verify_failed");
-      return NextResponse.json(
-        { error: "Could not verify credentials with your IPTV server." },
-        { status: 502 }
-      );
+      const status = verified.error.includes("rejected") ? 401 : 502;
+      return NextResponse.json({ error: verified.error }, { status });
     }
-
-    if (!accountResponse?.user_info || accountResponse.user_info.auth !== 1) {
-      return NextResponse.json(
-        {
-          error:
-            accountResponse?.user_info?.message ||
-            "Login rejected by IPTV server.",
-        },
-        { status: 401 }
-      );
-    }
-
-    const normalizedServer = normalizeServer(nextCreds.server);
-    const normalizedUsername = normalizeUsername(nextCreds.username);
+    accountResponse = verified.account;
 
     const siblingRows = await getDb()
       .select()
@@ -207,12 +223,9 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx) {
       if (sibling.id === id) continue;
       const decoded = decryptProviderCredentials(uid, sibling.id, sibling.payload);
       if (!decoded) continue;
-      if (
-        normalizeServer(decoded.server) === normalizedServer &&
-        normalizeUsername(decoded.username) === normalizedUsername
-      ) {
+      if (iptvPlaylistCredentialsEqual(decoded, nextCreds)) {
         return NextResponse.json(
-          { error: "Another saved playlist already uses this server and username." },
+          { error: "Another saved playlist already uses these connection details." },
           { status: 409 }
         );
       }
@@ -282,16 +295,29 @@ export async function DELETE(_req: NextRequest, ctx: RouteCtx) {
   }
   const { id } = await ctx.params;
 
-  const rows = await getDb()
-    .delete(iptvProviderAccounts)
+  const existing = await getDb()
+    .select()
+    .from(iptvProviderAccounts)
     .where(
       and(eq(iptvProviderAccounts.id, id), eq(iptvProviderAccounts.userId, uid))
     )
-    .returning({ id: iptvProviderAccounts.id });
-
-  if (!rows.length) {
+    .limit(1);
+  const row = existing[0];
+  if (!row) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  const existingCreds = decryptProviderCredentials(uid, id, row.payload);
+  if (existingCreds) {
+    await purgeLiveCatalogCacheForPlaylist(existingCreds);
+  }
+
+  await getDb()
+    .delete(iptvProviderAccounts)
+    .where(
+      and(eq(iptvProviderAccounts.id, id), eq(iptvProviderAccounts.userId, uid))
+    );
+
   await clearUserActiveIptvProviderIfMatches(uid, id);
   return NextResponse.json({ ok: true });
 }

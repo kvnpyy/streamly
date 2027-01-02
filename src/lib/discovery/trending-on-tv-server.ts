@@ -37,10 +37,14 @@ import {
 } from "@/lib/epg-server-title-cache";
 import { filterStreamsForTvRegion } from "@/lib/live-category-shelf";
 import { getShelfCategoriesForRegion } from "@/lib/live-catalog-shelf-category-cache";
-import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
-import { materializeStreamIds } from "@/lib/live-catalog-stream-map";
+import {
+  catalogStreamLookup,
+  getCachedLiveCatalogEntry,
+  type LiveCatalogCacheEntry,
+} from "@/lib/live-catalog-server-cache";
+import { materializeLiveCatalogStreams } from "@/lib/live-catalog-stream-map";
 import { collectRegionalChannelSample } from "@/lib/live-regional-channel-sample";
-import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
+import { streamIdsForCatalogCategory } from "@/lib/live-catalog-server-cache";
 import { liveCatalogDiskKey } from "@/lib/xtream-catalog-disk-cache";
 import type { TvRegion } from "@/lib/geo-continent";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
@@ -74,9 +78,9 @@ export function clearTrendingOnTvResponseCacheForTests(): void {
 function collectRegionalStreams(
   creds: XtreamCredentials,
   tvRegion: TvRegion,
-  bundle: Awaited<ReturnType<typeof getCachedLiveCatalogEntry>>["bundle"],
-  index: Awaited<ReturnType<typeof getCachedLiveCatalogEntry>>["index"],
-  streamById: Awaited<ReturnType<typeof getCachedLiveCatalogEntry>>["streamById"],
+  bundle: LiveCatalogCacheEntry["bundle"],
+  index: LiveCatalogCacheEntry["index"],
+  streamSource: LiveCatalogCacheEntry,
   scope: TrendingScopeOpts
 ): LiveStream[] {
   const categoryRows = bundle.categories.map((c) => ({
@@ -90,7 +94,7 @@ function collectRegionalStreams(
       tvRegion,
       bundle,
       index,
-      streamById,
+      streamSource,
       LIVE_TRENDING_ON_TV_MAX_SCAN,
       {
         maxCategories: MAX_CATEGORIES_SAMPLE,
@@ -133,9 +137,9 @@ function collectRegionalStreams(
 
   for (const cat of categories.slice(0, MAX_CATEGORIES_SAMPLE)) {
     const catId = String(cat.category_id);
-    const ids = lookupStreamIdsForCategory(index, catId) ?? [];
-    const streams = materializeStreamIds(
-      streamById,
+    const ids = streamIdsForCatalogCategory(streamSource, catId);
+    const streams = materializeLiveCatalogStreams(
+      streamSource,
       ids,
       CHANNELS_PER_CATEGORY
     );
@@ -295,7 +299,9 @@ export async function buildTrendingOnTvForAccount(
     };
   }
 
-  const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
+  const entry = await getCachedLiveCatalogEntry(creds);
+  const { bundle, index } = entry;
+  const streamById = catalogStreamLookup(entry);
   const categoryRows = bundle.categories.map((c) => ({
     category_id: c.category_id,
     category_name: c.category_name,
@@ -318,12 +324,12 @@ export async function buildTrendingOnTvForAccount(
     tvRegion,
     bundle,
     index,
-    streamById,
+    entry,
     scope
   );
 
   if (channels.length === 0 && tvRegion !== "All") {
-    channels = collectRegionalStreams(creds, "All", bundle, index, streamById, scope);
+    channels = collectRegionalStreams(creds, "All", bundle, index, entry, scope);
   }
 
   channels = mergeChannelsWithHints(

@@ -5,14 +5,14 @@ import {
   SessionCookieEncodeError,
   sessionCookieOptions,
 } from "@/lib/auth-session-cookie";
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import { normalizeIptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Current Xtream session (HttpOnly cookie — works when localStorage is blocked). */
+/** Current IPTV session (HttpOnly cookie — works when localStorage is blocked). */
 export async function GET() {
   const jar = await cookies();
   const raw = jar.get(SESSION_COOKIE_NAME)?.value;
@@ -23,7 +23,7 @@ export async function GET() {
   return NextResponse.json({ creds });
 }
 
-/** Save Xtream cookie after login succeeds (guest or after picking a saved provider). */
+/** Save IPTV cookie after login succeeds (guest or after picking a saved provider). */
 export async function POST(req: NextRequest) {
   let body: unknown;
   try {
@@ -31,13 +31,10 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const creds = (body as { creds?: XtreamCredentials }).creds;
-  if (
-    !creds ||
-    typeof creds.server !== "string" ||
-    typeof creds.username !== "string" ||
-    typeof creds.password !== "string"
-  ) {
+  const creds = normalizeIptvPlaylistCredentials(
+    (body as { creds?: unknown }).creds
+  );
+  if (!creds) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 400 });
   }
 
@@ -59,7 +56,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Clear Xtream HttpOnly cookie (NextAuth sign-out is separate). */
+/** Clear IPTV HttpOnly cookie (NextAuth sign-out is separate). */
 export async function DELETE(req: NextRequest) {
   const res = NextResponse.json({ ok: true });
   res.cookies.set(SESSION_COOKIE_NAME, "", {

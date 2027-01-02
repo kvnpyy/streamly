@@ -3,15 +3,8 @@ import { catalogKeys, CATALOG_STALE_MS } from "@/lib/catalog-queries";
 import { parseSlimCatalogResponse, type SlimVodCatalog } from "@/lib/slim-vod-catalog";
 import type { VodCatalogBundle } from "@/lib/vod-catalog-bundle";
 import type { XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { UseQueryOptions } from "@tanstack/react-query";
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 async function fetchSlimVodCatalog(
   creds: XtreamCredentials,

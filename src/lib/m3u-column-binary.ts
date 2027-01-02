@@ -1,0 +1,274 @@
+import type { Category } from "@/lib/xtream-types";
+import type { M3uCatalogColumnsV1 } from "@/lib/m3u-compact-catalog";
+
+const MAGIC = 0x4d525453; // "STRM" LE
+const VERSION = 2;
+const HEADER_BASE = 16;
+
+export function m3uColumnStoreByteLength(columns: M3uCatalogColumnsV1): number {
+  return columns.store.length;
+}
+
+function writeString(buf: Buffer, off: number, s: string): number {
+  const b = Buffer.from(s, "utf8");
+  buf.writeUInt16LE(b.length, off);
+  b.copy(buf, off + 2);
+  return off + 2 + b.length;
+}
+
+function readString(buf: Buffer, off: number): { value: string; next: number } {
+  const len = buf.readUInt16LE(off);
+  const start = off + 2;
+  return {
+    value: buf.subarray(start, start + len).toString("utf8"),
+    next: start + len,
+  };
+}
+
+function writeCategory(buf: Buffer, off: number, c: Category): number {
+  const id = Buffer.from(String(c.category_id), "utf8");
+  const name = Buffer.from(String(c.category_name), "utf8");
+  buf.writeUInt8(id.length, off);
+  id.copy(buf, off + 1);
+  buf.writeUInt16LE(name.length, off + 1 + id.length);
+  name.copy(buf, off + 3 + id.length);
+  return off + 3 + id.length + name.length;
+}
+
+function readCategory(buf: Buffer, off: number): { value: Category; next: number } {
+  const idLen = buf.readUInt8(off);
+  const idStart = off + 1;
+  const id = buf.subarray(idStart, idStart + idLen).toString("utf8");
+  const nameLen = buf.readUInt16LE(idStart + idLen);
+  const nameStart = idStart + idLen + 2;
+  const category_name = buf
+    .subarray(nameStart, nameStart + nameLen)
+    .toString("utf8");
+  return {
+    value: { category_id: id, category_name, parent_id: 0 },
+    next: nameStart + nameLen,
+  };
+}
+
+/** Encode catalog columns + metadata into one file buffer (single allocation). */
+export function encodeM3uCatalogDiskFile(
+  columns: M3uCatalogColumnsV1,
+  expiresAt: number,
+  countByCategoryId: Record<string, number>
+): Buffer {
+  const icons = columns.icons;
+  const categories = columns.categories;
+  let metaLen = HEADER_BASE + 8;
+  const prefixBuf = Buffer.from(columns.m3uStreamUrlPrefix, "utf8");
+  metaLen += 4 + prefixBuf.length;
+  metaLen += 4;
+  for (const ic of icons) metaLen += 2 + Buffer.byteLength(ic, "utf8");
+  metaLen += 4;
+  for (const c of categories) {
+    metaLen +=
+      1 +
+      Buffer.byteLength(String(c.category_id), "utf8") +
+      2 +
+      Buffer.byteLength(String(c.category_name), "utf8");
+  }
+  metaLen += 4 + Object.keys(countByCategoryId).length * (2 + 2 + 4);
+  metaLen = align4(metaLen + 4) + columns.store.length;
+
+  const store = columns.store;
+  const out = Buffer.alloc(metaLen);
+  let o = 0;
+  out.writeUInt32LE(MAGIC, o);
+  o += 4;
+  out.writeUInt8(VERSION, o);
+  o += 1;
+  o += 3;
+  out.writeDoubleLE(expiresAt, o);
+  o += 8;
+  out.writeUInt32LE(prefixBuf.length, o);
+  o += 4;
+  prefixBuf.copy(out, o);
+  o += prefixBuf.length;
+
+  out.writeUInt32LE(icons.length, o);
+  o += 4;
+  for (const ic of icons) o = writeString(out, o, ic);
+
+  out.writeUInt32LE(categories.length, o);
+  o += 4;
+  for (const c of categories) o = writeCategory(out, o, c);
+
+  const countKeys = Object.keys(countByCategoryId);
+  out.writeUInt32LE(countKeys.length, o);
+  o += 4;
+  for (const k of countKeys) {
+    o = writeString(out, o, k);
+    out.writeUInt32LE(countByCategoryId[k] ?? 0, o);
+    o += 4;
+  }
+
+  while (o % 4 !== 0) {
+    out.writeUInt8(0, o);
+    o += 1;
+  }
+  out.writeUInt32LE(store.length, o);
+  o += 4;
+  store.copy(out, o);
+  return out;
+}
+
+export function decodeM3uCatalogDiskFile(
+  file: Buffer,
+  nowMs = Date.now(),
+  opts?: { allowStale?: boolean }
+): { columns: M3uCatalogColumnsV1; countByCategoryId: Record<string, number> } | null {
+  if (file.length < HEADER_BASE + 4) return null;
+  if (file.readUInt32LE(0) !== MAGIC) return null;
+  if (file.readUInt8(4) !== VERSION) return null;
+  const expiresAt = file.readDoubleLE(8);
+  if (expiresAt <= nowMs && !opts?.allowStale) return null;
+
+  let o = HEADER_BASE;
+  const prefixLen = file.readUInt32LE(o);
+  o += 4;
+  const m3uStreamUrlPrefix = file.subarray(o, o + prefixLen).toString("utf8");
+  o += prefixLen;
+
+  const iconCount = file.readUInt32LE(o);
+  o += 4;
+  const icons: string[] = [];
+  for (let i = 0; i < iconCount; i++) {
+    const hit = readString(file, o);
+    icons.push(hit.value);
+    o = hit.next;
+  }
+
+  const catCount = file.readUInt32LE(o);
+  o += 4;
+  const categories: Category[] = [];
+  for (let i = 0; i < catCount; i++) {
+    const hit = readCategory(file, o);
+    categories.push(hit.value);
+    o = hit.next;
+  }
+
+  const mapCount = file.readUInt32LE(o);
+  o += 4;
+  const countByCategoryId: Record<string, number> = {};
+  for (let i = 0; i < mapCount; i++) {
+    const key = readString(file, o);
+    o = key.next;
+    countByCategoryId[key.value] = file.readUInt32LE(o);
+    o += 4;
+  }
+
+  while (o % 4 !== 0) o += 1;
+  const storeLen = file.readUInt32LE(o);
+  o += 4;
+  if (o + storeLen > file.length) return null;
+  const store = file.subarray(o, o + storeLen);
+
+  const columns = attachColumnStoreViews({
+    v: 2,
+    m3uStreamUrlPrefix,
+    categories,
+    countByCategoryId,
+    icons,
+    store,
+  });
+  return { columns, countByCategoryId };
+}
+
+/** Build typed-array views from a packed {@link store} layout. */
+export function attachColumnStoreViews(
+  base: Omit<
+    M3uCatalogColumnsV1,
+    "names" | "paths" | "nameOff" | "pathOff" | "cat" | "icon"
+  >
+): M3uCatalogColumnsV1 {
+  const store = base.store;
+  const layout = m3uColumnStoreLayout(store);
+  const { n, namesStart, namesLen, pathsStart, pathsLen, offStart, catStart } =
+    layout;
+  const iconStart = catStart + n * 2;
+
+  return {
+    ...base,
+    v: 2,
+    names: store.subarray(namesStart, namesStart + namesLen),
+    paths: store.subarray(pathsStart, pathsStart + pathsLen),
+    nameOff: new Uint32Array(
+      store.buffer,
+      store.byteOffset + offStart,
+      n + 1
+    ),
+    pathOff: new Uint32Array(
+      store.buffer,
+      store.byteOffset + offStart + (n + 1) * 4,
+      n + 1
+    ),
+    cat: new Uint16Array(store.buffer, store.byteOffset + catStart, n),
+    icon: new Uint16Array(store.buffer, store.byteOffset + iconStart, n),
+  };
+}
+
+function align4(n: number): number {
+  return (n + 3) & ~3;
+}
+
+/** Pack stream columns into a single Buffer (layout header + blob + typed arrays). */
+export function packM3uColumnStore(opts: {
+  names: Uint8Array;
+  paths: Uint8Array;
+  nameOff: Uint32Array;
+  pathOff: Uint32Array;
+  cat: Uint16Array;
+  icon: Uint16Array;
+}): Buffer {
+  const n = opts.cat.length;
+  const namesLen = opts.names.length;
+  const pathsLen = opts.paths.length;
+  const namesStart = 12;
+  const pathsStart = align4(namesStart + namesLen);
+  const offStart = align4(pathsStart + pathsLen);
+  const catStart = offStart + (n + 1) * 4 + (n + 1) * 4;
+  const storeLen = catStart + n * 4;
+  const store = Buffer.alloc(storeLen);
+  store.writeUInt32LE(n, 0);
+  store.writeUInt32LE(namesLen, 4);
+  store.writeUInt32LE(pathsLen, 8);
+  store.set(opts.names, namesStart);
+  store.set(opts.paths, pathsStart);
+  let o = offStart;
+  for (let i = 0; i <= n; i++) {
+    store.writeUInt32LE(opts.nameOff[i]!, o);
+    o += 4;
+  }
+  for (let i = 0; i <= n; i++) {
+    store.writeUInt32LE(opts.pathOff[i]!, o);
+    o += 4;
+  }
+  for (let i = 0; i < n; i++) store.writeUInt16LE(opts.cat[i]!, catStart + i * 2);
+  for (let i = 0; i < n; i++) {
+    store.writeUInt16LE(opts.icon[i]!, catStart + n * 2 + i * 2);
+  }
+  return store;
+}
+
+export function m3uColumnStoreLayout(store: Buffer): {
+  n: number;
+  namesStart: number;
+  namesLen: number;
+  pathsStart: number;
+  pathsLen: number;
+  offStart: number;
+  catStart: number;
+} {
+  const n = store.readUInt32LE(0);
+  const namesLen = store.readUInt32LE(4);
+  const pathsLen = store.readUInt32LE(8);
+  const namesStart = 12;
+  const pathsStart = align4(namesStart + namesLen);
+  const offStart = align4(pathsStart + pathsLen);
+  const catStart = offStart + (n + 1) * 4 + (n + 1) * 4;
+  return { n, namesStart, namesLen, pathsStart, pathsLen, offStart, catStart };
+}

@@ -13,7 +13,11 @@ import {
 } from "../src/lib/geo-continent";
 import { categoryPassesRegionGate } from "../src/lib/live-category-shelf";
 import { getShelfCategoriesForRegion } from "../src/lib/live-catalog-shelf-category-cache";
-import { getCachedLiveCatalogEntry } from "../src/lib/live-catalog-server-cache";
+import {
+  catalogStreamLookup,
+  getCachedLiveCatalogEntry,
+  liveCatalogBundleView,
+} from "../src/lib/live-catalog-server-cache";
 import { materializeStreamIds } from "../src/lib/live-catalog-stream-map";
 import { lookupStreamIdsForCategory } from "../src/lib/live-stream-index";
 import { liveCatalogDiskKey } from "../src/lib/xtream-catalog-disk-cache";
@@ -64,7 +68,10 @@ async function main() {
     process.exit(1);
   }
 
-  const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
+  const entry = await getCachedLiveCatalogEntry(creds);
+  const bundle = liveCatalogBundleView(entry);
+  const { index } = entry;
+  const streamById = catalogStreamLookup(entry);
   const counts = bundle.countByCategoryId ?? {};
   const diskKey = liveCatalogDiskKey(creds);
   const filtered = getShelfCategoriesForRegion(

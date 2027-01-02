@@ -1,4 +1,7 @@
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import {
+  type IptvPlaylistCredentials,
+  normalizeIptvPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
 import type { NextRequest, NextResponse } from "next/server";
 import {
   createCipheriv,
@@ -95,29 +98,17 @@ function decryptAes256Gcm(b64urlPayload: string, key: Buffer): string | null {
 
 export function parseCredentialsFromSessionJson(
   jsonText: string
-): XtreamCredentials | null {
+): IptvPlaylistCredentials | null {
   try {
-    const o = JSON.parse(jsonText) as { creds?: XtreamCredentials };
-    const c = o.creds;
-    if (
-      c &&
-      typeof c.server === "string" &&
-      typeof c.username === "string" &&
-      typeof c.password === "string"
-    ) {
-      return {
-        server: c.server.trim(),
-        username: c.username.trim(),
-        password: c.password,
-      };
-    }
+    const o = JSON.parse(jsonText) as { creds?: unknown };
+    return normalizeIptvPlaylistCredentials(o.creds);
   } catch {
     /* noop */
   }
   return null;
 }
 
-function decodeLegacyPlainCookie(raw: string): XtreamCredentials | null {
+function decodeLegacyPlainCookie(raw: string): IptvPlaylistCredentials | null {
   try {
     const json = Buffer.from(raw, "base64url").toString("utf8");
     return parseCredentialsFromSessionJson(json);
@@ -128,13 +119,12 @@ function decodeLegacyPlainCookie(raw: string): XtreamCredentials | null {
 
 /** Plain base64url JSON — migration only; prefer encrypted v2 for new cookies */
 export function encodeLegacyPlainSessionCookie(
-  creds: XtreamCredentials
+  creds: IptvPlaylistCredentials
 ): string {
-  const trimmed: XtreamCredentials = {
-    server: creds.server.trim(),
-    username: creds.username.trim(),
-    password: creds.password,
-  };
+  const trimmed = normalizeIptvPlaylistCredentials(creds);
+  if (!trimmed) {
+    throw new SessionCookieEncodeError("Invalid credentials.");
+  }
   return Buffer.from(JSON.stringify({ creds: trimmed }), "utf8").toString(
     "base64url"
   );
@@ -163,16 +153,19 @@ export function decodeEncryptedJson(raw: string): unknown | null {
   }
 }
 
-export function encodeSessionCookiePayload(creds: XtreamCredentials): string {
-  const trimmed: XtreamCredentials = {
-    server: creds.server.trim(),
-    username: creds.username.trim(),
-    password: creds.password,
-  };
+export function encodeSessionCookiePayload(
+  creds: IptvPlaylistCredentials
+): string {
+  const trimmed = normalizeIptvPlaylistCredentials(creds);
+  if (!trimmed) {
+    throw new SessionCookieEncodeError("Invalid credentials.");
+  }
   return encodeEncryptedJson({ creds: trimmed });
 }
 
-export function decodeSessionCookiePayload(raw: string): XtreamCredentials | null {
+export function decodeSessionCookiePayload(
+  raw: string
+): IptvPlaylistCredentials | null {
   if (!raw || raw.length < 4) return null;
   if (raw.startsWith(SESSION_COOKIE_V2_PREFIX)) {
     const parsed = decodeEncryptedJson(raw);
@@ -198,7 +191,7 @@ export function sessionCookieOptions(req: NextRequest) {
 export function attachSessionCookie(
   res: NextResponse,
   req: NextRequest,
-  creds: XtreamCredentials
+  creds: IptvPlaylistCredentials
 ): void {
   const encoded = encodeSessionCookiePayload(creds);
   res.cookies.set(SESSION_COOKIE_NAME, encoded, sessionCookieOptions(req));

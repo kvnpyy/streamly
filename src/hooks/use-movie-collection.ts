@@ -6,6 +6,7 @@ import {
   type MatchedCollectionPart,
   type MovieCollectionResponse,
 } from "@/lib/movie-collection";
+import { iptvCatalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { useQuery } from "@tanstack/react-query";
 
@@ -37,11 +38,7 @@ async function fetchMovieCollection(
   if (params.streamId) url.searchParams.set("streamId", String(params.streamId));
   if (params.safe) url.searchParams.set("safe", "1");
   const res = await fetch(url.toString(), {
-    headers: {
-      "x-iptv-server": creds.server,
-      "x-iptv-username": creds.username,
-      "x-iptv-password": creds.password,
-    },
+    headers: iptvCatalogHeaders(creds),
     signal,
   });
   if (!res.ok) return { collectionName: null, parts: [] };

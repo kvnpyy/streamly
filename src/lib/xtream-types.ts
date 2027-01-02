@@ -1,8 +1,7 @@
-export type XtreamCredentials = {
-  server: string;
-  username: string;
-  password: string;
-};
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
+
+/** Active playlist session (Xtream login or plain M3U URL). */
+export type XtreamCredentials = IptvPlaylistCredentials;
 
 export type UserInfo = {
   username: string;

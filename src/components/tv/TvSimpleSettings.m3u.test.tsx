@@ -119,7 +119,7 @@ describe("TvSimpleSettings add playlist M3U", () => {
     await openAddPlaylist();
     fireEvent.click(screen.getByRole("tab", { name: /m3u link/i }));
     fireEvent.change(screen.getByPlaceholderText(/get\.php/i), {
-      target: { value: "http://example.test/bad.m3u" },
+      target: { value: "not-a-valid-url" },
     });
     fireEvent.click(screen.getByRole("button", { name: /save & use playlist/i }));
     await waitFor(() => {

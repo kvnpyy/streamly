@@ -44,6 +44,8 @@ describe("readIptvCredsFromRequest", () => {
       })
     );
     expect(creds).toEqual({
+      kind: "xtream",
+      playlistUrl: "",
       server: "http://panel.example.com",
       username: "user",
       password: "",

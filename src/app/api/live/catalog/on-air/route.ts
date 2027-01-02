@@ -3,7 +3,10 @@ import {
   listFreshServerEpgTitles,
 } from "@/lib/epg-server-title-cache";
 import { parseTvRegion } from "@/lib/geo-continent";
-import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
+import {
+  catalogStreamLookup,
+  getCachedLiveCatalogEntry,
+} from "@/lib/live-catalog-server-cache";
 import { streamsInScope } from "@/lib/live-catalog-search-server";
 import { getOnAirGuide } from "@/lib/on-air-guide-server";
 import { searchOnAirGuide } from "@/lib/on-air-guide";
@@ -45,19 +48,20 @@ export async function GET(req: NextRequest) {
       : undefined;
 
   try {
-    const [{ bundle, index, streamById }] = await Promise.all([
+    const [entry] = await Promise.all([
       getCachedLiveCatalogEntry(creds),
       hydrateServerEpgCache(creds),
     ]);
+    const { bundle, index } = entry;
     const inScope = streamsInScope(
       bundle,
       index,
-      streamById,
+      entry,
       categoryId,
       tvRegion,
       allowedCategoryIds
     );
-    const guide = await getOnAirGuide(creds, bundle.streams ?? []);
+    const guide = await getOnAirGuide(creds, inScope);
     const categoryNameById = new Map(
       (bundle.categories ?? []).map((c) => [
         String(c.category_id),
@@ -67,7 +71,7 @@ export async function GET(req: NextRequest) {
     const hits = searchOnAirGuide(guide, {
       q,
       nowSec: Math.floor(Date.now() / 1000),
-      streamById,
+      streamById: catalogStreamLookup(entry),
       allowedIds: new Set(inScope.map((s) => s.stream_id)),
       hideAdult,
       categoryNameById,

@@ -1,5 +1,5 @@
 import { trackPlaylistAdded } from "@/lib/analytics";
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { providerLabelFromCreds } from "@/lib/provider-account-label";
 import { pollStreamSession } from "@/lib/poll-stream-session";
 import { usePrefs } from "@/store/preferences";
@@ -10,7 +10,7 @@ import { usePrefs } from "@/store/preferences";
  * from session bootstrap (stale device cookies must not overwrite server creds).
  */
 export async function persistIptvAfterBrowserLogin(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   opts?: { playlistType?: "xtream" | "m3u" }
 ): Promise<void> {
   const origin = window.location.origin;

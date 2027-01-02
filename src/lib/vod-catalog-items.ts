@@ -5,6 +5,7 @@ import {
   VOD_ITEMS_MAX_LIMIT,
   type VodItemsPage,
 } from "@/lib/vod-catalog-items-server";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import type { VodStream } from "@/lib/xtream-types";
 import type { UseQueryOptions } from "@tanstack/react-query";
@@ -20,14 +21,6 @@ export type VodItemsQueryParams = {
   lang?: string;
   streamIds?: number[];
 };
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 export async function fetchVodItemsPage(
   creds: XtreamCredentials,

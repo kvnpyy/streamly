@@ -9,6 +9,12 @@ import {
 import type { LiveStream } from "@/lib/xtream-types";
 import { looksAdult } from "@/lib/utils";
 import type { LiveCatalogBundle } from "@/lib/xtream";
+import {
+  lookupM3uStreamIdsForCategory,
+  materializeM3uLiveStream,
+  m3uCatalogStreamCount,
+  type M3uCatalogColumnsV1,
+} from "@/lib/m3u-compact-catalog";
 
 export const LIVE_SEARCH_MATCH_LIMIT = 96;
 export const LIVE_SEARCH_SCAN_POOL_LIMIT = 480;
@@ -89,21 +95,42 @@ function streamInScope(
   return filterStreamsForTvRegion([stream], tvRegion, catName).length > 0;
 }
 
+export type CatalogStreamSource = {
+  streamById: Map<number, LiveStream> | null;
+  m3uColumns: M3uCatalogColumnsV1 | null;
+  bundle: LiveCatalogBundle;
+};
+
+function lookupCatalogStream(
+  source: CatalogStreamSource,
+  streamId: number
+): LiveStream | undefined {
+  if (source.m3uColumns) {
+    return materializeM3uLiveStream(source.m3uColumns, streamId) ?? undefined;
+  }
+  return source.streamById?.get(streamId);
+}
+
 export function streamsInScope(
   bundle: LiveCatalogBundle,
   index: Record<string, number[]>,
-  streamById: Map<number, LiveStream>,
+  streamSource: CatalogStreamSource | Map<number, LiveStream>,
   categoryId: string | "all",
   tvRegion: TvRegion,
   allowedCategoryIds?: ReadonlySet<string>
 ): LiveStream[] {
+  const source: CatalogStreamSource = streamSource instanceof Map
+    ? { streamById: streamSource, m3uColumns: null, bundle }
+    : streamSource;
   const catNames = categoryNameById(bundle.categories);
 
   if (categoryId !== "all") {
-    const ids = lookupStreamIdsForCategory(index, String(categoryId)) ?? [];
+    const ids = source.m3uColumns
+      ? lookupM3uStreamIdsForCategory(source.m3uColumns, String(categoryId))
+      : (lookupStreamIdsForCategory(index, String(categoryId)) ?? []);
     const out: LiveStream[] = [];
     for (const id of ids) {
-      const s = streamById.get(id);
+      const s = lookupCatalogStream(source, id);
       if (!s) continue;
       if (!streamInScope(s, categoryId, tvRegion, catNames)) continue;
       out.push(s);
@@ -111,16 +138,21 @@ export function streamsInScope(
     return out;
   }
 
-  if (tvRegion !== "All" && index && Object.keys(index).length > 0) {
+  if (
+    tvRegion !== "All" &&
+    (source.m3uColumns || (index && Object.keys(index).length > 0))
+  ) {
     const out: LiveStream[] = [];
     const seen = new Set<number>();
     for (const cat of bundle.categories ?? []) {
       const catId = String(cat.category_id);
       if (allowedCategoryIds && !allowedCategoryIds.has(catId)) continue;
-      const ids = lookupStreamIdsForCategory(index, catId) ?? [];
+      const ids = source.m3uColumns
+        ? lookupM3uStreamIdsForCategory(source.m3uColumns, catId)
+        : (lookupStreamIdsForCategory(index, catId) ?? []);
       for (const id of ids) {
         if (seen.has(id)) continue;
-        const s = streamById.get(id);
+        const s = lookupCatalogStream(source, id);
         if (!s) continue;
         if (!streamInScope(s, "all", tvRegion, catNames)) continue;
         seen.add(id);
@@ -130,9 +162,40 @@ export function streamsInScope(
     return out;
   }
 
-  const everything = bundle.streams ?? [];
-  if (!allowedCategoryIds) return everything;
-  return everything.filter((s) => allowedCategoryIds.has(String(s.category_id)));
+  if (bundle.streams.length > 0) {
+    const everything = bundle.streams;
+    if (!allowedCategoryIds) return everything;
+    return everything.filter((s) =>
+      allowedCategoryIds.has(String(s.category_id))
+    );
+  }
+
+  const out: LiveStream[] = [];
+  if (source.m3uColumns) {
+    const n = m3uCatalogStreamCount(source.m3uColumns);
+    for (let i = 0; i < n; i++) {
+      const id = i + 1;
+      const s = lookupCatalogStream(source, id);
+      if (!s) continue;
+      if (allowedCategoryIds && !allowedCategoryIds.has(String(s.category_id))) {
+        continue;
+      }
+      out.push(s);
+    }
+    return out;
+  }
+  for (const ids of Object.values(index)) {
+    if (!ids?.length) continue;
+    for (const id of ids) {
+      const s = lookupCatalogStream(source, id);
+      if (!s) continue;
+      if (allowedCategoryIds && !allowedCategoryIds.has(String(s.category_id))) {
+        continue;
+      }
+      out.push(s);
+    }
+  }
+  return out;
 }
 
 /**
@@ -142,7 +205,7 @@ export function streamsInScope(
 export function searchLiveCatalog(
   bundle: LiveCatalogBundle,
   index: Record<string, number[]>,
-  streamById: Map<number, LiveStream>,
+  streamSource: CatalogStreamSource | Map<number, LiveStream>,
   opts: LiveCatalogSearchOpts
 ): LiveCatalogSearchResult {
   const needle = normalizeSearchText(opts.q);
@@ -162,7 +225,7 @@ export function searchLiveCatalog(
   const inScope = streamsInScope(
     bundle,
     index,
-    streamById,
+    streamSource,
     categoryId,
     tvRegion,
     opts.allowedCategoryIds

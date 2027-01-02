@@ -1,3 +1,4 @@
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { buildDirectSourceProxyUrl, buildStreamUrl } from "@/lib/xtream";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import { looksLikeHtmlContentType } from "@/lib/vod-stream-probe-server";
@@ -202,6 +203,9 @@ export async function resolveBestVodPlayTarget(
   streamId: number,
   opts?: ResolveVodPlayTargetOpts
 ): Promise<{ proxyUrl: string; containerExt: string }> {
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    return { proxyUrl: buildDirectSourceProxyUrl(""), containerExt: "mp4" };
+  }
   let ds = opts?.directSource?.trim();
   if (ds?.startsWith("//")) ds = `https:${ds}`;
   if (ds && /^https?:\/\//i.test(ds)) {

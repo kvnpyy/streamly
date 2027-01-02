@@ -6,6 +6,7 @@ import { resolveMoviePlayerSourceFromRecent } from "@/lib/continue-watching";
 import { resolveMoviePlayUrl } from "@/lib/vod-format-probe";
 import type { SeriesItem, VodStream } from "@/lib/xtream-types";
 import { parsePositiveRouteId } from "@/lib/utils";
+import { asXtreamPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { useAuth } from "@/store/auth";
 import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/preferences";
@@ -26,10 +27,11 @@ export function useCatalogPlay() {
           >
         > & { tmdbId?: string }
     ) => {
-      if (!creds) return;
+      const xtreamCreds = asXtreamPlaylistCredentials(creds);
+      if (!xtreamCreds) return;
       const mid = parsePositiveRouteId(m.stream_id);
       if (mid == null) return;
-      const { proxyUrl, containerExt } = await resolveMoviePlayUrl(creds, {
+      const { proxyUrl, containerExt } = await resolveMoviePlayUrl(xtreamCreds, {
         stream_id: mid,
         container_extension: m.container_extension,
         direct_source: m.direct_source,
@@ -87,9 +89,10 @@ export function useCatalogPlay() {
           ...item,
           onClick: () => {
             void (async () => {
-              if (!creds) return;
+              const xtreamCreds = asXtreamPlaylistCredentials(creds);
+              if (!xtreamCreds) return;
               play(
-                await resolveMoviePlayerSourceFromRecent(creds, {
+                await resolveMoviePlayerSourceFromRecent(xtreamCreds, {
                   kind: "movie",
                   id: item.id,
                   name: item.title,

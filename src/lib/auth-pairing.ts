@@ -14,12 +14,15 @@ import {
   encodeEncryptedJson,
   parseCredentialsFromSessionJson,
 } from "@/lib/auth-session-cookie";
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import {
+  type IptvPlaylistCredentials,
+  normalizeIptvPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
 import { randomInt } from "node:crypto";
 import { asc, count, eq, lt } from "drizzle-orm";
 
 export type PairPayload = {
-  creds: XtreamCredentials;
+  creds: IptvPlaylistCredentials;
   /** Present when the issuer was signed into a Streamly account. */
   streamUserId?: string;
 };
@@ -31,12 +34,12 @@ const MAX_ENTRIES = 400;
 const REDEEM_WINDOW_MS = 15 * 60 * 1000;
 const REDEEM_MAX_PER_WINDOW = 24;
 
-function trimCreds(creds: XtreamCredentials): XtreamCredentials {
-  return {
-    server: creds.server.trim(),
-    username: creds.username.trim(),
-    password: creds.password,
-  };
+function trimCreds(creds: IptvPlaylistCredentials): IptvPlaylistCredentials {
+  const normalized = normalizeIptvPlaylistCredentials(creds);
+  if (!normalized) {
+    throw new Error("invalid pair creds");
+  }
+  return normalized;
 }
 
 export function encodePairPayload(payload: PairPayload): string {
@@ -100,7 +103,7 @@ export type IssuePairCodeOptions = {
 
 /** Returns a 6-digit PIN string. */
 export async function issuePairCode(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   ttlOrOpts: number | IssuePairCodeOptions = PAIR_TTL_MS
 ): Promise<string> {
   const opts: IssuePairCodeOptions =

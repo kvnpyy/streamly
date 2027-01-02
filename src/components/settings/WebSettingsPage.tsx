@@ -20,6 +20,10 @@ import {
 } from "@/components/settings/settings-shared";
 import { feedbackFormUrlWithContext } from "@/lib/feedback-url";
 import {
+  iptvCredsSettingsServerLabel,
+  iptvCredsSettingsUsernameLabel,
+} from "@/lib/iptv-provider-creds";
+import {
   DEFAULT_SETTINGS_SECTION,
   parseSettingsSection,
   SETTINGS_NAV_ITEMS,
@@ -135,8 +139,12 @@ export function WebSettingsPage() {
               <li>Subscription ends: {summary.expires}</li>
             </ul>
             <ConnectionDetailsExpander
-              server={creds?.server || "—"}
-              username={creds?.username || "—"}
+              server={
+                creds ? iptvCredsSettingsServerLabel(creds) : "—"
+              }
+              username={
+                creds ? iptvCredsSettingsUsernameLabel(creds) : "—"
+              }
               status={account?.user_info.status || "—"}
               maxConnections={account?.user_info.max_connections || "—"}
               trial={account?.user_info.is_trial === "1" ? "Yes" : "No"}

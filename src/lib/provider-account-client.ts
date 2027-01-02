@@ -7,7 +7,8 @@ import {
   dedupeInflightJsonFetch,
 } from "@/lib/inflight-json-fetch";
 import { fetchIptvSessionCredsFromApi } from "@/lib/restore-saved-providers";
-import type { AuthResponse, XtreamCredentials } from "@/lib/xtream-types";
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
+import type { AuthResponse } from "@/lib/xtream-types";
 
 export type SavedProviderAccountRow = {
   id: string;
@@ -20,12 +21,20 @@ export type SavedProviderAccountsResult = {
   activeAccountId: string | null;
 };
 
-export type SavedProviderAccountDetail = {
-  id: string;
-  label: string;
-  server: string;
-  username: string;
-};
+export type SavedProviderAccountDetail =
+  | {
+      id: string;
+      label: string;
+      kind: "xtream";
+      server: string;
+      username: string;
+    }
+  | {
+      id: string;
+      label: string;
+      kind: "plain-m3u";
+      playlistUrl: string;
+    };
 
 const origin =
   typeof window !== "undefined" ? window.location.origin : "";
@@ -75,7 +84,7 @@ export async function updateSavedProviderAccount(
   id: string,
   body: {
     label?: string;
-    creds?: { server?: string; username?: string; password?: string };
+    creds?: IptvPlaylistCredentials | Record<string, unknown>;
   }
 ): Promise<void> {
   const r = await fetch(
@@ -99,7 +108,7 @@ export async function updateSavedProviderAccount(
  */
 export async function activateSavedProviderAccount(
   id: string
-): Promise<{ creds: XtreamCredentials; account: AuthResponse | null }> {
+): Promise<{ creds: IptvPlaylistCredentials; account: AuthResponse | null }> {
   const r = await fetch(
     `${origin}/api/provider-accounts/${encodeURIComponent(id)}/activate`,
     { method: "POST", credentials: "include" }

@@ -10,7 +10,7 @@ import {
 } from "@/lib/watch-state-sync";
 import { browseAccountKey } from "@/lib/browse-account-key";
 import type { Favorite, RecentItem } from "@/lib/prefs-item-types";
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-types";
 import { and, eq } from "drizzle-orm";
 import {
@@ -23,7 +23,7 @@ export type { SourcesHomePersonalPayload } from "@/lib/sources-home-personal-typ
 
 export async function loadSourcesHomePersonalPrefs(
   userId: string,
-  creds: XtreamCredentials | null | undefined
+  creds: IptvPlaylistCredentials | null | undefined
 ): Promise<SourcesHomePersonalPayload> {
   if (!creds) return { resolved: false };
   const accountKey = browseAccountKey(creds);

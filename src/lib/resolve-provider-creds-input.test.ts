@@ -16,10 +16,31 @@ describe("resolveProviderCredsInput", () => {
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.creds).toEqual({
+    expect(r.creds).toMatchObject({
+      kind: "xtream",
       server: "http://example.test",
       username: "demo",
       password: "secret",
+      playlistUrl: "",
+    });
+  });
+
+  it("accepts plain http M3U playlist URLs without credentials", () => {
+    const r = resolveProviderCredsInput({
+      mode: "m3u",
+      server: "",
+      username: "",
+      password: "",
+      m3uUrl: "http://example.test/playlist.m3u",
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.creds).toEqual({
+      kind: "plain-m3u",
+      server: "",
+      username: "",
+      password: "",
+      playlistUrl: "http://example.test/playlist.m3u",
     });
   });
 
@@ -29,7 +50,7 @@ describe("resolveProviderCredsInput", () => {
       server: "",
       username: "",
       password: "",
-      m3uUrl: "http://example.test/playlist.m3u",
+      m3uUrl: "not-a-url",
     });
     expect(r.ok).toBe(false);
     if (r.ok) return;
@@ -46,7 +67,10 @@ describe("resolveProviderCredsInput", () => {
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.creds.server).toBe("http://example.test:8080");
-    expect(r.creds.username).toBe("user");
+    expect(r.creds).toMatchObject({
+      kind: "xtream",
+      server: "http://example.test:8080",
+      username: "user",
+    });
   });
 });

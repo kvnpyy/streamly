@@ -5,6 +5,7 @@ import {
 import { getCachedSeriesCatalogEntry } from "@/lib/vod-catalog-server-cache";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,6 +37,15 @@ export async function GET(req: NextRequest) {
         .map((x) => Number(x.trim()))
         .filter((n) => Number.isFinite(n) && n > 0)
     : undefined;
+
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    return NextResponse.json({
+      items: [],
+      total: 0,
+      offset: Number.isFinite(offset) ? offset : 0,
+      limit: Number.isFinite(limit) ? limit : 0,
+    });
+  }
 
   try {
     const { bundle, seriesById } = await getCachedSeriesCatalogEntry(creds);

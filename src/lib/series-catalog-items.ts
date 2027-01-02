@@ -6,6 +6,7 @@ import {
   type SeriesItemsPage,
 } from "@/lib/vod-catalog-items-server";
 import type { XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { SeriesItem } from "@/lib/xtream-types";
 import type { UseQueryOptions } from "@tanstack/react-query";
 
@@ -20,14 +21,6 @@ export type SeriesItemsQueryParams = {
   lang?: string;
   streamIds?: number[];
 };
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 export async function fetchSeriesItemsPage(
   creds: XtreamCredentials,

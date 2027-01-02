@@ -1,11 +1,13 @@
 import { parseTvRegion } from "@/lib/geo-continent";
 import { filterStreamsForTvRegion } from "@/lib/live-category-shelf";
-import { getCachedLiveCatalogEntry } from "@/lib/live-catalog-server-cache";
-import { materializeStreamIds } from "@/lib/live-catalog-stream-map";
+import {
+  getCachedLiveCatalogEntry,
+  materializeCachedStreams,
+  streamIdsForCatalogAll,
+  streamIdsForCatalogCategory,
+} from "@/lib/live-catalog-server-cache";
 import { collectRegionalChannelSample } from "@/lib/live-regional-channel-sample";
-import { lookupStreamIdsForCategory } from "@/lib/live-stream-index";
 import { LIVE_GUIDE_MAX_CHANNELS, LIVE_LIST_MAX_CHANNELS } from "@/lib/live-guide-limits";
-import type { LiveStream } from "@/lib/xtream-types";
 import { NextRequest, NextResponse } from "next/server";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
 import {
@@ -17,23 +19,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_LIMIT = LIVE_LIST_MAX_CHANNELS;
-
-function idsForAll(
-  index: Record<string, number[]>,
-  limit: number,
-  allowed?: ReadonlySet<string>
-): number[] {
-  const out: number[] = [];
-  for (const [catId, ids] of Object.entries(index)) {
-    if (!ids?.length) continue;
-    if (allowed && !allowed.has(String(catId))) continue;
-    for (let i = 0; i < ids.length && out.length < limit; i++) {
-      out.push(ids[i]!);
-    }
-    if (out.length >= limit) break;
-  }
-  return out;
-}
 
 /**
  * Returns at most `limit` channel rows for one category (or explicit stream ids).
@@ -59,7 +44,10 @@ export async function GET(req: NextRequest) {
       : undefined;
 
   try {
-    const { bundle, index, streamById } = await getCachedLiveCatalogEntry(creds);
+    const entry = await getCachedLiveCatalogEntry(creds);
+    const { bundle, index } = entry;
+    const hasCategoryIndex =
+      index && Object.keys(index).length > 0;
 
     if (idsParam) {
       const ids = idsParam
@@ -67,30 +55,17 @@ export async function GET(req: NextRequest) {
         .map((x) => Number(x.trim()))
         .filter((n) => Number.isFinite(n) && n > 0);
       return NextResponse.json({
-        streams: materializeStreamIds(streamById, ids, limit),
+        streams: materializeCachedStreams(entry, ids, limit),
       });
     }
 
-    if (!index || !Object.keys(index).length) {
-      const cid = categoryId === "all" ? null : String(categoryId);
-      const out: LiveStream[] = [];
-      for (const s of bundle.streams) {
-        if (out.length >= limit) break;
-        if (cid === null || String(s.category_id) === cid) {
-          if (visible && !visible.has(String(s.category_id))) continue;
-          out.push(s);
-        }
-      }
-      return NextResponse.json({ streams: out });
-    }
-
-    if (categoryId === "all" && tvRegion !== "All") {
+    if (categoryId === "all" && tvRegion !== "All" && (hasCategoryIndex || entry.m3uColumns)) {
       const regional = collectRegionalChannelSample(
         creds,
         tvRegion,
         bundle,
         index,
-        streamById,
+        entry,
         limit,
         { allowedCategoryIds: visible }
       );
@@ -99,10 +74,10 @@ export async function GET(req: NextRequest) {
 
     const ids =
       categoryId === "all"
-        ? idsForAll(index, limit, visible)
-        : lookupStreamIdsForCategory(index, categoryId) ?? [];
+        ? streamIdsForCatalogAll(entry, limit, visible)
+        : streamIdsForCatalogCategory(entry, categoryId);
 
-    let streams = materializeStreamIds(streamById, ids, limit);
+    let streams = materializeCachedStreams(entry, ids, limit);
 
     if (categoryId !== "all" && tvRegion !== "All") {
       const categoryName =

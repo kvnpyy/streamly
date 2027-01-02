@@ -7,7 +7,11 @@ import {
   decodeSessionCookiePayload,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth-session-cookie";
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import {
+  type IptvPlaylistCredentials,
+  iptvPlaylistCredentialsEqual,
+  isPlainM3uPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
 import { isTvClassUserAgent } from "@/lib/tv-user-agent";
 import { verifyTurnstileToken } from "@/lib/turnstile-verify";
 
@@ -33,12 +37,17 @@ function passwordsEqual(a: string, b: string): boolean {
  */
 export function iptvSessionCookieMatchesRequestCreds(
   req: NextRequest,
-  headerCreds: XtreamCredentials
+  headerCreds: IptvPlaylistCredentials
 ): boolean {
   const raw = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!raw) return false;
   const fromCookie = decodeSessionCookiePayload(raw);
   if (!fromCookie) return false;
+
+  if (isPlainM3uPlaylistCredentials(headerCreds)) {
+    return iptvPlaylistCredentialsEqual(fromCookie, headerCreds);
+  }
+  if (isPlainM3uPlaylistCredentials(fromCookie)) return false;
 
   return (
     normalizeServer(fromCookie.server) === normalizeServer(headerCreds.server) &&
@@ -53,9 +62,12 @@ export function iptvSessionCookieMatchesRequestCreds(
  */
 export async function enforceXtreamAuthProbeCaptcha(
   req: NextRequest,
-  headerCreds: XtreamCredentials,
+  headerCreds: IptvPlaylistCredentials,
   action: string | null
 ): Promise<NextResponse | null> {
+  if (isPlainM3uPlaylistCredentials(headerCreds)) {
+    return null;
+  }
   const secretConfigured = Boolean(
     process.env.STREAM_TURNSTILE_SECRET_KEY?.trim()
   );

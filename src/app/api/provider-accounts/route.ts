@@ -14,9 +14,12 @@ import {
   encryptProviderCredentials,
   ProviderCryptoError,
 } from "@/lib/provider-account-crypto";
-import { authenticateXtreamPanel } from "@/lib/xtream-panel-auth";
+import {
+  iptvPlaylistCredentialsEqual,
+  normalizeIptvPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
+import { verifyIptvPlaylistCredentials } from "@/lib/iptv-playlist-server";
 import { recordIptvApiError } from "@/lib/iptv-api-error-metrics";
-import type { XtreamCredentials } from "@/lib/xtream-types";
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -65,7 +68,7 @@ async function requireStreamUserId(
   return uid;
 }
 
-/** Verify Xtream creds, encrypt at rest, save, and set playback cookie. */
+/** Verify playlist creds, encrypt at rest, save, and set playback cookie. */
 export async function POST(req: NextRequest) {
   const session = await auth();
   const uidOrRes = await requireStreamUserId(session?.user?.id);
@@ -80,49 +83,26 @@ export async function POST(req: NextRequest) {
   }
   const b = body as {
     label?: string;
-    creds?: XtreamCredentials;
+    creds?: unknown;
   };
-  const creds = b.creds;
+  const creds = normalizeIptvPlaylistCredentials(b.creds);
   const label =
     typeof b.label === "string" && b.label.trim()
       ? b.label.trim().slice(0, 120)
       : "IPTV provider";
 
-  if (
-    !creds ||
-    typeof creds.server !== "string" ||
-    typeof creds.username !== "string" ||
-    typeof creds.password !== "string"
-  ) {
+  if (!creds) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 400 });
   }
 
-  let accountResponse;
-  try {
-    accountResponse = await authenticateXtreamPanel(creds);
-  } catch {
+  const verified = await verifyIptvPlaylistCredentials(creds);
+  if (!verified.ok) {
     recordIptvApiError("provider_verify_failed");
-    return NextResponse.json(
-      { error: "Could not verify credentials with your IPTV server." },
-      { status: 502 }
-    );
+    const status = verified.error.includes("rejected") ? 401 : 502;
+    return NextResponse.json({ error: verified.error }, { status });
   }
+  const accountResponse = verified.account;
 
-  if (!accountResponse?.user_info || accountResponse.user_info.auth !== 1) {
-    return NextResponse.json(
-      {
-        error:
-          accountResponse?.user_info?.message ||
-          "Login rejected by IPTV server.",
-      },
-      { status: 401 }
-    );
-  }
-
-  const normalizedServer = creds.server.trim().toLowerCase().replace(/\/+$/, "");
-  const normalizedUsername = creds.username.trim().toLowerCase();
-
-  // Deduplicate: check if a row already exists for this server+username combo.
   const existingRows = await getDb()
     .select()
     .from(iptvProviderAccounts)
@@ -132,10 +112,7 @@ export async function POST(req: NextRequest) {
   for (const row of existingRows) {
     const decoded = decryptProviderCredentials(uid, row.id, row.payload);
     if (!decoded) continue;
-    if (
-      decoded.server.trim().toLowerCase().replace(/\/+$/, "") === normalizedServer &&
-      decoded.username.trim().toLowerCase() === normalizedUsername
-    ) {
+    if (iptvPlaylistCredentialsEqual(decoded, creds)) {
       existingId = row.id;
       break;
     }

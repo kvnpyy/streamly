@@ -1,19 +1,12 @@
 import { catalogKeys } from "@/lib/catalog-queries";
 import type { TvRegion } from "@/lib/geo-continent";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 
 export type ShelfPreviewPayload = {
   streams: LiveStream[];
   total: number;
 };
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 export async function fetchLiveShelfPreviews(
   creds: XtreamCredentials,

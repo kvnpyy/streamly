@@ -1,16 +1,20 @@
-import { tryParseM3uPortalUrl } from "@/lib/provider-account-label";
+import {
+  type IptvPlaylistCredentials,
+  normalizePlainM3uPlaylistUrl,
+  normalizeXtreamPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
+import {
+  tryParseM3uPortalUrl,
+  tryParsePlainM3uPlaylistUrl,
+} from "@/lib/provider-account-label";
 import { normalizeServer } from "@/lib/utils";
 
 export type ProviderCredsConnectMode = "xtream" | "m3u";
 
 export const M3U_PORTAL_URL_PARSE_ERROR =
-  "Could not parse M3U URL. It must include username and password params.";
+  "Enter a valid http(s) M3U playlist URL.";
 
-export type ResolvedProviderCreds = {
-  server: string;
-  username: string;
-  password: string;
-};
+export type ResolvedProviderCreds = IptvPlaylistCredentials;
 
 export function resolveProviderCredsInput(input: {
   mode: ProviderCredsConnectMode;
@@ -24,11 +28,28 @@ export function resolveProviderCredsInput(input: {
   const requirePassword = input.requirePassword !== false;
 
   if (input.mode === "m3u") {
-    const parsed = tryParseM3uPortalUrl(input.m3uUrl);
-    if (!parsed) {
-      return { ok: false, error: M3U_PORTAL_URL_PARSE_ERROR };
+    const portal = tryParseM3uPortalUrl(input.m3uUrl);
+    if (portal) {
+      return {
+        ok: true,
+        creds: normalizeXtreamPlaylistCredentials(portal),
+      };
     }
-    return { ok: true, creds: parsed };
+    const plain = tryParsePlainM3uPlaylistUrl(input.m3uUrl);
+    if (plain) {
+    const playlistUrl = normalizePlainM3uPlaylistUrl(plain.playlistUrl);
+    return {
+      ok: true,
+      creds: {
+        kind: "plain-m3u",
+        server: "",
+        username: "",
+        password: "",
+        playlistUrl,
+      },
+    };
+    }
+    return { ok: false, error: M3U_PORTAL_URL_PARSE_ERROR };
   }
 
   const server = normalizeServer(input.server);
@@ -45,6 +66,8 @@ export function resolveProviderCredsInput(input: {
     return { ok: false, error: "Username and password are required." };
   }
 
-  const creds: ResolvedProviderCreds = { server, username, password };
-  return { ok: true, creds };
+  return {
+    ok: true,
+    creds: normalizeXtreamPlaylistCredentials({ server, username, password }),
+  };
 }
