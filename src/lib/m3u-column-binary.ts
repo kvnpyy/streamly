@@ -2,7 +2,7 @@ import type { Category } from "@/lib/xtream-types";
 import type { M3uCatalogColumnsV1 } from "@/lib/m3u-compact-catalog";
 
 const MAGIC = 0x4d525453; // "STRM" LE
-const VERSION = 2;
+const VERSION = 3;
 const HEADER_BASE = 16;
 
 export function m3uColumnStoreByteLength(columns: M3uCatalogColumnsV1): number {
@@ -50,6 +50,25 @@ function readCategory(buf: Buffer, off: number): { value: Category; next: number
   };
 }
 
+function writeStringPool(buf: Buffer, off: number, pool: string[]): number {
+  buf.writeUInt32LE(pool.length, off);
+  off += 4;
+  for (const s of pool) off = writeString(buf, off, s);
+  return off;
+}
+
+function readStringPool(buf: Buffer, off: number): { pool: string[]; next: number } {
+  const n = buf.readUInt32LE(off);
+  off += 4;
+  const pool: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const hit = readString(buf, off);
+    pool.push(hit.value);
+    off = hit.next;
+  }
+  return { pool, next: off };
+}
+
 /** Encode catalog columns + metadata into one file buffer (single allocation). */
 export function encodeM3uCatalogDiskFile(
   columns: M3uCatalogColumnsV1,
@@ -57,12 +76,18 @@ export function encodeM3uCatalogDiskFile(
   countByCategoryId: Record<string, number>
 ): Buffer {
   const icons = columns.icons;
+  const tvgIds = columns.tvgIds ?? [""];
+  const tvgCountries = columns.tvgCountries ?? [""];
   const categories = columns.categories;
   let metaLen = HEADER_BASE + 8;
   const prefixBuf = Buffer.from(columns.m3uStreamUrlPrefix, "utf8");
   metaLen += 4 + prefixBuf.length;
   metaLen += 4;
   for (const ic of icons) metaLen += 2 + Buffer.byteLength(ic, "utf8");
+  metaLen += 4;
+  for (const s of tvgIds) metaLen += 2 + Buffer.byteLength(s, "utf8");
+  metaLen += 4;
+  for (const s of tvgCountries) metaLen += 2 + Buffer.byteLength(s, "utf8");
   metaLen += 4;
   for (const c of categories) {
     metaLen +=
@@ -89,9 +114,9 @@ export function encodeM3uCatalogDiskFile(
   prefixBuf.copy(out, o);
   o += prefixBuf.length;
 
-  out.writeUInt32LE(icons.length, o);
-  o += 4;
-  for (const ic of icons) o = writeString(out, o, ic);
+  o = writeStringPool(out, o, icons);
+  o = writeStringPool(out, o, tvgIds);
+  o = writeStringPool(out, o, tvgCountries);
 
   out.writeUInt32LE(categories.length, o);
   o += 4;
@@ -123,7 +148,8 @@ export function decodeM3uCatalogDiskFile(
 ): { columns: M3uCatalogColumnsV1; countByCategoryId: Record<string, number> } | null {
   if (file.length < HEADER_BASE + 4) return null;
   if (file.readUInt32LE(0) !== MAGIC) return null;
-  if (file.readUInt8(4) !== VERSION) return null;
+  const fileVer = file.readUInt8(4);
+  if (fileVer !== 2 && fileVer !== 3) return null;
   const expiresAt = file.readDoubleLE(8);
   if (expiresAt <= nowMs && !opts?.allowStale) return null;
 
@@ -133,13 +159,19 @@ export function decodeM3uCatalogDiskFile(
   const m3uStreamUrlPrefix = file.subarray(o, o + prefixLen).toString("utf8");
   o += prefixLen;
 
-  const iconCount = file.readUInt32LE(o);
-  o += 4;
-  const icons: string[] = [];
-  for (let i = 0; i < iconCount; i++) {
-    const hit = readString(file, o);
-    icons.push(hit.value);
-    o = hit.next;
+  const iconsHit = readStringPool(file, o);
+  o = iconsHit.next;
+  const icons = iconsHit.pool;
+
+  let tvgIds = [""];
+  let tvgCountries = [""];
+  if (fileVer >= 3) {
+    const tvgIdHit = readStringPool(file, o);
+    o = tvgIdHit.next;
+    tvgIds = tvgIdHit.pool.length ? tvgIdHit.pool : [""];
+    const tvgCountryHit = readStringPool(file, o);
+    o = tvgCountryHit.next;
+    tvgCountries = tvgCountryHit.pool.length ? tvgCountryHit.pool : [""];
   }
 
   const catCount = file.readUInt32LE(o);
@@ -173,6 +205,8 @@ export function decodeM3uCatalogDiskFile(
     categories,
     countByCategoryId,
     icons,
+    tvgIds,
+    tvgCountries,
     store,
   });
   return { columns, countByCategoryId };
@@ -182,7 +216,14 @@ export function decodeM3uCatalogDiskFile(
 export function attachColumnStoreViews(
   base: Omit<
     M3uCatalogColumnsV1,
-    "names" | "paths" | "nameOff" | "pathOff" | "cat" | "icon"
+    | "names"
+    | "paths"
+    | "nameOff"
+    | "pathOff"
+    | "cat"
+    | "icon"
+    | "tvgId"
+    | "tvgCountry"
   >
 ): M3uCatalogColumnsV1 {
   const store = base.store;
@@ -190,10 +231,16 @@ export function attachColumnStoreViews(
   const { n, namesStart, namesLen, pathsStart, pathsLen, offStart, catStart } =
     layout;
   const iconStart = catStart + n * 2;
+  const tail = store.length - iconStart;
+  const hasTvg = tail >= n * 6;
+  const tvgIdStart = iconStart + n * 2;
+  const tvgCountryStart = hasTvg ? tvgIdStart + n * 2 : tvgIdStart;
 
   return {
     ...base,
     v: 2,
+    tvgIds: base.tvgIds ?? [""],
+    tvgCountries: base.tvgCountries ?? [""],
     names: store.subarray(namesStart, namesStart + namesLen),
     paths: store.subarray(pathsStart, pathsStart + pathsLen),
     nameOff: new Uint32Array(
@@ -208,6 +255,12 @@ export function attachColumnStoreViews(
     ),
     cat: new Uint16Array(store.buffer, store.byteOffset + catStart, n),
     icon: new Uint16Array(store.buffer, store.byteOffset + iconStart, n),
+    tvgId: hasTvg
+      ? new Uint16Array(store.buffer, store.byteOffset + tvgIdStart, n)
+      : new Uint16Array(n),
+    tvgCountry: hasTvg
+      ? new Uint16Array(store.buffer, store.byteOffset + tvgCountryStart, n)
+      : new Uint16Array(n),
   };
 }
 
@@ -223,6 +276,8 @@ export function packM3uColumnStore(opts: {
   pathOff: Uint32Array;
   cat: Uint16Array;
   icon: Uint16Array;
+  tvgId?: Uint16Array;
+  tvgCountry?: Uint16Array;
 }): Buffer {
   const n = opts.cat.length;
   const namesLen = opts.names.length;
@@ -231,7 +286,7 @@ export function packM3uColumnStore(opts: {
   const pathsStart = align4(namesStart + namesLen);
   const offStart = align4(pathsStart + pathsLen);
   const catStart = offStart + (n + 1) * 4 + (n + 1) * 4;
-  const storeLen = catStart + n * 4;
+  const storeLen = catStart + n * 8;
   const store = Buffer.alloc(storeLen);
   store.writeUInt32LE(n, 0);
   store.writeUInt32LE(namesLen, 4);
@@ -250,6 +305,14 @@ export function packM3uColumnStore(opts: {
   for (let i = 0; i < n; i++) store.writeUInt16LE(opts.cat[i]!, catStart + i * 2);
   for (let i = 0; i < n; i++) {
     store.writeUInt16LE(opts.icon[i]!, catStart + n * 2 + i * 2);
+  }
+  const tvgId = opts.tvgId ?? new Uint16Array(n);
+  const tvgCountry = opts.tvgCountry ?? new Uint16Array(n);
+  for (let i = 0; i < n; i++) {
+    store.writeUInt16LE(tvgId[i]!, catStart + n * 4 + i * 2);
+  }
+  for (let i = 0; i < n; i++) {
+    store.writeUInt16LE(tvgCountry[i]!, catStart + n * 6 + i * 2);
   }
   return store;
 }

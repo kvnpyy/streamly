@@ -21,6 +21,8 @@ describe("liveCatalogClientJsonBody", () => {
       ],
       countByCategoryId: { "1": 1 },
       icons: [""],
+      tvgIds: [""],
+      tvgCountries: [""],
       store,
     });
     const entry: LiveCatalogCacheEntry = {

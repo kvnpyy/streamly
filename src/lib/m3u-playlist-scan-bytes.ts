@@ -1,6 +1,8 @@
 import type { M3uCatalogBuildScratch } from "@/lib/m3u-compact-catalog";
 import {
   internM3uIconFromBytes,
+  internM3uTvgCountryFromBytes,
+  internM3uTvgIdFromBytes,
   pushM3uCatalogRowBytes,
 } from "@/lib/m3u-compact-catalog";
 import type { Category } from "@/lib/xtream-types";
@@ -27,6 +29,10 @@ export type ExtinfFields = {
   tvgLogoEnd: number;
   tvgNameOff: number;
   tvgNameEnd: number;
+  tvgIdOff: number;
+  tvgIdEnd: number;
+  tvgCountryOff: number;
+  tvgCountryEnd: number;
 };
 
 export function trimAsciiWsRange(
@@ -141,6 +147,34 @@ const KEY_TVG_NAME = [
 const KEY_TVG_NAME_ALT = [
   0x74, 0x76, 0x67, 0x5f, 0x6e, 0x61, 0x6d, 0x65,
 ] as const;
+const KEY_TVG_ID = [0x74, 0x76, 0x67, 0x2d, 0x69, 0x64] as const;
+const KEY_TVG_ID_ALT = [0x74, 0x76, 0x67, 0x5f, 0x69, 0x64] as const;
+const KEY_TVG_COUNTRY = [
+  0x74,
+  0x76,
+  0x67,
+  0x2d,
+  0x63,
+  0x6f,
+  0x75,
+  0x6e,
+  0x74,
+  0x72,
+  0x79,
+] as const;
+const KEY_TVG_COUNTRY_ALT = [
+  0x74,
+  0x76,
+  0x67,
+  0x5f,
+  0x63,
+  0x6f,
+  0x75,
+  0x6e,
+  0x74,
+  0x72,
+  0x79,
+] as const;
 
 export function parseExtinfLineBytes(
   buf: Buffer,
@@ -186,6 +220,14 @@ export function parseExtinfLineBytes(
   if (tvgName.start >= tvgName.end) {
     tvgName = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_NAME_ALT);
   }
+  let tvgId = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_ID);
+  if (tvgId.start >= tvgId.end) {
+    tvgId = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_ID_ALT);
+  }
+  let tvgCountry = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_COUNTRY);
+  if (tvgCountry.start >= tvgCountry.end) {
+    tvgCountry = findQuotedAttr(buf, attrStart, attrEnd, KEY_TVG_COUNTRY_ALT);
+  }
 
   return {
     displayNameOff,
@@ -196,6 +238,10 @@ export function parseExtinfLineBytes(
     tvgLogoEnd: logo.end,
     tvgNameOff: tvgName.start,
     tvgNameEnd: tvgName.end,
+    tvgIdOff: tvgId.start,
+    tvgIdEnd: tvgId.end,
+    tvgCountryOff: tvgCountry.start,
+    tvgCountryEnd: tvgCountry.end,
   };
 }
 
@@ -401,6 +447,18 @@ export function ingestUrlLine(
     p.tvgLogoOff,
     p.tvgLogoEnd
   );
+  const tvgIdIndex = internM3uTvgIdFromBytes(
+    sink.scratch,
+    p.lineBuf,
+    p.tvgIdOff,
+    p.tvgIdEnd
+  );
+  const tvgCountryIndex = internM3uTvgCountryFromBytes(
+    sink.scratch,
+    p.lineBuf,
+    p.tvgCountryOff,
+    p.tvgCountryEnd
+  );
 
   const row = {
     nameBuf: p.lineBuf,
@@ -414,6 +472,8 @@ export function ingestUrlLine(
     urlEnd: u1,
     categoryIndex,
     iconIndex,
+    tvgIdIndex,
+    tvgCountryIndex,
   };
 
   if (sink.expected > 0) {

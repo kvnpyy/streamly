@@ -1,15 +1,11 @@
 /**
- * Resolve an ISO 3166-1 alpha-2 country for a live channel or M3U group.
- *
- * Priority: explicit `tvg-country` → suffix on `tvg-id` / `epg_channel_id` →
- * group-title / display name parsing (same signals as the category classifier).
+ * M3U TVG country signals: tvg-country normalization and tvg-id suffix parsing.
  */
 
-import { classifyCategory } from "@/lib/category-classifier";
 import {
-  getCategoryCountryIso,
-  getStreamCountryIso,
-} from "@/lib/geo-continent";
+  normalizeIsoCountryCode,
+  TVG_ID_REJECT_SUFFIX,
+} from "@/lib/iso-country-tv-region";
 
 export type ChannelCountrySignals = {
   tvgCountry?: string | null;
@@ -18,64 +14,59 @@ export type ChannelCountrySignals = {
   channelName?: string | null;
 };
 
-const TVG_ID_COUNTRY_SUFFIX =
-  /[.\-_]([a-z]{2})(?:[.\-_]|$)/i;
-
-function normalizeTvgCountry(raw: string | null | undefined): string | null {
-  if (!raw?.trim()) return null;
-  const t = raw.trim().toUpperCase();
-  if (/^[A-Z]{2}$/.test(t)) return t;
-  if (/^[A-Z]{3}$/.test(t)) {
-    // Common alpha-3 in some playlists (USA → US).
-    if (t === "USA") return "US";
-    if (t === "GBR" || t === "ENG") return "GB";
-    if (t === "CAN") return "CA";
-  }
-  return null;
-}
-
-function countryFromTvgId(tvgId: string | null | undefined): string | null {
-  if (!tvgId?.trim()) return null;
-  const id = tvgId.trim();
-  const m = id.match(TVG_ID_COUNTRY_SUFFIX);
-  if (m?.[1]) return m[1].toUpperCase();
-  const tail = id.match(/([a-z]{2})$/i);
-  if (tail?.[1] && tail[1].length === 2) return tail[1].toUpperCase();
-  return null;
-}
-
 /**
- * Best-effort ISO-2 for one channel row. Returns null when no geographic signal.
+ * Read a country suffix from a tvg-id (iptv-org, provider ids, …).
+ * Rejects quality tokens (HD, SD, …) and ambiguous `la` unless it is the only
+ * candidate segment.
  */
-export function resolveChannelCountryIso(
-  signals: ChannelCountrySignals
-): string | null {
-  const fromAttr = normalizeTvgCountry(signals.tvgCountry);
-  if (fromAttr) return fromAttr;
+export function countryFromTvgId(tvgId: string | null | undefined): string | null {
+  if (!tvgId?.trim()) return null;
+  let id = tvgId.trim();
+  const at = id.indexOf("@");
+  if (at > 0) id = id.slice(0, at);
 
-  const fromId = countryFromTvgId(signals.tvgId);
-  if (fromId) return fromId;
-
-  const group = signals.groupTitle?.trim();
-  if (group) {
-    const fromGroup = getCategoryCountryIso(group);
-    if (fromGroup) return fromGroup;
-    const cls = classifyCategory(group);
-    if (cls.countryKey && cls.countryKey.length === 2) return cls.countryKey;
+  const parts = id.split(/[.\-_]+/).filter((p) => p.length > 0);
+  const candidates: string[] = [];
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const seg = parts[i]!.toUpperCase();
+    if (seg.length !== 2) continue;
+    candidates.push(seg);
   }
+  if (!candidates.length) return null;
 
-  const name = signals.channelName?.trim();
-  if (name) {
-    const fromName = getStreamCountryIso(name);
-    if (fromName) return fromName;
+  const laOnly =
+    candidates.length === 1 && candidates[0] === "LA";
+  const hasNonCountryToken = parts.some(
+    (p) => p.length !== 2 && p.length > 0
+  );
+
+  for (const seg of candidates) {
+    if (TVG_ID_REJECT_SUFFIX.has(seg) && !(seg === "LA" && laOnly)) continue;
+    if (seg === "LA" && (!laOnly || hasNonCountryToken)) continue;
+    const norm = normalizeIsoCountryCode(seg);
+    if (norm) return norm;
   }
-
   return null;
 }
 
-/** ISO-2 from a category / group-title string only. */
-export function resolveCategoryCountryIso(categoryName: string): string | null {
-  return resolveChannelCountryIso({ groupTitle: categoryName });
+export function normalizeTvgCountryAttr(
+  raw: string | null | undefined
+): string | null {
+  return normalizeIsoCountryCode(raw);
 }
 
-export { isNonGeographicLiveCategory } from "@/lib/geo-continent";
+export function channelCountrySignalsFromStream(
+  stream: {
+    name: string;
+    epg_channel_id?: string;
+    m3u_tvg_country?: string;
+  },
+  categoryName: string
+): ChannelCountrySignals {
+  return {
+    tvgCountry: stream.m3u_tvg_country,
+    tvgId: stream.epg_channel_id,
+    groupTitle: categoryName,
+    channelName: stream.name,
+  };
+}

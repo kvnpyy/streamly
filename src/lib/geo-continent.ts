@@ -11,12 +11,22 @@
  *     with per-channel filtering when the shelf is built).
  */
 
+import {
+  channelCountrySignalsFromStream,
+  countryFromTvgId,
+  normalizeTvgCountryAttr,
+  type ChannelCountrySignals,
+} from "@/lib/channel-country";
 import { classifyCategory, classifiedTvRegion } from "@/lib/category-classifier";
 import { inferCountryFromCategory, parseChannelMeta } from "@/lib/channel-meta";
-import { tvRegionForIsoCountryStrict } from "@/lib/iso-country-tv-region";
+import {
+  tvRegionForIsoCountry,
+  tvRegionForIsoCountryStrict,
+} from "@/lib/iso-country-tv-region";
 import type { Category } from "@/lib/xtream-types";
 
 export type TvRegion =
+  | "All"
   | "North America"
   | "Latin America"
   | "Europe"
@@ -24,7 +34,7 @@ export type TvRegion =
   | "Middle East"
   | "Africa"
   | "Oceania"
-  | "All";
+  | "Other";
 
 export const ALL_TV_REGIONS: TvRegion[] = [
   "All",
@@ -35,6 +45,7 @@ export const ALL_TV_REGIONS: TvRegion[] = [
   "Middle East",
   "Africa",
   "Oceania",
+  "Other",
 ];
 
 /** Canadian IANA timezones — used to prioritize CA shelves on North America browse. */
@@ -678,6 +689,43 @@ export function getStreamRegion(channelName: string): TvRegion | null {
 /**
  * Decide whether a category should be visible under the given region filter.
  */
+export function resolveChannelCountryIso(
+  signals: ChannelCountrySignals
+): string | null {
+  const fromAttr = normalizeTvgCountryAttr(signals.tvgCountry);
+  if (fromAttr) return fromAttr;
+
+  const fromId = countryFromTvgId(signals.tvgId);
+  if (fromId) return fromId;
+
+  const group = signals.groupTitle?.trim();
+  if (group) {
+    const fromGroup = getCategoryCountryIso(group);
+    if (fromGroup) return fromGroup;
+    const cls = classifyCategory(group);
+    if (cls.countryKey && cls.countryKey.length === 2) return cls.countryKey;
+  }
+
+  const name = signals.channelName?.trim();
+  if (name) {
+    const fromName = getStreamCountryIso(name);
+    if (fromName) return fromName;
+  }
+
+  return null;
+}
+
+export function resolveCategoryCountryIso(categoryName: string): string | null {
+  return resolveChannelCountryIso({ groupTitle: categoryName });
+}
+
+export function categoryHasUnknownGeography(categoryName: string): boolean {
+  if (isNonGeographicLiveCategory(categoryName)) return false;
+  if (getCategoryRegion(categoryName) !== null) return false;
+  if (resolveCategoryCountryIso(categoryName) !== null) return false;
+  return true;
+}
+
 export function categoryMatchesRegion(
   categoryName: string,
   region: TvRegion
@@ -687,6 +735,7 @@ export function categoryMatchesRegion(
   const catRegion = getCategoryRegion(categoryName);
   if (catRegion !== null) return catRegion === region;
   if (region === "North America" && categoryHas24_7(categoryName)) return true;
+  if (categoryHasUnknownGeography(categoryName)) return region === "Other";
   return isNonGeographicLiveCategory(categoryName);
 }
 
@@ -696,9 +745,32 @@ export function categoryMatchesRegion(
 export function streamMatchesRegion(
   channelName: string,
   categoryName: string,
-  region: TvRegion
+  region: TvRegion,
+  stream?: {
+    name?: string;
+    epg_channel_id?: string;
+    m3u_tvg_country?: string;
+  }
 ): boolean {
   if (region === "All") return true;
+
+  const signals = stream
+    ? channelCountrySignalsFromStream(
+        {
+          name: stream.name ?? channelName,
+          epg_channel_id: stream.epg_channel_id,
+          m3u_tvg_country: stream.m3u_tvg_country,
+        },
+        categoryName
+      )
+    : { groupTitle: categoryName, channelName };
+
+  const iso = resolveChannelCountryIso(signals);
+  if (iso) {
+    const mapped = tvRegionForIsoCountry(iso);
+    if (mapped && mapped !== "Other") return mapped === region;
+    return region === "Other";
+  }
 
   // The channel title decides when it names a place. A language tag like
   // [EN] does not keep a Chile or Dominican Republic loop in North America.
@@ -716,7 +788,9 @@ export function streamMatchesRegion(
 
   const catRegion = getCategoryRegion(categoryName);
   if (catRegion !== null) return catRegion === region;
-  return isNonGeographicLiveCategory(categoryName);
+  if (region === "Other") return true;
+  if (!isNonGeographicLiveCategory(categoryName)) return false;
+  return false;
 }
 
 /**
@@ -766,11 +840,14 @@ export function parseTvRegion(regionParam: string | null | undefined): TvRegion 
   return coerced ?? "All";
 }
 
+const GENERIC_LIVE_CATEGORY_RE =
+  /\b(SPORTS?|MOVIES?|CINEMA|ENTERTAINMENT|GENERAL|NEWS|KIDS?|MUSIC|DOCUMENTAR(?:Y|IES)|RELIGIOUS?|SHOPPING)\b/i;
+
 /** Category titles like "Sports" with no geographic signal (not "Angola", "AO | …"). */
 export function isNonGeographicLiveCategory(categoryName: string): boolean {
   if (classifiedTvRegion(categoryName) !== null) return false;
   if (detectPanRegionalSignal(categoryName) !== null) return false;
   if (getCategoryCountryIso(categoryName) !== null) return false;
-  const cls = classifyCategory(categoryName);
-  return cls.region === "Other" && cls.matchedBy === "none";
+  if (resolveCategoryCountryIso(categoryName) !== null) return false;
+  return GENERIC_LIVE_CATEGORY_RE.test(categoryName);
 }

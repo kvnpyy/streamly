@@ -20,6 +20,8 @@ function m3uEntry(): LiveCatalogCacheEntry {
     categories: [{ category_id: "1", category_name: "G", parent_id: 0 }],
     countByCategoryId: { "1": 99_999 },
     icons: [""],
+    tvgIds: [""],
+    tvgCountries: [""],
     store,
   });
   return {

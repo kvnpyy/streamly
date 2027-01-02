@@ -63,7 +63,7 @@ export function collectRegionalShelfPreview(
     if (out.length >= previewLimit) break;
     const s = resolveStream(id);
     if (!s) continue;
-    if (streamMatchesRegion(s.name, categoryName, region)) out.push(s);
+    if (streamMatchesRegion(s.name, categoryName, region, s)) out.push(s);
   }
   return out;
 }
@@ -109,7 +109,7 @@ export function buildLiveShelfMetaFromIndex(
   for (const id of streamIds) {
     const s = byId.get(id);
     if (!s) continue;
-    if (streamMatchesRegion(s.name, catName, region)) total++;
+    if (streamMatchesRegion(s.name, catName, region, s)) total++;
   }
 
   return {
@@ -154,7 +154,7 @@ export function buildLiveShelfMeta(
 
   for (let i = 0; i < scanCap; i++) {
     const ch = allChannels[i]!;
-    if (!streamMatchesRegion(ch.name, catName, region)) continue;
+    if (!streamMatchesRegion(ch.name, catName, region, ch)) continue;
     total++;
     if (preview.length < previewLimit) preview.push(ch);
   }
@@ -192,7 +192,7 @@ export function filterStreamsForTvRegion(
   const out: LiveStream[] = [];
   for (let i = 0; i < channels.length; i++) {
     const ch = channels[i]!;
-    if (streamMatchesRegion(ch.name, categoryName, region)) out.push(ch);
+    if (streamMatchesRegion(ch.name, categoryName, region, ch)) out.push(ch);
   }
   return out;
 }
