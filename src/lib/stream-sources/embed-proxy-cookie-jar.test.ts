@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   absorbUpstreamSetCookies,
   clearEmbedProxyCookieJars,
+  getEmbedProxyJarClientVisibleCookies,
   getEmbedProxyJarCookieHeader,
   mergeJarFromClientCookieString,
   parseSetCookiePair,
@@ -32,5 +33,16 @@ describe("embed-proxy cookie jar", () => {
     absorbUpstreamSetCookies("tok-a", ["gate=; Path=/; Max-Age=0"]);
     expect(getEmbedProxyJarCookieHeader("tok-a")).toBe("");
     expect(parseSetCookiePair("a=; Max-Age=0")?.remove).toBe(true);
+  });
+
+  it("keeps HttpOnly cookies server-side but exposes other cookies to the document shim", () => {
+    clearEmbedProxyCookieJars();
+    absorbUpstreamSetCookies("tok-a", [
+      "gate=1; Path=/; HttpOnly; SameSite=Lax",
+      "theme=dark; Path=/",
+    ]);
+    expect(getEmbedProxyJarCookieHeader("tok-a")).toBe("gate=1; theme=dark");
+    expect(getEmbedProxyJarClientVisibleCookies("tok-a")).toEqual({ theme: "dark" });
+    expect(parseSetCookiePair("x=1; HttpOnly")?.httpOnly).toBe(true);
   });
 });

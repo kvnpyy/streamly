@@ -31,19 +31,22 @@ import {
   buildProxyBootstrapScript,
   clearEmbedProxyRateLimitBuckets,
   createEmbedProxyToken,
+  embedProxyTokenLogHash,
   filterUpstreamRequestCookies,
   rewriteProxiedHtml,
   rewriteProxiedJs,
   rewriteProxiedM3u8,
+  shouldLogEmbedProxyUpstreamStatus,
   verifyEmbedProxyToken,
 } from "@/lib/stream-sources/embed-proxy";
 import {
+  absorbUpstreamSetCookies,
   clearEmbedProxyCookieJars,
   getEmbedProxyJarCookieHeader,
 } from "@/lib/stream-sources/embed-proxy-cookie-jar";
 import { selectEmbedFrameSrc } from "@/lib/stream-sources/embed-fallback";
 import { embedOriginFromUrl } from "@/lib/stream-sources/embed-events";
-import { GET } from "@/app/api/sources/embed-proxy/[token]/[...path]/route";
+import { GET, POST } from "@/app/api/sources/embed-proxy/[token]/[...path]/route";
 
 const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
@@ -107,6 +110,97 @@ describe("embed-proxy token and redaction", () => {
     expect(script).toContain("L.assign");
     expect(script).toContain("/_jar");
     expect(script).toContain("Document.prototype");
+  });
+
+  it("seeds the document.cookie shim from the jar and omits HttpOnly cookies", () => {
+    clearEmbedProxyCookieJars();
+    const token = createEmbedProxyToken({ userId: "user-1", sourceId: "src-1" });
+    const prefix = `/api/sources/embed-proxy/${token}`;
+    absorbUpstreamSetCookies(token, [
+      "gate=1; Path=/; HttpOnly",
+      "cs_ac=visible; Path=/",
+    ]);
+    const html = rewriteProxiedHtml(
+      "<html><head></head><body></body></html>",
+      "https://embed.example.test",
+      prefix,
+      token
+    );
+    expect(html).toContain('"cs_ac":"visible"');
+    expect(html).not.toContain('"gate"');
+    expect(html).not.toContain("HttpOnly");
+  });
+
+  it("records client script cookie writes via the _jar endpoint", async () => {
+    clearEmbedProxyCookieJars();
+    const token = createEmbedProxyToken({ userId: "user-1", sourceId: "src-1" });
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    readOptionsMock.mockResolvedValue({
+      iptvFallbackEnabled: true,
+      braveEmbedProxyEnabled: true,
+    });
+    resolveSourcesModeMock.mockResolvedValue(true);
+    userMayResolveMock.mockResolvedValue(true);
+    listSourcesMock.mockResolvedValue([SAMPLE_SOURCE]);
+
+    const jarReq = new NextRequest(
+      `https://iptvwebplayer.org/api/sources/embed-proxy/${token}/_jar`,
+      {
+        method: "POST",
+        headers: {
+          host: "iptvwebplayer.org",
+          "content-type": "text/plain;charset=UTF-8",
+        },
+        body: "client=1; theme=light",
+      }
+    );
+    const jarRes = await POST(jarReq, {
+      params: Promise.resolve({ token, path: ["_jar"] }),
+    });
+    expect(jarRes.status).toBe(204);
+    expect(getEmbedProxyJarCookieHeader(token)).toBe("client=1; theme=light");
+  });
+
+  it("logs non-success upstream responses without hosts or URLs", async () => {
+    const token = createEmbedProxyToken({ userId: "user-1", sourceId: "src-1" });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+    readOptionsMock.mockResolvedValue({
+      iptvFallbackEnabled: true,
+      braveEmbedProxyEnabled: true,
+    });
+    resolveSourcesModeMock.mockResolvedValue(true);
+    userMayResolveMock.mockResolvedValue(true);
+    listSourcesMock.mockResolvedValue([SAMPLE_SOURCE]);
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Forbidden", {
+        status: 403,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+    );
+
+    const res = await GET(
+      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
+      { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
+    );
+    expect(res.status).toBe(403);
+    expect(shouldLogEmbedProxyUpstreamStatus(403)).toBe(true);
+    expect(shouldLogEmbedProxyUpstreamStatus(302)).toBe(false);
+
+    const logged = warnSpy.mock.calls
+      .map((c) => c[0])
+      .find((line) => typeof line === "string" && line.includes("embed_proxy_upstream"));
+    expect(logged).toBeDefined();
+    const parsed = JSON.parse(String(logged));
+    expect(parsed.upstreamStatus).toBe(403);
+    expect(parsed.pathKind).toBe("page");
+    expect(parsed.tokenHash).toBe(embedProxyTokenLogHash(token));
+    expect(JSON.stringify(parsed)).not.toContain("embed.example.test");
+    expect(JSON.stringify(parsed)).not.toMatch(/https?:\/\//);
+
+    warnSpy.mockRestore();
+    fetchSpy.mockRestore();
   });
 
   it("scrubs upstream origin from HTML and JS and rewrites root-relative assets", () => {
