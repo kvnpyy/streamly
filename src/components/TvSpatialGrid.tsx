@@ -2,15 +2,24 @@
 
 import { useTvBrowser } from "@/components/TvBrowserProvider";
 import { isTextInputTarget } from "@/lib/is-text-input-target";
+import {
+  isTvRemoteBackKey,
+  shouldHandleTvSettingsBackKey,
+} from "@/lib/tv-settings-back-key";
 import { pickSpatialFocus, type SpatialDir } from "@/lib/tv-spatial-nav";
 import { cn } from "@/lib/utils";
 import { type HTMLAttributes, useEffect, useRef } from "react";
 
-export type TvSpatialGridProps = HTMLAttributes<HTMLDivElement>;
+export type TvSpatialGridProps = HTMLAttributes<HTMLDivElement> & {
+  spatialFromInputs?: boolean;
+  onRemoteBack?: () => void;
+};
 
 export function TvSpatialGrid({
   className,
   children,
+  spatialFromInputs = false,
+  onRemoteBack,
   ...rest
 }: TvSpatialGridProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -30,12 +39,41 @@ export function TvSpatialGrid({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        onRemoteBack &&
+        isTvRemoteBackKey(e.key) &&
+        !e.defaultPrevented &&
+        shouldHandleTvSettingsBackKey(e.target)
+      ) {
+        const active = document.activeElement as HTMLElement | null;
+        const focusInSubview =
+          !active ||
+          active === document.body ||
+          active === document.documentElement ||
+          root.contains(active);
+        if (focusInSubview) {
+          e.preventDefault();
+          onRemoteBack();
+          return;
+        }
+      }
+
       const dir = dirFromKey(e.key);
       if (!dir) return;
 
       const active = document.activeElement as HTMLElement | null;
-      if (!active || !root.contains(active)) return;
-      if (isTextInputTarget(active)) {
+      if (!active || active === document.body || active === document.documentElement) {
+        const first = root.querySelector<HTMLElement>(
+          '[data-tv-card-root]:not([disabled])'
+        );
+        if (first) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (!root.contains(active)) return;
+      if (!spatialFromInputs && isTextInputTarget(active)) {
         return;
       }
 
@@ -87,9 +125,28 @@ export function TvSpatialGrid({
       }
     };
 
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (!onRemoteBack || !isTvRemoteBackKey(e.key)) return;
+      if (!shouldHandleTvSettingsBackKey(e.target)) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement
+      ) {
+        return;
+      }
+      e.preventDefault();
+      onRemoteBack();
+    };
+
     root.addEventListener("keydown", onKeyDown, true);
-    return () => root.removeEventListener("keydown", onKeyDown, true);
-  }, [tv]);
+    window.addEventListener("keydown", onWindowKeyDown, true);
+    return () => {
+      root.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keydown", onWindowKeyDown, true);
+    };
+  }, [tv, spatialFromInputs, onRemoteBack]);
 
   return (
     <div ref={ref} className={cn(className)} {...rest}>

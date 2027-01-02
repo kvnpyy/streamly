@@ -39,12 +39,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type ProviderAccountsPanelProps = {
   /** Store-demo / screenshots: open the add playlist form on first paint. */
   demoOpenAdd?: boolean;
+  /** Deep link / parent control: show add-playlist form. */
+  openAddForm?: boolean;
+  onAddFormOpenChange?: (open: boolean) => void;
   /** Store-demo: skip account list fetches (no signed-in API). */
   demoQuiet?: boolean;
 };
 
 export function ProviderAccountsPanel({
   demoOpenAdd = false,
+  openAddForm = false,
+  onAddFormOpenChange,
   demoQuiet = false,
 }: ProviderAccountsPanelProps) {
   const router = useRouter();
@@ -63,7 +68,8 @@ export function ProviderAccountsPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Add form state
-  const [showAddForm, setShowAddForm] = useState(demoOpenAdd);
+  const [showAddForm, setShowAddForm] = useState(demoOpenAdd || openAddForm);
+  const addFormVisible = showAddForm || openAddForm;
   const [addMode, setAddMode] = useState<ProviderCredsConnectMode>("xtream");
   const [addServer, setAddServer] = useState("");
   const [addUsername, setAddUsername] = useState("");
@@ -114,10 +120,10 @@ export function ProviderAccountsPanel({
   }, [demoQuiet, load]);
 
   useEffect(() => {
-    if (showAddForm) {
+    if (addFormVisible) {
       setTimeout(() => serverInputRef.current?.focus(), 50);
     }
-  }, [showAddForm]);
+  }, [addFormVisible]);
 
   const resetAddForm = useCallback(() => {
     setAddMode("xtream");
@@ -133,8 +139,9 @@ export function ProviderAccountsPanel({
 
   const closeAddForm = useCallback(() => {
     setShowAddForm(false);
+    onAddFormOpenChange?.(false);
     resetAddForm();
-  }, [resetAddForm]);
+  }, [onAddFormOpenChange, resetAddForm]);
 
   const resetEditForm = useCallback(() => {
     setEditingId(null);
@@ -386,17 +393,18 @@ export function ProviderAccountsPanel({
         <button
           type="button"
           onClick={
-            showAddForm
+            addFormVisible
               ? closeAddForm
               : () => {
                   resetEditForm();
                   setShowAddForm(true);
+                  onAddFormOpenChange?.(true);
                 }
           }
           className="shrink-0 h-8 px-3 rounded-lg btn-brand text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
           disabled={addBusy || editBusy}
         >
-          {showAddForm ? (
+          {addFormVisible ? (
             <>
               <ChevronUp className="size-3.5" /> Cancel
             </>
@@ -416,7 +424,7 @@ export function ProviderAccountsPanel({
           AND there is an active IPTV session. This covers the common case where
           someone connected their provider before signing into Streamly, so the
           credentials are in a session cookie but not saved to the DB.        */}
-      {!loading && rows.length === 0 && activeCreds && !showAddForm && (
+      {!loading && rows.length === 0 && activeCreds && !addFormVisible && (
         <div className="mb-4 rounded-xl border border-(--brand)/25 bg-(--brand)/[0.05] px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-(--text)">
@@ -433,6 +441,7 @@ export function ProviderAccountsPanel({
               setAddServer(activeCreds.server);
               setAddUsername(activeCreds.username);
               setShowAddForm(true);
+              onAddFormOpenChange?.(true);
             }}
             className="shrink-0 h-8 px-3 rounded-lg btn-brand text-xs font-medium inline-flex items-center gap-1.5"
           >
@@ -442,7 +451,7 @@ export function ProviderAccountsPanel({
         </div>
       )}
 
-      {showAddForm && (
+      {addFormVisible && (
         <form
           onSubmit={(e) => void handleAddSubmit(e)}
           className="mb-5 rounded-xl border border-(--brand)/25 bg-(--brand)/[0.04] p-4 space-y-3"

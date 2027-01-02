@@ -18,6 +18,7 @@ type TvFocusRootProps = {
   className?: string;
   /** Auto-focus the first focusable tile when this view opens. */
   autoFocus?: boolean;
+  resolveAutofocus?: (root: HTMLElement) => HTMLElement | null;
 };
 
 /**
@@ -28,6 +29,7 @@ export function TvFocusRoot({
   children,
   className,
   autoFocus = true,
+  resolveAutofocus,
 }: TvFocusRootProps) {
   const ref = useRef<HTMLDivElement>(null);
   const didAutoFocusRef = useRef(false);
@@ -53,13 +55,16 @@ export function TvFocusRoot({
         window.requestAnimationFrame(() => reinforceTvSearchNavFocus());
       });
     },
-    [tv, autoFocus, pathname]
+    [tv, autoFocus, pathname, resolveAutofocus]
   );
 
   useEffect(() => {
     if (!tv || !autoFocus || didAutoFocusRef.current) return;
     const root = ref.current;
     if (!root) return;
+
+    const pick =
+      resolveAutofocus ?? pickTvLivingRoomAutofocusTarget;
 
     const id = window.requestAnimationFrame(() => {
       if (isTextInputTarget(document.activeElement)) return;
@@ -69,14 +74,14 @@ export function TvFocusRoot({
         window.requestAnimationFrame(() => reinforceTvSearchNavFocus());
         return;
       }
-      const first = pickTvLivingRoomAutofocusTarget(root);
+      const first = pick(root);
       if (first && document.activeElement !== first) {
         first.focus({ preventScroll: true });
         didAutoFocusRef.current = true;
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [tv, autoFocus, pathname]);
+  }, [tv, autoFocus, pathname, resolveAutofocus]);
 
   useEffect(() => {
     if (!tv) return;

@@ -1661,3 +1661,245 @@ html[data-player-open] [data-mobile-bottom-nav] {
   display: none;
 }
 
+/* Web settings — section nav + mobile drill-down */
+.settings-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .settings-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 2rem;
+  }
+}
+
+.settings-nav {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  max-width: 15rem;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .settings-nav {
+    display: flex;
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.settings-nav__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.settings-nav__item {
+  width: 100%;
+  text-align: left;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.75rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.settings-nav__item:hover {
+  background: var(--bg-2);
+  border-color: var(--line);
+}
+
+.settings-nav__item--active {
+  background: var(--bg-2);
+  border-color: var(--brand);
+}
+
+.settings-nav__label {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.settings-nav__desc {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 0.2rem;
+  line-height: 1.35;
+}
+
+.settings-nav__quick-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.settings-nav__quick-btn:hover {
+  border-color: var(--line-2);
+}
+
+.settings-mobile-list {
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  .settings-mobile-list {
+    display: none;
+  }
+}
+
+.settings-layout--mobile-detail .settings-mobile-list {
+  display: none;
+}
+
+.settings-mobile-list__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--bg-2);
+}
+
+.settings-mobile-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  color: var(--text);
+  min-height: 3.25rem;
+}
+
+.settings-mobile-list__items li:last-child .settings-mobile-row {
+  border-bottom: none;
+}
+
+.settings-mobile-row__label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.settings-mobile-row__desc {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.settings-detail {
+  display: none;
+  min-width: 0;
+  flex: 1;
+}
+
+@media (min-width: 1024px) {
+  .settings-detail {
+    display: block;
+  }
+}
+
+.settings-layout--mobile-detail .settings-detail {
+  display: block;
+}
+
+.settings-detail__mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .settings-detail__mobile-bar {
+    display: none;
+  }
+}
+
+.settings-detail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  color: var(--brand-2);
+  background: none;
+  border: none;
+  padding: 0.35rem 0;
+  min-height: 2.75rem;
+}
+
+.settings-detail__mobile-title {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.settings-details__summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--brand-2);
+  margin-top: 1rem;
+  list-style: none;
+}
+
+.settings-details__summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-details__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 1.25rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.settings-danger {
+  margin-top: 0.5rem;
+}
+
+.tv-settings__tile[data-tv-focused],
+.tv-settings__tile:focus-visible {
+  outline: 3px solid var(--brand-2);
+  outline-offset: 3px;
+}
+
+.tv-settings__input[data-tv-focused],
+.tv-settings__input:focus-visible,
+.tv-settings__action[data-tv-focused],
+.tv-settings__action:focus-visible,
+.tv-settings__toggle[data-tv-focused],
+.tv-settings__toggle:focus-visible,
+.tv-settings__ghost[data-tv-focused],
+.tv-settings__ghost:focus-visible,
+.tv-simple-browse__back[data-tv-focused],
+.tv-simple-browse__back:focus-visible {
+  outline: 3px solid var(--brand-2);
+  outline-offset: 2px;
+}
+
