@@ -72,6 +72,7 @@ import {
   scheduleDeferredPlayerTeardown,
 } from "@/lib/player-teardown";
 import { scheduleIptvSubscriptionPlaybackRecheck } from "@/lib/iptv-subscription-gate";
+import { advancePlaybackFallbackWithToast } from "@/lib/player-playback-fallback";
 import { usePlayer } from "@/store/player";
 import { detachVideoElement, safeVideoPlay, voidSafeVideoPlay } from "@/lib/video-play";
 import { applyElementMuted } from "@/lib/player-element-mute";
@@ -756,7 +757,17 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
         ) {
           return;
         }
-        if (!isLive && usePlayer.getState().tryNextPlaybackFallback()) {
+        if (
+          !isLive &&
+          advancePlaybackFallbackWithToast({
+            video: videoRef.current,
+            vodTimelineHoldRef,
+            durationHintSec:
+              vodDurationHintRef.current > 1
+                ? vodDurationHintRef.current
+                : undefined,
+          })
+        ) {
           return;
         }
         setStalled(false);

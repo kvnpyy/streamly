@@ -4,6 +4,7 @@ import { resolveCanUseStreamSources } from "@/lib/stream-sources/grants";
 import { resolveSharedPlayback } from "@/lib/stream-sources/playback-resolve";
 import { assertNoSourceConfigLeak } from "@/lib/stream-sources/shared-playback";
 import { listAdminStreamSources } from "@/lib/stream-sources/store";
+import { listVideoProviders } from "@/lib/video-providers/store";
 import { privateJson } from "@/lib/private-api";
 import { NextRequest } from "next/server";
 
@@ -41,14 +42,18 @@ export async function POST(req: NextRequest) {
   const o = body as Record<string, unknown>;
   const result = await resolveSharedPlayback(session, req, ref, o);
   const configs = await listAdminStreamSources();
-  const forbidden = configs.flatMap((c) =>
-    [
-      c.baseUrl,
-      c.streamUrlTemplate,
-      c.embedMovieUrlTemplate,
-      c.embedTvUrlTemplate,
-    ].filter(Boolean) as string[]
-  );
+  const videoConfigs = await listVideoProviders();
+  const forbidden = [
+    ...configs.flatMap((c) =>
+      [
+        c.baseUrl,
+        c.streamUrlTemplate,
+        c.embedMovieUrlTemplate,
+        c.embedTvUrlTemplate,
+      ].filter(Boolean) as string[]
+    ),
+    ...videoConfigs.flatMap((c) => [c.baseUrlTemplate, c.tvUrlTemplate]),
+  ];
   if (!result.ok) {
     return privateJson(
       { unavailable: true, message: result.message },

@@ -191,3 +191,27 @@ export const streamSourcesUserMode = sqliteTable("stream_sources_user_mode", {
 });
 
 export type StreamSourcesUserMode = typeof streamSourcesUserMode.$inferSelect;
+
+/** Admin-configured video URL providers (HLS / embed templates) with health routing. */
+export const videoProviders = sqliteTable("video_providers", {
+  id: text("id").primaryKey(),
+  providerName: text("provider_name").notNull(),
+  kind: text("kind").notNull(),
+  baseUrlTemplate: text("base_url_template").notNull(),
+  tvUrlTemplate: text("tv_url_template").notNull(),
+  priorityWeight: integer("priority_weight").notNull().default(100),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  healthCheckMediaId: text("health_check_media_id").notNull().default("550"),
+  lastStatus: text("last_status"),
+  lastLatencyMs: integer("last_latency_ms"),
+  lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
+  /** Rolling window outcomes (`0` fail, `1` ok), max 288 chars — oldest dropped first. */
+  uptimeRing: text("uptime_ring").notNull().default(""),
+  uptimeSuccessCount: integer("uptime_success_count").notNull().default(0),
+  uptimeWindowCount: integer("uptime_window_count").notNull().default(0),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export type VideoProvider = typeof videoProviders.$inferSelect;

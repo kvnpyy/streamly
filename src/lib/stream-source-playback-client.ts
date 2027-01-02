@@ -38,6 +38,8 @@ export async function resolveCatalogStreamPlayback(
   catalog: Pick<VodCatalogMetadata, "kind" | "imdbId"> & {
     season?: number;
     episode?: number;
+    tmdbId?: string | null;
+    mediaId?: string | null;
   },
   options: ResolveOpts
 ): Promise<
@@ -81,6 +83,11 @@ export async function resolveCatalogStreamPlayback(
     if (catalog.kind === "series") {
       body.season = catalog.season ?? 1;
       body.episode = catalog.episode ?? 1;
+    }
+    const tmdbId = catalog.tmdbId?.trim() || catalog.mediaId?.trim();
+    if (tmdbId) {
+      body.tmdbId = tmdbId;
+      body.mediaId = tmdbId;
     }
     if (options.pick.type === "source") {
       body.sourceId = options.pick.sourceId;

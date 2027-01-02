@@ -11,6 +11,7 @@ import {
 import type { SiteExpiredCtaDbConfig } from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
 import { AdminStreamSourcesPanel } from "@/components/admin/AdminStreamSourcesPanel";
+import { AdminVideoProvidersPanel } from "@/components/admin/AdminVideoProvidersPanel";
 import {
   Activity,
   Loader2,
@@ -478,10 +479,15 @@ export function AdminPanelClient() {
       : null}
 
       {tab === "sources" ?
-        <section className="card p-5 space-y-4">
-          <h2 className="text-lg font-semibold">Stream sources</h2>
-          <AdminStreamSourcesPanel />
-        </section>
+        <div className="space-y-8">
+          <section className="card p-5 space-y-4">
+            <h2 className="text-lg font-semibold">Stream sources</h2>
+            <AdminStreamSourcesPanel />
+          </section>
+          <section className="card p-5 space-y-4">
+            <AdminVideoProvidersPanel />
+          </section>
+        </div>
       : null}
 
       {tab === "cta" ?

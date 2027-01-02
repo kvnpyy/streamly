@@ -104,6 +104,7 @@ import { usePlayerAutoplayNext } from "@/hooks/player/use-player-autoplay-next";
 import { getSeriesNextEpisode } from "@/lib/player-autoplay-next";
 import { usePlayerVodCues } from "@/hooks/player/use-player-vod-cues";
 import { PlayerEmbedSurface } from "@/components/player/PlayerEmbedSurface";
+import { advancePlaybackFallbackWithToast } from "@/lib/player-playback-fallback";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import type { PlayerAudioTrack } from "@/lib/player-audio-tracks";
 import {
@@ -377,6 +378,7 @@ export function PlayerOverlay() {
   );
   /** Survives transcode seek reload — consumed by pipeline / prep reset effects. */
   const vodTimelineHoldRef = useRef<VodTimelineHold | null>(null);
+  const embedPlayheadSecRef = useRef(0);
   const episodeIdentityRef = useRef<string | null>(null);
   /** Blocks initial resume from re-firing after a user seek or transcode URL swap. */
   const vodResumeLockedRef = useRef(false);
@@ -3354,12 +3356,26 @@ export function PlayerOverlay() {
                 onBack={requestClose}
                 onFullscreen={fullscreenGestureToggle}
                 onPlaybackFailed={() => {
-                  tryNextPlaybackFallback();
+                  if (embedPlayheadSecRef.current > 0.5) {
+                    vodTimelineHoldRef.current = {
+                      absoluteTimeSec: embedPlayheadSecRef.current,
+                      startOffsetSec: 0,
+                      durationSec: current.durationSec,
+                    };
+                  }
+                  advancePlaybackFallbackWithToast({});
                 }}
                 onTryAnotherSource={
                   (current.playbackFallbacks?.length ?? 0) > 0
                     ? () => {
-                        tryNextPlaybackFallback();
+                        if (embedPlayheadSecRef.current > 0.5) {
+                          vodTimelineHoldRef.current = {
+                            absoluteTimeSec: embedPlayheadSecRef.current,
+                            startOffsetSec: 0,
+                            durationSec: current.durationSec,
+                          };
+                        }
+                        advancePlaybackFallbackWithToast({});
                       }
                     : undefined
                 }
@@ -3378,6 +3394,7 @@ export function PlayerOverlay() {
                   }
                 }}
                 onEmbedProgress={(sec) => {
+                  embedPlayheadSecRef.current = sec;
                   if (!creds || !current || current.kind === "live") return;
                   const resumeKey = vodResumeStorageKey(
                     browseAccountKey(creds),
