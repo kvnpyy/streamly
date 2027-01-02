@@ -14,7 +14,6 @@ import {
   resolveProviderCredsInput,
   type ProviderCredsConnectMode,
 } from "@/lib/resolve-provider-creds-input";
-import { isTextInputTarget } from "@/lib/is-text-input-target";
 import { signOutFully, isStaleStreamSessionStatus } from "@/lib/sign-out-client";
 import { formatDate } from "@/lib/utils";
 import { useAuth, writeAuthSessionBridge } from "@/store/auth";
@@ -40,47 +39,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 type SettingsView = "menu" | "playlists" | "account" | "parental" | "add-playlist";
 
-function isTvRemoteBackKey(key: string) {
-  return (
-    key === "Escape" ||
-    key === "Backspace" ||
-    key === "BrowserBack" ||
-    key === "GoBack"
-  );
-}
-
-function handleTvSettingsBackCapture(
-  view: SettingsView,
-  event: React.KeyboardEvent,
-  onMenu: () => void
-) {
-  if (view === "menu") return;
-  if (!isTvRemoteBackKey(event.key)) return;
-  if (isTextInputTarget(event.target)) return;
-  event.preventDefault();
-  onMenu();
-}
-
-function SettingsViewKeyCapture({
-  view,
-  onMenu,
-  children,
-}: {
-  view: SettingsView;
-  onMenu: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      onKeyDownCapture={(event) =>
-        handleTvSettingsBackCapture(view, event, onMenu)
-      }
-    >
-      {children}
-    </div>
-  );
-}
-
 function TvSettingsSubview({
   view,
   onBackToMenu,
@@ -91,20 +49,21 @@ function TvSettingsSubview({
   children: ReactNode;
 }) {
   return (
-    <SettingsViewKeyCapture view={view} onMenu={onBackToMenu}>
-      <TvSpatialGrid
-        spatialFromInputs
-        className="tv-settings tv-settings--subview"
+    <TvSpatialGrid
+      key={view}
+      spatialFromInputs
+      onRemoteBack={onBackToMenu}
+      className="tv-settings tv-settings--subview"
+    >
+      <TvFocusRoot
+        key={view}
+        className="tv-settings__subview-focus"
+        autoFocus
+        resolveAutofocus={pickTvSettingsSubviewAutofocusTarget}
       >
-        <TvFocusRoot
-          className="tv-settings__subview-focus"
-          autoFocus
-          resolveAutofocus={pickTvSettingsSubviewAutofocusTarget}
-        >
-          {children}
-        </TvFocusRoot>
-      </TvSpatialGrid>
-    </SettingsViewKeyCapture>
+        {children}
+      </TvFocusRoot>
+    </TvSpatialGrid>
   );
 }
 

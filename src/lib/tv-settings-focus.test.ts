@@ -16,7 +16,7 @@ function mkBtn(attrs: Record<string, string>) {
 }
 
 describe("tv settings focus targets", () => {
-  it("skips the settings back control for subview autofocus", () => {
+  it("prefers a non-back control but falls back to the back button", () => {
     const root = document.createElement("div");
     root.append(
       mkBtn({ "data-tv-card-root": "true", "data-tv-settings-back": "true" }),
@@ -24,6 +24,14 @@ describe("tv settings focus targets", () => {
     );
     const first = pickTvSettingsSubviewAutofocusTarget(root);
     expect(first).toBe(root.children[1]);
+  });
+
+  it("focuses the back control when it is the only focusable card", () => {
+    const root = document.createElement("div");
+    root.append(
+      mkBtn({ "data-tv-card-root": "true", "data-tv-settings-back": "true" })
+    );
+    expect(pickTvSettingsSubviewAutofocusTarget(root)).toBe(root.children[0]);
   });
 
   it("restores a specific menu tile when requested", () => {

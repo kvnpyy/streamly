@@ -151,6 +151,46 @@ describe("TvSimpleSettings menu spatial navigation", () => {
     expect(document.activeElement).toBe(renameBtn);
   });
 
+  it("navigates menu to playlists to add playlist with focus and ArrowDown", async () => {
+    render(<TvSimpleSettings demoQuiet />);
+    fireEvent.click(screen.getByRole("button", { name: /playlists/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: /playlists/i })).toBeTruthy()
+    );
+    fireEvent.click(screen.getByRole("button", { name: /add playlist/i }));
+
+    const serverTab = screen.getByRole("tab", { name: /server login/i });
+    const serverInput = screen.getByPlaceholderText(/provider\.example/i);
+    serverTab.getBoundingClientRect = () => mockRect(100);
+    serverInput.getBoundingClientRect = () => mockRect(200);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(serverTab);
+      expect(document.activeElement).not.toBe(document.body);
+    });
+
+    const grid = spatialGrid();
+    fireEvent.keyDown(grid!, { key: "ArrowDown", bubbles: true });
+    expect(document.activeElement).toBe(serverInput);
+  });
+
+  it("account subview focuses the back button and Escape returns to the menu", async () => {
+    render(<TvSimpleSettings demoQuiet />);
+  const nav = screen.getByRole("navigation", { name: /settings sections/i });
+  fireEvent.click(within(nav).getByRole("button", { name: /account/i }));
+
+    await waitFor(() => {
+      const back = screen.getByRole("button", { name: /settings menu/i });
+      expect(document.activeElement).toBe(back);
+    });
+
+    const grid = spatialGrid();
+    fireEvent.keyDown(grid!, { key: "Escape", bubbles: true });
+    await waitFor(() => {
+      expect(screen.getByRole("navigation", { name: /settings sections/i })).toBeTruthy();
+    });
+  });
+
   it("add-playlist subview focuses past back and ArrowDown reaches the next control", async () => {
     render(<TvSimpleSettings demoQuiet demoInitialView="add-playlist" />);
     const back = screen.getByRole("button", { name: /settings menu/i });

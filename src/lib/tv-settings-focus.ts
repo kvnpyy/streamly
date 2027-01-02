@@ -11,7 +11,7 @@ export function pickTvSettingsSubviewAutofocusTarget(
     if (card.hasAttribute("data-tv-settings-back")) continue;
     return card;
   }
-  return null;
+  return root.querySelector<HTMLElement>("[data-tv-settings-back]");
 }
 
 export function pickTvSettingsMenuAutofocusTarget(
