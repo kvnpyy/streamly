@@ -19,6 +19,7 @@ import {
   type PendingExtinf,
 } from "@/lib/m3u-playlist-scan-bytes";
 import type { LiveStream } from "@/lib/xtream-types";
+import { M3uCountryIsoByteMemo } from "@/lib/m3u-country-iso-memo";
 import { yieldToMain } from "@/lib/yield-to-main";
 
 export { resolveM3uDirectSource } from "@/lib/m3u-direct-source";
@@ -105,7 +106,8 @@ function noteM3uParseMemoryPeak(opts: M3uPlaylistParseOptions | undefined): void
   if (rssDelta > peak.peakRssDelta) peak.peakRssDelta = rssDelta;
 }
 
-async function consumeReadableWithBackpressure(
+/** Shared stream consumer for production + reference parser benchmarks. */
+export async function consumeM3uPlaylistReadable(
   input: Readable,
   onChunk: (chunk: Buffer) => void | Promise<void>,
   signal?: AbortSignal
@@ -193,6 +195,10 @@ export async function buildM3uLiveCatalogFromStream(
       invalidLines: 0,
     },
     resolveChannelCountryIso: opts?.resolveChannelCountryIso !== false,
+    countryIsoMemo:
+      opts?.resolveChannelCountryIso === false
+        ? undefined
+        : new M3uCountryIsoByteMemo(),
     scratch: createM3uCatalogBuildScratch(expected),
     categories: [],
     groupToCategoryIndex: new Map(),
@@ -254,7 +260,7 @@ export async function buildM3uLiveCatalogFromStream(
   };
 
   try {
-    await consumeReadableWithBackpressure(
+    await consumeM3uPlaylistReadable(
       input,
       async (chunk) => {
         scanner.feed(chunk, processLine);
@@ -281,6 +287,7 @@ export async function buildM3uLiveCatalogFromStream(
   if (expected > 0) {
     sink.scratch.cat.length = sink.writeIndex;
     sink.scratch.icon.length = sink.writeIndex;
+    sink.scratch.countryIso.length = sink.writeIndex;
   }
 
   const columns = finalizeM3uCatalogColumns(

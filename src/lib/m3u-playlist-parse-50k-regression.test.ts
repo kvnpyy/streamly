@@ -1,6 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
 import { encodeM3uCatalogDiskFile } from "@/lib/m3u-column-binary";
+import { buildM3uLiveCatalogReferenceMain } from "@/lib/reference-main/m3u-playlist-parse";
 import { buildM3uLiveCatalogFromStream } from "@/lib/m3u-playlist-parse";
 import { createStreamingM3uReadable } from "@/lib/m3u-playlist-test-fixtures";
 
@@ -13,7 +14,7 @@ function median(nums: number[]): number {
   return s.length % 2 === 0 ? (s[mid - 1]! + s[mid]!) / 2 : s[mid]!;
 }
 
-async function parse50kMs(resolveChannelCountryIso: boolean): Promise<number> {
+async function parse50kProductionMs(): Promise<number> {
   const readable = createStreamingM3uReadable(ENTRY_COUNT, {
     withTvgCountry: true,
     withTvgId: true,
@@ -22,30 +23,38 @@ async function parse50kMs(resolveChannelCountryIso: boolean): Promise<number> {
   await buildM3uLiveCatalogFromStream(readable, {
     maxLiveEntries: ENTRY_COUNT,
     expectedLiveEntries: ENTRY_COUNT,
-    resolveChannelCountryIso,
+  });
+  return performance.now() - t0;
+}
+
+async function parse50kReferenceMainMs(): Promise<number> {
+  const readable = createStreamingM3uReadable(ENTRY_COUNT, {
+    withTvgCountry: true,
+    withTvgId: true,
+  });
+  const t0 = performance.now();
+  await buildM3uLiveCatalogReferenceMain(readable, {
+    maxLiveEntries: ENTRY_COUNT,
+    expectedLiveEntries: ENTRY_COUNT,
   });
   return performance.now() - t0;
 }
 
 describe("m3u parse 50k with tvg attrs", () => {
-  it("country ISO ingest stays within 5% of main-line parse (alternating medians)", async () => {
-    const mainLineMs: number[] = [];
-    const withCountryMs: number[] = [];
+  it("production ingest stays within 5% of frozen main parser (alternating medians)", async () => {
+    const mainMs: number[] = [];
+    const prMs: number[] = [];
     for (let i = 0; i < RUNS; i++) {
-      mainLineMs.push(await parse50kMs(false));
-      withCountryMs.push(await parse50kMs(true));
+      mainMs.push(await parse50kReferenceMainMs());
+      prMs.push(await parse50kProductionMs());
     }
-    const mainMedian = median(mainLineMs);
-    const prMedian = median(withCountryMs);
+    const mainMedian = median(mainMs);
+    const prMedian = median(prMs);
     expect(prMedian).toBeLessThanOrEqual(mainMedian * 1.05 + 0.5);
   }, 120_000);
 
   it("encoded catalog does not retain per-channel tvg-id strings", async () => {
-    const readable = createStreamingM3uReadable(ENTRY_COUNT, {
-      withTvgCountry: true,
-      withTvgId: true,
-    });
-    const without = await buildM3uLiveCatalogFromStream(
+    const without = await buildM3uLiveCatalogReferenceMain(
       createStreamingM3uReadable(ENTRY_COUNT, {
         withTvgCountry: true,
         withTvgId: true,
@@ -53,14 +62,18 @@ describe("m3u parse 50k with tvg attrs", () => {
       {
         maxLiveEntries: ENTRY_COUNT,
         expectedLiveEntries: ENTRY_COUNT,
-        resolveChannelCountryIso: false,
       }
     );
-    const withIso = await buildM3uLiveCatalogFromStream(readable, {
-      maxLiveEntries: ENTRY_COUNT,
-      expectedLiveEntries: ENTRY_COUNT,
-      resolveChannelCountryIso: true,
-    });
+    const withIso = await buildM3uLiveCatalogFromStream(
+      createStreamingM3uReadable(ENTRY_COUNT, {
+        withTvgCountry: true,
+        withTvgId: true,
+      }),
+      {
+        maxLiveEntries: ENTRY_COUNT,
+        expectedLiveEntries: ENTRY_COUNT,
+      }
+    );
     const expires = Date.now() + 86_400_000;
     const baseBytes = encodeM3uCatalogDiskFile(
       without.columns,

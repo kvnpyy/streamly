@@ -1,6 +1,6 @@
 import {
-  categoryHasRegionalStreams,
   categoryPassesRegionGate,
+  categoryYieldsRegionalShelfPreview,
 } from "@/lib/live-category-shelf";
 import type { LiveStream } from "@/lib/xtream-types";
 import {
@@ -22,9 +22,10 @@ function cacheKey(
   diskKey: string,
   region: TvRegion,
   categoriesLen: number,
-  countKeys: number
+  countKeys: number,
+  hideAdult: boolean
 ): string {
-  return `${diskKey}|${region}|${categoriesLen}|${countKeys}`;
+  return `${diskKey}|${region}|${categoriesLen}|${countKeys}|${hideAdult ? 1 : 0}`;
 }
 
 /**
@@ -37,9 +38,17 @@ export function getShelfCategoriesForRegion(
   categories: Category[],
   counts: Record<string, number>,
   index: Record<string, number[]>,
-  resolveStream?: (id: number) => LiveStream | undefined
+  resolveStream?: (id: number) => LiveStream | undefined,
+  opts?: { hideAdult?: boolean }
 ): Category[] {
-  const key = cacheKey(diskKey, region, categories.length, Object.keys(counts).length);
+  const hideAdult = opts?.hideAdult ?? false;
+  const key = cacheKey(
+    diskKey,
+    region,
+    categories.length,
+    Object.keys(counts).length,
+    hideAdult
+  );
   const now = Date.now();
   const hit = cache.get(key);
   if (hit && now - hit.at < CACHE_TTL_MS) return hit.categories;
@@ -55,7 +64,13 @@ export function getShelfCategoriesForRegion(
     if (
       region !== "All" &&
       resolveStream &&
-      !categoryHasRegionalStreams(ids, resolveStream, c.category_name, region)
+      !categoryYieldsRegionalShelfPreview(
+        ids,
+        resolveStream,
+        c.category_name,
+        region,
+        { hideAdult: opts?.hideAdult }
+      )
     ) {
       continue;
     }

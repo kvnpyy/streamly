@@ -1,13 +1,9 @@
 import type { Category } from "@/lib/xtream-types";
 import type { M3uCatalogColumnsV1 } from "@/lib/m3u-compact-catalog";
-import { countryFromTvgId } from "@/lib/channel-country";
-import {
-  ISO_INDEX_UNKNOWN,
-  isoIndexFromAlpha2,
-} from "@/lib/m3u-country-iso-index";
-
 const MAGIC = 0x4d525453; // "STRM" LE
 const VERSION = 4;
+/** Catalogs below this version lack per-channel country columns — treat as a miss. */
+export const M3U_CATALOG_DISK_MIN_VERSION = 4;
 const HEADER_BASE = 16;
 
 export function m3uColumnStoreByteLength(columns: M3uCatalogColumnsV1): number {
@@ -147,7 +143,7 @@ export function decodeM3uCatalogDiskFile(
   if (file.length < HEADER_BASE + 4) return null;
   if (file.readUInt32LE(0) !== MAGIC) return null;
   const fileVer = file.readUInt8(4);
-  if (fileVer !== 2 && fileVer !== 3 && fileVer !== 4) return null;
+  if (fileVer < M3U_CATALOG_DISK_MIN_VERSION || fileVer > VERSION) return null;
   const expiresAt = file.readDoubleLE(8);
   if (expiresAt <= nowMs && !opts?.allowStale) return null;
 
@@ -160,17 +156,6 @@ export function decodeM3uCatalogDiskFile(
   const iconsHit = readStringPool(file, o);
   o = iconsHit.next;
   const icons = iconsHit.pool;
-
-  let tvgIds: string[] | undefined;
-  let tvgCountries: string[] | undefined;
-  if (fileVer === 3) {
-    const tvgIdHit = readStringPool(file, o);
-    o = tvgIdHit.next;
-    tvgIds = tvgIdHit.pool.length ? tvgIdHit.pool : [""];
-    const tvgCountryHit = readStringPool(file, o);
-    o = tvgCountryHit.next;
-    tvgCountries = tvgCountryHit.pool.length ? tvgCountryHit.pool : [""];
-  }
 
   const catCount = file.readUInt32LE(o);
   o += 4;
@@ -203,39 +188,9 @@ export function decodeM3uCatalogDiskFile(
     categories,
     countByCategoryId,
     icons,
-    tvgIds,
-    tvgCountries,
     store,
   });
-  if (fileVer === 3 && tvgIds && tvgCountries) {
-    upgradeLegacyV3CountryIso(columns, tvgIds, tvgCountries);
-  }
   return { columns, countByCategoryId };
-}
-
-function upgradeLegacyV3CountryIso(
-  columns: M3uCatalogColumnsV1,
-  tvgIds: string[],
-  tvgCountries: string[]
-): void {
-  const n = columns.countryIso.length;
-  const tvgIdCol = columns.tvgId;
-  const tvgCountryCol = columns.tvgCountry;
-  if (!tvgIdCol || !tvgCountryCol) return;
-  for (let i = 0; i < n; i++) {
-    if (columns.countryIso[i] !== ISO_INDEX_UNKNOWN) continue;
-    const tc = tvgCountries[tvgCountryCol[i]!] ?? "";
-    if (tc) {
-      const idx = isoIndexFromAlpha2(tc.trim().toUpperCase());
-      if (idx !== ISO_INDEX_UNKNOWN) {
-        columns.countryIso[i] = idx;
-        continue;
-      }
-    }
-    const tid = tvgIds[tvgIdCol[i]!] ?? "";
-    const fromId = countryFromTvgId(tid);
-    if (fromId) columns.countryIso[i] = isoIndexFromAlpha2(fromId);
-  }
 }
 
 /** Build typed-array views from a packed {@link store} layout. */

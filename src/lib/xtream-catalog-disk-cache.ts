@@ -8,8 +8,6 @@ import {
   decodeM3uCatalogDiskFile,
   encodeM3uCatalogDiskFile,
 } from "@/lib/m3u-column-binary";
-import { normalizeM3uColumnsFromDisk } from "@/lib/m3u-compact-catalog";
-
 export type LiveCatalogBundle = {
   categories: Category[];
   streams: LiveStream[];
@@ -69,22 +67,9 @@ async function readLegacyJsonM3uBundle(
         })
       | { v: 1; namesPack?: string }
       | undefined;
-    if (m3u && "v" in m3u && m3u.v === 1 && "namesPack" in m3u) {
-      const cols = normalizeM3uColumnsFromDisk(
-        m3u as Parameters<typeof normalizeM3uColumnsFromDisk>[0]
-      );
-      if (cols) {
-        return {
-          categories: cols.categories,
-          streams: [],
-          countByCategoryId: cols.countByCategoryId,
-          m3uStreamUrlPrefix: cols.m3uStreamUrlPrefix,
-          m3uColumns: cols,
-        };
-      }
-    }
-    if (m3u && m3u.v === 2) {
-      return env.bundle;
+    if (m3u) {
+      // Plain M3U column caches must be v4 on-disk only — re-ingest from playlist.
+      return null;
     }
     if (!Array.isArray(env.bundle.streams)) {
       return null;

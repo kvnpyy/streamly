@@ -141,6 +141,18 @@ export function isoIndexFromTvgIdBytes(
   while (at >= s && buf[at]! !== AT) at -= 1;
   if (at >= s) e = at;
 
+  const coreEnd = e;
+  let dot = coreEnd - 1;
+  while (dot >= s && buf[dot]! !== DOT && !isSep(buf[dot]!)) dot -= 1;
+  if (dot >= s && isSep(buf[dot]!) && coreEnd - dot - 1 === 2) {
+    const a = dot + 1;
+    const slot = pairSlot(buf[a]!, buf[a + 1]!);
+    if (slot >= 0 && !REJECT_PAIR[slot]) {
+      const idx = PAIR_TO_INDEX[slot]!;
+      if (idx !== ISO_INDEX_UNKNOWN) return idx;
+    }
+  }
+
   let segCount = 0;
   let nonTwo = false;
   let p = s;

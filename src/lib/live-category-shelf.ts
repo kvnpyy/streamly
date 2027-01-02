@@ -5,6 +5,7 @@ import {
   type TvRegion,
 } from "@/lib/geo-continent";
 import { formatCategoryLabel } from "@/lib/category-label";
+import { looksAdult } from "@/lib/utils";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 
 export type LiveShelfMeta = {
@@ -24,24 +25,46 @@ export function categoryPassesRegionGate(
   return categoryMatchesRegion(categoryName, region);
 }
 
-/** True when at least one stream in the category matches the region filter. */
+/** Same rules as shelf-batch previews (including optional adult hiding). */
+export function categoryYieldsRegionalShelfPreview(
+  streamIds: number[],
+  resolveStream: (id: number) => LiveStream | undefined,
+  categoryName: string,
+  region: TvRegion,
+  opts?: { hideAdult?: boolean }
+): boolean {
+  if (!streamIds.length) return false;
+  if (!categoryPassesRegionGate(categoryName, region)) return false;
+  const preview = collectRegionalShelfPreview(
+    streamIds,
+    resolveStream,
+    categoryName,
+    region,
+    1
+  );
+  if (!preview.length) return false;
+  if (!opts?.hideAdult) return true;
+  const stream = preview[0]!;
+  return !looksAdult({
+    category_name: categoryName,
+    name: stream.name,
+    is_adult: stream.is_adult,
+  });
+}
+
+/** @deprecated Use {@link categoryYieldsRegionalShelfPreview}. */
 export function categoryHasRegionalStreams(
   streamIds: number[],
   resolveStream: (id: number) => LiveStream | undefined,
   categoryName: string,
   region: TvRegion
 ): boolean {
-  if (!streamIds.length) return false;
-  if (region === "All") return true;
-  if (!categoryPassesRegionGate(categoryName, region)) return false;
-  const catRegion = getCategoryRegion(categoryName);
-  if (catRegion !== null && catRegion === region) return true;
-  for (const id of streamIds) {
-    const s = resolveStream(id);
-    if (!s) continue;
-    if (streamMatchesRegion(s.name, categoryName, region, s)) return true;
-  }
-  return false;
+  return categoryYieldsRegionalShelfPreview(
+    streamIds,
+    resolveStream,
+    categoryName,
+    region
+  );
 }
 
 /**

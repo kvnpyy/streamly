@@ -64,7 +64,8 @@ export async function GET(req: NextRequest) {
       bundle.categories,
       counts,
       index,
-      (id) => streamById.get(id)
+      (id) => streamById.get(id),
+      { hideAdult }
     ).filter(
       (category) =>
         (!visible || visible.has(String(category.category_id))) &&
