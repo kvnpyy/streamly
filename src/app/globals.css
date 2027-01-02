@@ -1834,6 +1834,12 @@ html[data-player-open] [data-mobile-bottom-nav] {
   margin-bottom: 1rem;
 }
 
+@media (min-width: 1024px) {
+  .settings-detail__mobile-bar {
+    display: none;
+  }
+}
+
 .settings-detail__back {
   display: inline-flex;
   align-items: center;
@@ -1881,5 +1887,19 @@ html[data-player-open] [data-mobile-bottom-nav] {
 .tv-settings__tile:focus-visible {
   outline: 3px solid var(--brand-2);
   outline-offset: 3px;
+}
+
+.tv-settings__input[data-tv-focused],
+.tv-settings__input:focus-visible,
+.tv-settings__action[data-tv-focused],
+.tv-settings__action:focus-visible,
+.tv-settings__toggle[data-tv-focused],
+.tv-settings__toggle:focus-visible,
+.tv-settings__ghost[data-tv-focused],
+.tv-settings__ghost:focus-visible,
+.tv-simple-browse__back[data-tv-focused],
+.tv-simple-browse__back:focus-visible {
+  outline: 3px solid var(--brand-2);
+  outline-offset: 2px;
 }
 

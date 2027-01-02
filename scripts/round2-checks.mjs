@@ -57,6 +57,9 @@ const vitestFiles = [
   "src/lib/resolve-provider-creds-input.test.ts",
   "src/components/ProviderAccountsPanel.m3u.test.tsx",
   "src/components/tv/TvSimpleSettings.m3u.test.tsx",
+  "src/components/tv/TvSimpleSettings.spatial.test.tsx",
+  "src/components/settings/WebSettingsPage.desktop-nav.shift-left.test.ts",
+  "src/lib/tv-settings-focus.test.ts",
 ];
 
 const playwrightSteps = [

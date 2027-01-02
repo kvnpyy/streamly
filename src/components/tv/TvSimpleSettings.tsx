@@ -31,8 +31,12 @@ import {
   User,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
+import {
+  pickTvSettingsMenuAutofocusTarget,
+  pickTvSettingsSubviewAutofocusTarget,
+} from "@/lib/tv-settings-focus";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 type SettingsView = "menu" | "playlists" | "account" | "parental" | "add-playlist";
 
@@ -74,6 +78,33 @@ function SettingsViewKeyCapture({
     >
       {children}
     </div>
+  );
+}
+
+function TvSettingsSubview({
+  view,
+  onBackToMenu,
+  children,
+}: {
+  view: Exclude<SettingsView, "menu">;
+  onBackToMenu: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <SettingsViewKeyCapture view={view} onMenu={onBackToMenu}>
+      <TvSpatialGrid
+        spatialFromInputs
+        className="tv-settings tv-settings--subview"
+      >
+        <TvFocusRoot
+          className="tv-settings__subview-focus"
+          autoFocus
+          resolveAutofocus={pickTvSettingsSubviewAutofocusTarget}
+        >
+          {children}
+        </TvFocusRoot>
+      </TvSpatialGrid>
+    </SettingsViewKeyCapture>
   );
 }
 
@@ -122,6 +153,22 @@ export function TvSimpleSettings({
   const [addLabel, setAddLabel] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
+
+  const restoreMenuItemRef = useRef<SettingsView | null>(null);
+
+  const pickMenuAutofocus = useCallback((root: HTMLElement) => {
+    const key = restoreMenuItemRef.current;
+    const target = pickTvSettingsMenuAutofocusTarget(root, key);
+    if (key && target?.getAttribute("data-tv-settings-menu-item") === key) {
+      restoreMenuItemRef.current = null;
+    }
+    return target;
+  }, []);
+
+  const openSubview = useCallback((next: Exclude<SettingsView, "menu">) => {
+    restoreMenuItemRef.current = null;
+    setView(next);
+  }, []);
 
   const loadPlaylists = useCallback(async () => {
     if (demoQuiet) return;
@@ -291,16 +338,24 @@ export function TvSimpleSettings({
     }
   }
 
-  const backToMenuState = () => {
+  const backToMenuState = useCallback(() => {
+    if (view !== "menu") {
+      restoreMenuItemRef.current =
+        view === "add-playlist" ? "playlists" : view;
+    }
     setView("menu");
     setError(null);
     setConfirmDeleteId(null);
     setRenamingId(null);
-  };
+  }, [view]);
 
   if (view === "menu") {
     return (
-      <TvFocusRoot className="tv-settings" autoFocus>
+      <TvFocusRoot
+        className="tv-settings"
+        autoFocus
+        resolveAutofocus={pickMenuAutofocus}
+      >
         <p className="tv-simple-browse__lead">Settings</p>
         <TvSpatialGrid
           className="tv-settings__menu"
@@ -310,8 +365,9 @@ export function TvSimpleSettings({
           <button
             type="button"
             data-tv-card-root
+            data-tv-settings-menu-item="playlists"
             className="tv-settings__tile focus-ring"
-            onClick={() => setView("playlists")}
+            onClick={() => openSubview("playlists")}
           >
             <Radio className="tv-settings__tile-icon" aria-hidden />
             <span className="tv-settings__tile-label">Playlists</span>
@@ -320,8 +376,9 @@ export function TvSimpleSettings({
           <button
             type="button"
             data-tv-card-root
+            data-tv-settings-menu-item="account"
             className="tv-settings__tile focus-ring"
-            onClick={() => setView("account")}
+            onClick={() => openSubview("account")}
           >
             <User className="tv-settings__tile-icon" aria-hidden />
             <span className="tv-settings__tile-label">Account</span>
@@ -330,8 +387,9 @@ export function TvSimpleSettings({
           <button
             type="button"
             data-tv-card-root
+            data-tv-settings-menu-item="parental"
             className="tv-settings__tile focus-ring"
-            onClick={() => setView("parental")}
+            onClick={() => openSubview("parental")}
           >
             <ShieldCheck className="tv-settings__tile-icon" aria-hidden />
             <span className="tv-settings__tile-label">Parental</span>
@@ -360,6 +418,7 @@ export function TvSimpleSettings({
     <button
       type="button"
       data-tv-card-root
+      data-tv-settings-back
       className="tv-simple-browse__back focus-ring"
       onClick={backToMenuState}
     >
@@ -370,8 +429,7 @@ export function TvSimpleSettings({
 
   if (view === "account") {
     return (
-      <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
-      <TvFocusRoot className="tv-settings" autoFocus>
+      <TvSettingsSubview view={view} onBackToMenu={backToMenuState}>
         {backToMenu}
         <div className="tv-settings__panel">
           <h2 className="tv-settings__panel-title">Account</h2>
@@ -402,15 +460,13 @@ export function TvSimpleSettings({
             playlist. You can also link this TV with a PIN from your phone.
           </p>
         </div>
-      </TvFocusRoot>
-      </SettingsViewKeyCapture>
+      </TvSettingsSubview>
     );
   }
 
   if (view === "parental") {
     return (
-      <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
-      <TvFocusRoot className="tv-settings" autoFocus>
+      <TvSettingsSubview view={view} onBackToMenu={backToMenuState}>
         {backToMenu}
         <div className="tv-settings__panel">
           <h2 className="tv-settings__panel-title">Parental controls</h2>
@@ -434,15 +490,13 @@ export function TvSimpleSettings({
             </span>
           </button>
         </div>
-      </TvFocusRoot>
-      </SettingsViewKeyCapture>
+      </TvSettingsSubview>
     );
   }
 
   if (view === "add-playlist") {
     return (
-      <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
-      <TvFocusRoot className="tv-settings" autoFocus>
+      <TvSettingsSubview view={view} onBackToMenu={backToMenuState}>
         {backToMenu}
         <form className="tv-settings__panel" onSubmit={(e) => void submitAddPlaylist(e)}>
           <h2 className="tv-settings__panel-title">Add playlist</h2>
@@ -485,15 +539,13 @@ export function TvSimpleSettings({
             {addBusy ? "Saving…" : "Save & use playlist"}
           </button>
         </form>
-      </TvFocusRoot>
-      </SettingsViewKeyCapture>
+      </TvSettingsSubview>
     );
   }
 
   // playlists view
   return (
-    <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
-    <TvFocusRoot className="tv-settings" autoFocus>
+    <TvSettingsSubview view={view} onBackToMenu={backToMenuState}>
       {backToMenu}
       <div className="tv-settings__panel">
         <div className="tv-settings__panel-head">
@@ -508,7 +560,7 @@ export function TvSimpleSettings({
                   setAddServer(creds.server);
                   setAddUsername(creds.username);
                 }
-                setView("add-playlist");
+                openSubview("add-playlist");
               }}
             >
               <Plus className="size-5" aria-hidden />
@@ -535,7 +587,7 @@ export function TvSimpleSettings({
             credentials each time.
           </p>
         ) : (
-          <TvSpatialGrid className="tv-settings__playlist-list">
+          <div className="tv-settings__playlist-list">
             {rows.map((row) => {
               const active = activeSavedId === row.id;
               const isRenaming = renamingId === row.id;
@@ -643,10 +695,9 @@ export function TvSimpleSettings({
                 </div>
               );
             })}
-          </TvSpatialGrid>
+          </div>
         )}
       </div>
-    </TvFocusRoot>
-    </SettingsViewKeyCapture>
+    </TvSettingsSubview>
   );
 }

@@ -6,11 +6,14 @@ import { pickSpatialFocus, type SpatialDir } from "@/lib/tv-spatial-nav";
 import { cn } from "@/lib/utils";
 import { type HTMLAttributes, useEffect, useRef } from "react";
 
-export type TvSpatialGridProps = HTMLAttributes<HTMLDivElement>;
+export type TvSpatialGridProps = HTMLAttributes<HTMLDivElement> & {
+  spatialFromInputs?: boolean;
+};
 
 export function TvSpatialGrid({
   className,
   children,
+  spatialFromInputs = false,
   ...rest
 }: TvSpatialGridProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -35,7 +38,7 @@ export function TvSpatialGrid({
 
       const active = document.activeElement as HTMLElement | null;
       if (!active || !root.contains(active)) return;
-      if (isTextInputTarget(active)) {
+      if (!spatialFromInputs && isTextInputTarget(active)) {
         return;
       }
 
@@ -89,7 +92,7 @@ export function TvSpatialGrid({
 
     root.addEventListener("keydown", onKeyDown, true);
     return () => root.removeEventListener("keydown", onKeyDown, true);
-  }, [tv]);
+  }, [tv, spatialFromInputs]);
 
   return (
     <div ref={ref} className={cn(className)} {...rest}>

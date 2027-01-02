@@ -2,8 +2,17 @@
  * @vitest-environment happy-dom
  */
 import { TvSimpleSettings } from "@/components/tv/TvSimpleSettings";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fetchMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -37,7 +46,7 @@ vi.mock("@/store/auth", () => ({
 
 vi.mock("@/store/preferences", () => {
   const prefsState = {
-    activeSavedProviderAccountId: null,
+    activeSavedProviderAccountId: "a1",
     setActiveSavedProviderAccountId: vi.fn(),
     hideAdult: false,
     setHideAdult: vi.fn(),
@@ -49,13 +58,37 @@ vi.mock("@/store/preferences", () => {
   };
 });
 
+function mockRect(top: number, left = 40): DOMRect {
+  return {
+    left,
+    top,
+    right: left + 280,
+    bottom: top + 48,
+    width: 280,
+    height: 48,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+function spatialGrid() {
+  return document.querySelector<HTMLElement>(".tv-settings--subview");
+}
+
 describe("TvSimpleSettings menu spatial navigation", () => {
   beforeEach(() => {
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ accounts: [], activeAccountId: null }), {
-        status: 200,
-      })
-    ) as typeof fetch;
+    fetchMock.mockReset();
+    global.fetch = fetchMock as typeof fetch;
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          accounts: [{ id: "a1", label: "Demo playlist" }],
+          activeAccountId: "a1",
+        }),
+        { status: 200 }
+      )
+    );
   });
 
   afterEach(() => {
@@ -69,21 +102,8 @@ describe("TvSimpleSettings menu spatial navigation", () => {
     const playlists = tiles[0];
     const account = tiles[1];
 
-    const rect = (top: number): DOMRect =>
-      ({
-        left: 40,
-        top,
-        right: 360,
-        bottom: top + 120,
-        width: 320,
-        height: 120,
-        x: 40,
-        y: top,
-        toJSON: () => ({}),
-      }) as DOMRect;
-
-    playlists.getBoundingClientRect = () => rect(100);
-    account.getBoundingClientRect = () => rect(240);
+    playlists.getBoundingClientRect = () => mockRect(100);
+    account.getBoundingClientRect = () => mockRect(240);
 
     playlists.focus();
     expect(document.activeElement).toBe(playlists);
@@ -92,15 +112,61 @@ describe("TvSimpleSettings menu spatial navigation", () => {
     expect(document.activeElement).toBe(account);
   });
 
-  it("returns to the menu when the TV back key is pressed in a sub-view", () => {
+  it("returns to the menu and focuses the section that was opened", async () => {
     render(<TvSimpleSettings demoQuiet />);
-    fireEvent.click(screen.getByRole("button", { name: /playlists/i }));
+    const nav = screen.getByRole("navigation", { name: /settings sections/i });
+    fireEvent.click(within(nav).getAllByRole("button")[0]);
     expect(screen.getByRole("heading", { name: /playlists/i })).toBeTruthy();
 
     fireEvent.keyDown(screen.getByRole("button", { name: /settings menu/i }), {
       key: "Backspace",
       bubbles: true,
     });
-    expect(screen.getByRole("navigation", { name: /settings sections/i })).toBeTruthy();
+
+    await waitFor(() => {
+      const menu = screen.getByRole("navigation", { name: /settings sections/i });
+      const playlistsTile = within(menu).getAllByRole("button")[0];
+      expect(document.activeElement).toBe(playlistsTile);
+    });
+  });
+
+  it("playlists subview focuses the first actionable control, then ArrowDown advances", async () => {
+    render(<TvSimpleSettings />);
+    fireEvent.click(screen.getByRole("button", { name: /playlists/i }));
+    const back = screen.getByRole("button", { name: /settings menu/i });
+    const addBtn = screen.getByRole("button", { name: /add playlist/i });
+    const renameBtn = await screen.findByRole("button", { name: /rename/i });
+
+    addBtn.getBoundingClientRect = () => mockRect(120);
+    renameBtn.getBoundingClientRect = () => mockRect(220);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(addBtn);
+      expect(document.activeElement).not.toBe(back);
+    });
+
+    const grid = spatialGrid();
+    expect(grid).toBeTruthy();
+    fireEvent.keyDown(grid!, { key: "ArrowDown", bubbles: true });
+    expect(document.activeElement).toBe(renameBtn);
+  });
+
+  it("add-playlist subview focuses past back and ArrowDown reaches the next control", async () => {
+    render(<TvSimpleSettings demoQuiet demoInitialView="add-playlist" />);
+    const back = screen.getByRole("button", { name: /settings menu/i });
+    const serverTab = screen.getByRole("tab", { name: /server login/i });
+    const serverInput = screen.getByPlaceholderText(/provider\.example/i);
+
+    serverTab.getBoundingClientRect = () => mockRect(100);
+    serverInput.getBoundingClientRect = () => mockRect(200);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(serverTab);
+      expect(document.activeElement).not.toBe(back);
+    });
+
+    const grid = spatialGrid();
+    fireEvent.keyDown(grid!, { key: "ArrowDown", bubbles: true });
+    expect(document.activeElement).toBe(serverInput);
   });
 });
