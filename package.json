@@ -83,7 +83,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.10",
-    "eslint": "^9",
+    "eslint": "^10",
     "eslint-config-next": "^16.5.1",
     "happy-dom": "^21.0.4",
     "local-ssl-proxy": "^2.0.5",
