@@ -169,11 +169,20 @@ export function getCachedEpgTitle(
   username: string,
   streamId: number
 ): string | null {
+  const entry = getCachedEpgEntry(server, username, streamId);
+  return entry?.title ?? null;
+}
+
+export function getCachedEpgEntry(
+  server: string,
+  username: string,
+  streamId: number
+): EpgCacheEntry | null {
   const store = ensureMemory();
   const entry = store[cacheKey(server, username, streamId)];
   if (!entry) return null;
   if (!isEpgTitleCacheFresh(entry)) return null;
-  return entry.title;
+  return entry;
 }
 
 export function setCachedEpgTitle(

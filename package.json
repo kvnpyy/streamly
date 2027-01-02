@@ -50,7 +50,8 @@
     "test:round2-checks": "node scripts/round2-checks.mjs",
     "test:round2-lighthouse": "node scripts/round2-lighthouse.mjs",
     "test:ui-audit-screenshots": "node scripts/run-ui-audit-screenshots.mjs",
-    "generate:audit-fixtures": "node scripts/generate-audit-fixture-images.mjs"
+    "generate:audit-fixtures": "node scripts/generate-audit-fixture-images.mjs",
+    "epg:build-index": "node scripts/build-iptv-org-epg-index.mjs"
   },
   "dependencies": {
     "@marsidev/react-turnstile": "^1.5.2",

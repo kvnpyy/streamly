@@ -153,6 +153,17 @@ describe("streamMatchesRegion", () => {
     ).toBe(true);
   });
 
+  it("filters Angola and Andorra out of North America", () => {
+    expect(streamMatchesRegion("AO: TPA Internacional", "Sports", "North America")).toBe(
+      false
+    );
+    expect(streamMatchesRegion("Andorra TV HD", "Entertainment", "North America")).toBe(
+      false
+    );
+    expect(streamMatchesRegion("|AD| Andorra 1", "Europe", "Europe")).toBe(true);
+    expect(getStreamRegion("Angola 24")).toBe("Africa");
+  });
+
   it("filters Arabic and Argentina channels out of North America generic shelves", () => {
     expect(
       streamMatchesRegion("beIN Sports HD 1", "Sports", "North America")

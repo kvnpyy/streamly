@@ -68,6 +68,12 @@ import { buildLivePlayUrl } from "@/lib/xtream";
 import { useContinueRecentPlay } from "@/hooks/use-continue-recent-play";
 import { usePlayer } from "@/store/player";
 import { forgetContinueWatching } from "@/lib/continue-watching";
+import { LiveGuideCoverageToggle } from "@/components/LiveGuideCoverageToggle";
+import { getCachedEpgEntry } from "@/lib/epg-local-cache";
+import {
+  channelHasGuideInNext24h,
+  filterLiveStreamsForGuideCoverage,
+} from "@/lib/live-guide-channel-filter";
 import { browseAccountKey, usePrefs } from "@/store/preferences";
 import { nowPlayingTitleFromListings } from "@/lib/hooks";
 import { buildLiveChannelIndex } from "@/lib/live-channel-index";
@@ -141,11 +147,16 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
     hideAdult,
     parentalUnlocked,
     filteredCats,
+    accountKey,
   } = shell;
 
   const playerOpen = usePlayerOpen();
   useLiveBrowseChannelZap(true);
   const { play } = usePlayer();
+  const liveShowAllChannels = usePrefs(
+    (s) => s.browseByAccount[accountKey]?.liveShowAllChannels ?? false
+  );
+  const setBrowsePref = usePrefs((s) => s.setBrowsePref);
   const isFavorite = usePrefs((s) => s.isFavorite);
   const toggleFavorite = usePrefs((s) => s.toggleFavorite);
   const addRecent = usePrefs((s) => s.addRecent);
@@ -254,11 +265,24 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
 
   const categoryFilteredStreams = useMemo(() => {
     const rows = categoryChannelsQuery.data ?? EMPTY_LIVE_STREAMS;
-    if (view === "guide") {
-      return rows.slice(0, LIVE_GUIDE_MAX_CHANNELS);
-    }
-    return rows;
-  }, [categoryChannelsQuery.data, view]);
+    const capped =
+      view === "guide" ? rows.slice(0, LIVE_GUIDE_MAX_CHANNELS) : rows;
+    if (qLower || liveShowAllChannels) return capped;
+    const readCache = (streamId: number) =>
+      getCachedEpgEntry(creds.server, creds.username, streamId);
+    return filterLiveStreamsForGuideCoverage(
+      capped,
+      false,
+      readCache
+    );
+  }, [
+    categoryChannelsQuery.data,
+    view,
+    qLower,
+    liveShowAllChannels,
+    creds.server,
+    creds.username,
+  ]);
 
   const searchScanPool = liveChannelSearchQuery.data?.scanPool ?? [];
   const searchNameMatches = liveChannelSearchQuery.data?.matches ?? [];
@@ -801,6 +825,14 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
           className="flex flex-1 min-w-0"
         />
       ) : null}
+      <LiveGuideCoverageToggle
+        showAllChannels={liveShowAllChannels}
+        onChange={(showAll) =>
+          setBrowsePref(accountKey, { liveShowAllChannels: showAll })
+        }
+        tvFocus={tvBrowser || tvLivingRoom}
+        className="shrink-0"
+      />
     </div>
   );
 
@@ -1207,10 +1239,24 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
                 items={displayVisible}
                 maxItems={LIVE_LIST_MAX_CHANNELS}
                 itemKey={(c) => c.stream_id}
-                renderItem={(c) => (
+                renderItem={(c) => {
+                  const baseCat = categoryNameById[c.category_id];
+                  const guideHint =
+                    qLower &&
+                    !channelHasGuideInNext24h(
+                      c,
+                      Math.floor(Date.now() / 1000),
+                      getCachedEpgEntry(creds.server, creds.username, c.stream_id)
+                    )
+                      ? "No TV guide"
+                      : null;
+                  const categoryLine = [baseCat, guideHint]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
                   <LiveChannelGridTile
                     stream={c}
-                    categoryLine={categoryNameById[c.category_id]}
+                    categoryLine={categoryLine}
                     knownNowPlaying={
                       categoryNowPlayingMap.get(c.stream_id) ??
                       nowPlayingMap.get(c.stream_id) ??
@@ -1237,7 +1283,8 @@ export function LiveGridPageInner({ shell }: { shell: LivePageShell }) {
                     }
                     onPlay={() => openChannel(c)}
                   />
-                )}
+                );
+                }}
               />
             </>
           )}

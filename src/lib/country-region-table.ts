@@ -172,7 +172,11 @@ export const COUNTRY_ROWS: CountryRow[] = [
   { key: "TZ", name: "Tanzania", region: "Africa", codes: ["TZ", "TZA"], words: ["TANZANIA"] },
   { key: "UG", name: "Uganda", region: "Africa", codes: ["UG", "UGA"], words: ["UGANDA"] },
   { key: "MR", name: "Mauritania", region: "Africa", codes: ["MR", "MRT"], words: ["MAURITANIA"] },
+  { key: "AO", name: "Angola", region: "Africa", codes: ["AO", "AGO"], words: ["ANGOLA", "ANGOLANO"] },
   { key: "AFR", name: "Africa", region: "Africa", codes: ["AFR", "AFRICA"], words: ["AFRICA", "AFRICAN"] },
+
+  // ---- Microstates (often leaked into wrong region filters)
+  { key: "AD", name: "Andorra", region: "Europe", codes: ["AD", "AND"], words: ["ANDORRA"] },
 
   // ---- Oceania
   { key: "AU", name: "Australia", region: "Oceania", codes: ["AU", "AUS"], words: ["AUSTRALIA", "AUSTRALIAN"] },

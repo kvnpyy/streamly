@@ -2,12 +2,23 @@ import { describe, expect, it } from "vitest";
 import type { CountryIndex } from "./external-epg";
 import { lookupChannel, normalizeChannelName } from "./external-epg";
 
-function idx(partial: Pick<CountryIndex, "byName" | "programmes">): CountryIndex {
+function idx(
+  partial: Pick<CountryIndex, "byName" | "programmes"> &
+    Partial<Pick<CountryIndex, "byChannelId">>
+): CountryIndex {
+  const byChannelId = partial.byChannelId ?? new Map<string, string>();
+  if (!partial.byChannelId) {
+    for (const [norm, ids] of partial.byName.entries()) {
+      for (const id of ids) byChannelId.set(id, norm);
+    }
+  }
   return {
     country: "US",
     loadedAt: Date.now(),
     size: 1,
-    ...partial,
+    programmes: partial.programmes,
+    byName: partial.byName,
+    byChannelId,
   };
 }
 

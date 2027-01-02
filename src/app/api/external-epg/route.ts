@@ -14,6 +14,9 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const name = (url.searchParams.get("name") || "").trim();
   const country = (url.searchParams.get("country") || "").trim();
+  const tvgId = (url.searchParams.get("tvgId") || "").trim() || undefined;
+  const epgChannelId =
+    (url.searchParams.get("epgChannelId") || "").trim() || undefined;
   const limit = Math.max(1, Math.min(48, parseInt(url.searchParams.get("limit") || "8", 10) || 8));
 
   const empty = {
@@ -44,7 +47,8 @@ export async function GET(req: NextRequest) {
     name,
     now - 60 * 60, // include the past hour so "now playing" is detectable
     now + futureSec,
-    limit
+    limit,
+    { tvgId, epgChannelId, countryCode: country }
   );
 
   if (result.programmes.length === 0) {
