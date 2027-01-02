@@ -1,14 +1,11 @@
-/** Short label for a saved Xtream row (Settings + provider POST). */
-export function providerLabelFromCreds(creds: {
-  server: string;
-  username: string;
-}): string {
-  try {
-    const host = new URL(creds.server).hostname;
-    return `${creds.username} · ${host}`;
-  } catch {
-    return `${creds.username} · IPTV`;
-  }
+import {
+  type IptvPlaylistCredentials,
+  providerLabelFromIptvCreds,
+} from "@/lib/iptv-provider-creds";
+
+/** Short label for a saved playlist row (Settings + provider POST). */
+export function providerLabelFromCreds(creds: IptvPlaylistCredentials): string {
+  return providerLabelFromIptvCreds(creds);
 }
 
 /** Parse `get.php?username=…&password=…` style M3U portal URLs into Xtream creds. */
@@ -32,4 +29,22 @@ export function tryParseM3uPortalUrl(input: string): {
     /* fallthrough */
   }
   return null;
+}
+
+/** Accept any http(s) URL that is not an Xtream portal link (no username+password params). */
+export function tryParsePlainM3uPlaylistUrl(input: string): {
+  playlistUrl: string;
+} | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const username = u.searchParams.get("username");
+    const password = u.searchParams.get("password");
+    if (username !== null && password !== null) return null;
+    return { playlistUrl: u.toString() };
+  } catch {
+    return null;
+  }
 }

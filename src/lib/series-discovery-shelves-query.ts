@@ -1,6 +1,7 @@
 import { catalogKeys } from "@/lib/catalog-queries";
 import type { SeriesDiscoveryShelvesPayload } from "@/lib/vod-discovery-shelves-types";
 import type { XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { UseQueryOptions } from "@tanstack/react-query";
 
 export type SeriesDiscoveryShelvesQueryParams = {
@@ -10,14 +11,6 @@ export type SeriesDiscoveryShelvesQueryParams = {
   favoriteIds: number[];
   region?: string;
 };
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 function buildQueryString(params: SeriesDiscoveryShelvesQueryParams): string {
   const qs = new URLSearchParams();

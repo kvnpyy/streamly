@@ -10,7 +10,7 @@ import {
   decryptProviderCredentials,
   ProviderCryptoError,
 } from "@/lib/provider-account-crypto";
-import { authenticateXtreamPanel } from "@/lib/xtream-panel-auth";
+import { verifyIptvPlaylistCredentials } from "@/lib/iptv-playlist-server";
 import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 type RouteCtx = { params: Promise<{ id: string }> };
 
-/** Decrypt saved Xtream creds, refresh playback cookie, validate upstream. */
+/** Decrypt saved playlist creds, refresh playback cookie, validate upstream. */
 export async function POST(req: NextRequest, ctx: RouteCtx) {
   const session = await auth();
   const uid = session?.user?.id;
@@ -56,18 +56,16 @@ export async function POST(req: NextRequest, ctx: RouteCtx) {
     );
   }
 
-  let accountResponse;
-  try {
-    accountResponse = await authenticateXtreamPanel(creds);
-  } catch {
-    return NextResponse.json(
-      { error: "Could not reach IPTV server with saved credentials." },
-      { status: 502 }
-    );
+  const verified = await verifyIptvPlaylistCredentials(creds);
+  if (!verified.ok) {
+    return NextResponse.json({ error: verified.error }, { status: 502 });
   }
 
   try {
-    const res = NextResponse.json({ ok: true, account: accountResponse });
+    const res = NextResponse.json({
+      ok: true,
+      account: verified.account,
+    });
     attachSessionCookie(res, req, creds);
     await getDb()
       .update(iptvProviderAccounts)

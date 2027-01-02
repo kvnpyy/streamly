@@ -6,20 +6,13 @@ import {
   liveVisibilityKeyFor,
 } from "@/lib/live-visibility-client";
 import type { XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { LiveStream } from "@/lib/xtream-types";
 import type { UseQueryOptions } from "@tanstack/react-query";
 
 export type LiveCategoryChannelsResponse = {
   streams: LiveStream[];
 };
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 export async function fetchLiveCategoryChannels(
   creds: XtreamCredentials,

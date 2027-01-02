@@ -6,7 +6,8 @@ import {
   readLiveCatalogDisk,
   writeLiveCatalogDisk,
 } from "@/lib/xtream-catalog-disk-cache";
-import { fetchLiveCatalogOnServer } from "@/lib/xtream-server-live-catalog";
+import { fetchLiveCatalogForPlaylist } from "@/lib/iptv-playlist-server";
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import type { LiveStream } from "@/lib/xtream-types";
 
 type CacheEntry = {
@@ -54,12 +55,12 @@ function trimCacheIfNeeded() {
 }
 
 function refreshLiveCatalogInBackground(
-  creds: { server: string; username: string; password: string },
+  creds: IptvPlaylistCredentials,
   key: string
 ) {
   if (refreshingKeys.has(key)) return;
   refreshingKeys.add(key);
-  void fetchLiveCatalogOnServer(creds)
+  void fetchLiveCatalogForPlaylist(creds)
     .then((bundle) => {
       void writeLiveCatalogDisk(key, bundle).catch(() => {});
       cache.set(key, normalizeBundle(bundle));
@@ -75,11 +76,9 @@ function refreshLiveCatalogInBackground(
  * In-memory live catalog for API routes — avoids re-reading and re-parsing the
  * full on-disk JSON on every shelf / channel request.
  */
-export async function getCachedLiveCatalogEntry(creds: {
-  server: string;
-  username: string;
-  password: string;
-}): Promise<CacheEntry> {
+export async function getCachedLiveCatalogEntry(
+  creds: IptvPlaylistCredentials
+): Promise<CacheEntry> {
   const key = liveCatalogDiskKey(creds);
   const now = Date.now();
   const hit = cache.get(key);
@@ -103,7 +102,7 @@ export async function getCachedLiveCatalogEntry(creds: {
   }
 
   try {
-    const bundle = await fetchLiveCatalogOnServer(creds);
+    const bundle = await fetchLiveCatalogForPlaylist(creds);
     void writeLiveCatalogDisk(key, bundle).catch(() => {});
     const entry = normalizeBundle(bundle);
     cache.set(key, entry);

@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Category, LiveStream } from "@/lib/xtream-types";
 import { XTREAM_CATALOG_CACHE_MAX_AGE_SEC } from "@/lib/xtream-catalog-cache";
-import { normalizeServer } from "@/lib/utils";
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
+import { iptvPlaylistCacheKey } from "@/lib/iptv-provider-creds-cache-key";
 
 export type LiveCatalogBundle = {
   categories: Category[];
@@ -31,16 +31,8 @@ function cacheRoot(): string {
   return root;
 }
 
-export function liveCatalogDiskKey(creds: {
-  server: string;
-  username: string;
-  password: string;
-}): string {
-  return createHash("sha256")
-    .update(
-      `${normalizeServer(creds.server)}\x1f${creds.username.trim()}\x1f${creds.password}`
-    )
-    .digest("hex");
+export function liveCatalogDiskKey(creds: IptvPlaylistCredentials): string {
+  return iptvPlaylistCacheKey(creds);
 }
 
 function filePath(key: string): string {

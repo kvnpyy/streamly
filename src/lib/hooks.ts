@@ -30,12 +30,14 @@ export function useShortEPG(
   queryEnabled = true
 ) {
   const creds = useAuth((s) => s.creds);
+  const xtreamCreds =
+    creds && creds.kind !== "plain-m3u" ? creds : null;
   return useQuery({
-    queryKey: ["short-epg", creds?.server, creds?.username, streamId, limit],
+    queryKey: ["short-epg", xtreamCreds?.server, xtreamCreds?.username, streamId, limit],
     queryFn: ({ signal }) =>
-      xtream.shortEPG(creds!, streamId!, limit, signal),
+      xtream.shortEPG(xtreamCreds!, streamId!, limit, signal),
     enabled:
-      queryEnabled && !!creds && !!streamId && Number.isFinite(streamId),
+      queryEnabled && !!xtreamCreds && !!streamId && Number.isFinite(streamId),
     staleTime: SHORT_EPG_STALE_MS,
     retry: false,
   });
@@ -47,12 +49,14 @@ export function useShortEPG(
  */
 export function useFullEPG(streamId?: number, enabled = true) {
   const creds = useAuth((s) => s.creds);
+  const xtreamCreds =
+    creds && creds.kind !== "plain-m3u" ? creds : null;
   return useQuery({
-    queryKey: ["full-epg", creds?.server, creds?.username, streamId],
+    queryKey: ["full-epg", xtreamCreds?.server, xtreamCreds?.username, streamId],
     queryFn: ({ signal }) =>
-      xtream.simpleDataTable(creds!, streamId!, signal),
+      xtream.simpleDataTable(xtreamCreds!, streamId!, signal),
     enabled:
-      enabled && !!creds && !!streamId && Number.isFinite(streamId),
+      enabled && !!xtreamCreds && !!streamId && Number.isFinite(streamId),
     staleTime: 5 * 60_000,
     retry: false,
   });
@@ -350,7 +354,14 @@ export function useChannelEPG(opts: {
   }, [programs, now]);
 
   useEffect(() => {
-    if (!creds || !streamId || !resolvedNowTitle?.trim()) return;
+    if (
+      !creds ||
+      creds.kind === "plain-m3u" ||
+      !streamId ||
+      !resolvedNowTitle?.trim()
+    ) {
+      return;
+    }
     setCachedEpgTitle(
       creds.server,
       creds.username,

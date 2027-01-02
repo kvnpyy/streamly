@@ -13,6 +13,7 @@ import {
   signOutFully,
 } from "@/lib/sign-out-client";
 import { ProviderPlaylistConnectFields } from "@/components/ProviderPlaylistConnectFields";
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { providerLabelFromCreds } from "@/lib/provider-account-label";
 import {
   resolveProviderCredsInput,
@@ -169,9 +170,17 @@ export function ProviderAccountsPanel({
       setShowEditPassword(false);
       try {
         const detail = await fetchSavedProviderAccount(id);
-        setEditServer(detail.server);
-        setEditUsername(detail.username);
         setEditLabel(detail.label);
+        if (detail.kind === "plain-m3u") {
+          setEditMode("m3u");
+          setEditM3uUrl(detail.playlistUrl);
+          setEditServer("");
+          setEditUsername("");
+        } else {
+          setEditMode("xtream");
+          setEditServer(detail.server);
+          setEditUsername(detail.username);
+        }
       } catch (e) {
         setEditError(e instanceof Error ? e.message : "Could not load playlist.");
         setEditingId(null);
@@ -267,21 +276,22 @@ export function ProviderAccountsPanel({
       return;
     }
 
-    const { server, username, password } = resolved.creds;
     const label =
-      editLabel.trim() || providerLabelFromCreds({ server, username });
+      editLabel.trim() || providerLabelFromCreds(resolved.creds);
 
-    const creds: { server: string; username: string; password?: string } = {
-      server,
-      username,
-    };
-    if (password) {
-      creds.password = password;
-    }
+    const patchCreds =
+      resolved.creds.kind === "plain-m3u"
+        ? resolved.creds
+        : {
+            kind: "xtream" as const,
+            server: resolved.creds.server,
+            username: resolved.creds.username,
+            ...(editPassword ? { password: editPassword } : {}),
+          };
 
     setEditBusy(true);
     try {
-      await updateSavedProviderAccount(editingId, { label, creds });
+      await updateSavedProviderAccount(editingId, { label, creds: patchCreds });
 
       const isActive = activeSavedId === editingId;
       if (isActive) {
@@ -325,9 +335,8 @@ export function ProviderAccountsPanel({
       return;
     }
 
-    const { server, username, password } = resolved.creds;
     const label =
-      addLabel.trim() || providerLabelFromCreds({ server, username });
+      addLabel.trim() || providerLabelFromCreds(resolved.creds);
 
     setAddBusy(true);
     try {
@@ -335,7 +344,7 @@ export function ProviderAccountsPanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ label, creds: { server, username, password } }),
+        body: JSON.stringify({ label, creds: resolved.creds }),
       });
       const data = (await r.json().catch(() => ({}))) as {
         id?: string;
@@ -431,15 +440,24 @@ export function ProviderAccountsPanel({
               You&rsquo;re connected but not saved
             </p>
             <p className="text-xs text-(--text-dim) mt-0.5 truncate">
-              {activeCreds.username}@{activeCreds.server} — save this connection so you can
+              {isPlainM3uPlaylistCredentials(activeCreds)
+                ? activeCreds.playlistUrl
+                : `${activeCreds.username}@${activeCreds.server}`}{" "}
+              — save this connection so you can
               switch playlists without re-entering credentials.
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
-              setAddServer(activeCreds.server);
-              setAddUsername(activeCreds.username);
+              if (isPlainM3uPlaylistCredentials(activeCreds)) {
+                setAddMode("m3u");
+                setAddM3uUrl(activeCreds.playlistUrl);
+              } else {
+                setAddMode("xtream");
+                setAddServer(activeCreds.server);
+                setAddUsername(activeCreds.username);
+              }
               setShowAddForm(true);
               onAddFormOpenChange?.(true);
             }}

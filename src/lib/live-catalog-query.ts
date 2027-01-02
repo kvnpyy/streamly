@@ -2,6 +2,7 @@ import { catalogQueryOptionsWithoutCreds } from "@/lib/catalog-query-null-creds"
 import { catalogKeys, CATALOG_STALE_MS } from "@/lib/catalog-queries";
 import { toSlimLiveCatalog, type SlimLiveCatalog } from "@/lib/slim-live-catalog";
 import { xtream } from "@/lib/xtream";
+import { iptvCatalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { XtreamCredentials } from "@/lib/xtream-types";
 import type { UseQueryOptions } from "@tanstack/react-query";
 import type { LiveCatalogBundle } from "@/lib/xtream";
@@ -11,9 +12,7 @@ async function fetchSlimLiveCatalog(
   signal?: AbortSignal
 ): Promise<SlimLiveCatalog> {
   const headers: Record<string, string> = {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
+    ...iptvCatalogHeaders(creds),
     "x-live-catalog-slim": "1",
   };
   const res = await fetch("/api/live/catalog", {

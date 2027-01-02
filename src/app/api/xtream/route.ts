@@ -19,6 +19,11 @@ import {
   xtreamUpstreamCacheKey,
 } from "@/lib/xtream-upstream-cache";
 import { fetchXtreamPanelWithRetry } from "@/lib/xtream-upstream-fetch";
+import { rejectPlainM3uForXtreamApi } from "@/lib/iptv-plain-m3u-api";
+import {
+  isPlainM3uPlaylistCredentials,
+  type XtreamPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
 import { tryParseHttpUrl } from "@/lib/utils";
 import { NextRequest, NextResponse } from "next/server";
@@ -45,10 +50,16 @@ export async function GET(req: NextRequest) {
   const credsOrRes = requireIptvCredsFromRequest(req);
   if (credsOrRes instanceof NextResponse) return credsOrRes;
   const creds = credsOrRes;
+  const plainReject = rejectPlainM3uForXtreamApi(creds);
+  if (plainReject) return plainReject;
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    return NextResponse.json({ error: "Invalid credentials." }, { status: 400 });
+  }
+  const xtreamCreds: XtreamPlaylistCredentials = creds;
   const url = new URL(req.url);
   const captchaBlock = await enforceXtreamAuthProbeCaptcha(
     req,
-    creds,
+    xtreamCreds,
     url.searchParams.get("action")
   );
   if (captchaBlock) return captchaBlock;
@@ -62,12 +73,12 @@ export async function GET(req: NextRequest) {
     cacheParams[k] = v;
   }
 
-  const review = tryHandleReviewPanelRequest(creds, cacheParams);
+  const review = tryHandleReviewPanelRequest(xtreamCreds, cacheParams);
   if (review !== null) {
     if (epgAction) {
       const streamId = Number(cacheParams.stream_id);
       if (Number.isFinite(streamId) && streamId > 0) {
-        warmServerEpgFromPayload(creds, streamId, review);
+        warmServerEpgFromPayload(xtreamCreds, streamId, review);
       }
     }
     const headers = new Headers();
@@ -78,7 +89,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(review, { headers });
   }
 
-  const serverUrl = tryParseHttpUrl(creds.server);
+  const serverUrl = tryParseHttpUrl(xtreamCreds.server);
   if (!serverUrl) {
     return NextResponse.json(
       { error: "Invalid IPTV server URL." },
@@ -86,13 +97,13 @@ export async function GET(req: NextRequest) {
     );
   }
   const upstream = new URL("player_api.php", serverUrl);
-  upstream.searchParams.set("username", creds.username);
-  upstream.searchParams.set("password", creds.password);
+  upstream.searchParams.set("username", xtreamCreds.username);
+  upstream.searchParams.set("password", xtreamCreds.password);
   for (const [k, v] of url.searchParams.entries()) {
     if (k === "u") continue;
     upstream.searchParams.set(k, v);
   }
-  const upstreamCacheKey = xtreamUpstreamCacheKey(creds, cacheParams);
+  const upstreamCacheKey = xtreamUpstreamCacheKey(xtreamCreds, cacheParams);
   const cacheableUpstream =
     isXtreamCatalogCacheAction(action) ||
     epgAction ||
@@ -114,10 +125,10 @@ export async function GET(req: NextRequest) {
       }
       try {
         const json = JSON.parse(hit);
-        if (epgAction && creds) {
+        if (epgAction) {
           const streamId = Number(cacheParams.stream_id);
           if (Number.isFinite(streamId) && streamId > 0) {
-            warmServerEpgFromPayload(creds, streamId, json);
+            warmServerEpgFromPayload(xtreamCreds, streamId, json);
           }
         }
         const headers = new Headers();
@@ -166,7 +177,7 @@ export async function GET(req: NextRequest) {
       if (epgAction && creds) {
         const streamId = Number(cacheParams.stream_id);
         if (Number.isFinite(streamId) && streamId > 0) {
-          warmServerEpgFromPayload(creds, streamId, json);
+          warmServerEpgFromPayload(xtreamCreds, streamId, json);
         }
       }
       const headers = new Headers();

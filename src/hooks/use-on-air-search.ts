@@ -8,6 +8,7 @@ import {
 } from "@/lib/live-visibility-client";
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import type { LiveStream, XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 export type OnAirSearchMatch = {
@@ -21,14 +22,6 @@ export type OnAirSearchMatch = {
 export type OnAirSearchResult = {
   matches: OnAirSearchMatch[];
 };
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 export async function fetchOnAirSearch(
   creds: XtreamCredentials,

@@ -1,4 +1,5 @@
 import { getCachedVodCatalogEntry } from "@/lib/vod-catalog-server-cache";
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
 import {
   matchCollectionParts,
@@ -164,6 +165,9 @@ export async function GET(req: NextRequest) {
     const collection = await loadCollection(token, movieId);
     if (!collection.parts.length) return NextResponse.json(emptyCollection());
 
+    if (isPlainM3uPlaylistCredentials(credsOrRes)) {
+      return NextResponse.json(emptyCollection());
+    }
     const catalogEntry = await getCachedVodCatalogEntry(credsOrRes);
     const responseKey = `${credsOrRes.server}|${credsOrRes.username}|${movieId}|${streamId ?? 0}|${hideAdult ? 1 : 0}`;
     const cachedResponse = responseCache.get(responseKey);

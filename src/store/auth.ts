@@ -1,7 +1,12 @@
 "use client";
 
-import type { AuthResponse, XtreamCredentials } from "@/lib/xtream-types";
-import { normalizeServer } from "@/lib/utils";
+import {
+  type IptvPlaylistCredentials,
+  isPlainM3uPlaylistCredentials,
+  normalizeIptvPlaylistCredentials,
+  normalizeXtreamPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
+import type { AuthResponse } from "@/lib/xtream-types";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -14,9 +19,9 @@ import {
 } from "@/lib/safe-web-storage";
 
 type AuthState = {
-  creds: XtreamCredentials | null;
+  creds: IptvPlaylistCredentials | null;
   account: AuthResponse | null;
-  setCreds: (c: XtreamCredentials) => void;
+  setCreds: (c: IptvPlaylistCredentials) => void;
   setAccount: (a: AuthResponse | null) => void;
   signOut: () => void;
 };
@@ -31,7 +36,7 @@ export const AUTH_SESSION_BRIDGE_KEY = "iptv-auth-bridge-v1";
 const BRIDGE_MAX_AGE_MS = 600_000;
 
 export function writeAuthSessionBridge(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   account: AuthResponse
 ): void {
   if (typeof window === "undefined") return;
@@ -47,7 +52,7 @@ export function writeAuthSessionBridge(
 
 /** Read bridge without removing — used by persist merge + restore (Safari / hard reload). */
 export function peekAuthSessionBridge(): {
-  creds: XtreamCredentials;
+  creds: IptvPlaylistCredentials;
   account: AuthResponse | null;
 } | null {
   if (typeof window === "undefined") return null;
@@ -55,16 +60,17 @@ export function peekAuthSessionBridge(): {
     const raw = safeSessionStorage.getItem(AUTH_SESSION_BRIDGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as {
-      creds?: XtreamCredentials;
+      creds?: unknown;
       account?: AuthResponse | null;
       at?: number;
     };
-    if (!parsed.creds || typeof parsed.at !== "number") return null;
+    const creds = normalizeIptvPlaylistCredentials(parsed.creds);
+    if (!creds || typeof parsed.at !== "number") return null;
     if (Date.now() - parsed.at > BRIDGE_MAX_AGE_MS) {
       safeSessionStorage.removeItem(AUTH_SESSION_BRIDGE_KEY);
       return null;
     }
-    return { creds: parsed.creds, account: parsed.account ?? null };
+    return { creds, account: parsed.account ?? null };
   } catch {
     return null;
   }
@@ -85,11 +91,13 @@ export const useAuth = create<AuthState>()(
       account: null,
       setCreds: (creds) =>
         set({
-          creds: {
-            server: normalizeServer(creds.server),
-            username: creds.username.trim(),
-            password: creds.password,
-          },
+          creds: isPlainM3uPlaylistCredentials(creds)
+            ? creds
+            : normalizeXtreamPlaylistCredentials({
+                server: creds.server,
+                username: creds.username,
+                password: creds.password,
+              }),
         }),
       setAccount: (account) => set({ account }),
       signOut: () => {

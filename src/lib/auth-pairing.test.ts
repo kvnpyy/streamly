@@ -8,13 +8,14 @@ import {
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { normalizeXtreamPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-const TEST_CREDS = {
+const TEST_CREDS = normalizeXtreamPlaylistCredentials({
   server: "http://panel.example.com",
   username: "tvuser",
   password: "secret",
-};
+});
 
 let dbPath = "";
 

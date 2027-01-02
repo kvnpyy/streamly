@@ -1,13 +1,14 @@
+import { normalizeXtreamPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import { decryptProviderCredentials, encryptProviderCredentials } from "./provider-account-crypto";
 import { describe, expect, it } from "vitest";
 
 describe("provider-account-crypto", () => {
   it("roundtrips Xtream credentials", () => {
-    const creds = {
+    const creds = normalizeXtreamPlaylistCredentials({
       server: "http://example.com:8080",
       username: "demo",
       password: "secret-pass",
-    };
+    });
     const blob = encryptProviderCredentials("user-a", "acct-1", creds);
     expect(blob.startsWith("p1.")).toBe(true);
     expect(decryptProviderCredentials("user-a", "acct-1", blob)).toEqual(creds);

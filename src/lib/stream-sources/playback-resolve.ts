@@ -1,6 +1,7 @@
 import "server-only";
 
 import { readIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import {
   resolveMoviePlayUrl,
   resolveSeriesEpisodePlayUrl,
@@ -38,7 +39,7 @@ async function iptvPlaylistStream(
   ref: CatalogPlaybackRef
 ): Promise<SharedResolvedStream | null> {
   const creds = readIptvCredsFromRequest(req);
-  if (!creds) return null;
+  if (!creds || isPlainM3uPlaylistCredentials(creds)) return null;
   const metaRaw = await fetchCinemetaMeta(ref.kind, ref.imdbId);
   const meta = cinemetaMetaToCatalog(ref.kind, metaRaw);
   const match = await findIptvFallbackMatch(creds, ref, {

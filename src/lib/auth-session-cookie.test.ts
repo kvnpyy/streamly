@@ -7,21 +7,18 @@ import {
   SessionCookieEncodeError,
   SESSION_COOKIE_V2_PREFIX,
 } from "./auth-session-cookie";
+import { normalizeXtreamPlaylistCredentials } from "@/lib/iptv-provider-creds";
 
-const sampleCreds = {
+const sampleCreds = normalizeXtreamPlaylistCredentials({
   server: "http://example.com:8080",
   username: "user1",
   password: "secret-pass",
-};
+});
 
 describe("parseCredentialsFromSessionJson", () => {
   it("parses valid envelope", () => {
     const json = JSON.stringify({ creds: sampleCreds });
-    expect(parseCredentialsFromSessionJson(json)).toEqual({
-      server: "http://example.com:8080",
-      username: "user1",
-      password: "secret-pass",
-    });
+    expect(parseCredentialsFromSessionJson(json)).toEqual(sampleCreds);
   });
 
   it("trims server and username", () => {
@@ -43,11 +40,7 @@ describe("legacy plain cookie", () => {
   it("decodeSessionCookiePayload reads legacy base64url blob", () => {
     const legacy = encodeLegacyPlainSessionCookie(sampleCreds);
     expect(legacy.startsWith(SESSION_COOKIE_V2_PREFIX)).toBe(false);
-    expect(decodeSessionCookiePayload(legacy)).toEqual({
-      server: "http://example.com:8080",
-      username: "user1",
-      password: "secret-pass",
-    });
+    expect(decodeSessionCookiePayload(legacy)).toEqual(sampleCreds);
   });
 });
 

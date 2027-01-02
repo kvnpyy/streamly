@@ -2,7 +2,8 @@ import { catalogKeys } from "@/lib/catalog-queries";
 import { slimLiveCatalogQueryOptions } from "@/lib/live-catalog-query";
 import { slimSeriesCatalogQueryOptions } from "@/lib/slim-series-catalog-query";
 import { slimVodCatalogQueryOptions } from "@/lib/slim-vod-catalog-query";
-import type { XtreamCredentials } from "@/lib/xtream-types";
+import type { IptvPlaylistCredentials } from "@/lib/iptv-provider-creds";
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 import type { QueryClient } from "@tanstack/react-query";
 
 export type TvHubPrefetchTarget =
@@ -12,18 +13,20 @@ const LIVE = "/app/live" as const;
 const MOVIES = "/app/movies" as const;
 const SERIES = "/app/series" as const;
 
-function warmLiveCatalog(creds: XtreamCredentials, qc: QueryClient) {
+function warmLiveCatalog(creds: IptvPlaylistCredentials, qc: QueryClient) {
   if (qc.getQueryState(catalogKeys.live(creds))?.data) return;
   void qc.prefetchQuery(slimLiveCatalogQueryOptions(creds));
 }
 
-function warmMoviesCatalog(creds: XtreamCredentials, qc: QueryClient) {
+function warmMoviesCatalog(creds: IptvPlaylistCredentials, qc: QueryClient) {
+  if (isPlainM3uPlaylistCredentials(creds)) return;
   const key = [...catalogKeys.vodCatalog(creds), "slim"] as const;
   if (qc.getQueryState(key)?.data) return;
   void qc.prefetchQuery(slimVodCatalogQueryOptions(creds));
 }
 
-function warmSeriesCatalog(creds: XtreamCredentials, qc: QueryClient) {
+function warmSeriesCatalog(creds: IptvPlaylistCredentials, qc: QueryClient) {
+  if (isPlainM3uPlaylistCredentials(creds)) return;
   const key = [...catalogKeys.seriesCatalog(creds), "slim"] as const;
   if (qc.getQueryState(key)?.data) return;
   void qc.prefetchQuery(slimSeriesCatalogQueryOptions(creds));
@@ -31,7 +34,7 @@ function warmSeriesCatalog(creds: XtreamCredentials, qc: QueryClient) {
 
 /** Warm slim catalog metadata so hub → section navigation feels instant on TV. */
 export function prefetchTvHubCatalogs(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   qc: QueryClient,
   target?: TvHubPrefetchTarget
 ) {
@@ -59,7 +62,7 @@ export function prefetchTvHubRoutes(
 /** Call from hub tiles on D-pad focus — warms the destination before OK/Enter. */
 export function prefetchTvHubTile(
   href: string,
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   qc: QueryClient,
   router: { prefetch: (href: string) => void }
 ) {

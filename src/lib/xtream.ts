@@ -1,3 +1,9 @@
+import {
+  type IptvPlaylistCredentials,
+  iptvPlaylistRequestHeaders,
+  isPlainM3uPlaylistCredentials,
+  isXtreamPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
 import type {
   AuthResponse,
   Category,
@@ -95,13 +101,16 @@ export function buildDirectSourceProxyUrl(directSource: string): string {
  * from the provider; the default …/live/…/id.m3u8 path is empty or invalid.
  */
 export function buildLivePlayUrl(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   stream: Pick<LiveStream, "stream_id" | "direct_source">
 ): string {
   let ds = stream.direct_source?.trim();
   if (ds?.startsWith("//")) ds = `https:${ds}`;
   if (ds && /^https?:\/\//i.test(ds)) {
     return buildDirectSourceProxyUrl(ds);
+  }
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    return buildDirectSourceProxyUrl("");
   }
   return buildStreamUrl(creds, "live", stream.stream_id);
 }
@@ -120,6 +129,7 @@ export function buildMoviePlayUrl(
     return buildDirectSourceProxyUrl(ds);
   }
   const ext = movie.container_extension || "mp4";
+  if (!isXtreamPlaylistCredentials(creds)) return buildDirectSourceProxyUrl("");
   return buildStreamUrl(creds, "movie", movie.stream_id, ext);
 }
 
@@ -137,6 +147,7 @@ export function buildSeriesEpisodePlayUrl(
     return buildDirectSourceProxyUrl(ds);
   }
   const ext = episode.container_extension || "mkv";
+  if (!isXtreamPlaylistCredentials(creds)) return buildDirectSourceProxyUrl("");
   return buildStreamUrl(creds, "series", parseInt(episode.id, 10), ext);
 }
 
@@ -245,11 +256,14 @@ function normalizeSeriesInfoResponse(raw: unknown, seriesId: number): SeriesInfo
 
 /** Talks to our local `/api/xtream` proxy (CORS-safe, creds in headers). */
 async function call<T>(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   params: Record<string, string | number | undefined>,
   signal?: AbortSignal,
   opts?: { turnstileToken?: string | null }
 ): Promise<T> {
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    throw new Error("This action requires an Xtream server login.");
+  }
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === "") continue;
@@ -259,11 +273,7 @@ async function call<T>(
     params.action !== undefined && params.action !== null && params.action !== ""
       ? String(params.action)
       : null;
-  const headers: Record<string, string> = {
-    "x-iptv-server": normalizeServer(creds.server),
-    "x-iptv-username": creds.username.trim(),
-    "x-iptv-password": creds.password,
-  };
+  const headers: Record<string, string> = iptvPlaylistRequestHeaders(creds);
   const tok = opts?.turnstileToken?.trim();
   if (tok) headers["x-turnstile-token"] = tok;
 
@@ -338,14 +348,10 @@ function seriesCatalogServerDisabled(): boolean {
 
 /** VPS-built live catalogue (one request, normalized server-side). */
 async function fetchLiveCatalogBundle(
-  c: XtreamCredentials,
+  c: IptvPlaylistCredentials,
   signal?: AbortSignal
 ): Promise<LiveCatalogBundle> {
-  const headers: Record<string, string> = {
-    "x-iptv-server": c.server,
-    "x-iptv-username": c.username,
-    "x-iptv-password": c.password,
-  };
+  const headers: Record<string, string> = iptvPlaylistRequestHeaders(c);
   const res = await fetch("/api/live/catalog", {
     method: "GET",
     headers,
@@ -369,14 +375,14 @@ async function fetchLiveCatalogBundle(
 }
 
 async function fetchVodCatalogBundle(
-  c: XtreamCredentials,
+  c: IptvPlaylistCredentials,
   signal?: AbortSignal
 ): Promise<import("@/lib/vod-catalog-bundle").VodCatalogBundle> {
-  const headers: Record<string, string> = {
-    "x-iptv-server": c.server,
-    "x-iptv-username": c.username,
-    "x-iptv-password": c.password,
-  };
+  if (isPlainM3uPlaylistCredentials(c)) {
+    const { bundleVodWithIndex } = await import("@/lib/vod-catalog-bundle");
+    return bundleVodWithIndex([], []);
+  }
+  const headers: Record<string, string> = iptvPlaylistRequestHeaders(c);
   const res = await fetch("/api/vod/catalog", {
     method: "GET",
     headers,
@@ -392,14 +398,14 @@ async function fetchVodCatalogBundle(
 }
 
 async function fetchSeriesCatalogBundle(
-  c: XtreamCredentials,
+  c: IptvPlaylistCredentials,
   signal?: AbortSignal
 ): Promise<import("@/lib/vod-catalog-bundle").SeriesCatalogBundle> {
-  const headers: Record<string, string> = {
-    "x-iptv-server": c.server,
-    "x-iptv-username": c.username,
-    "x-iptv-password": c.password,
-  };
+  if (isPlainM3uPlaylistCredentials(c)) {
+    const { bundleSeriesWithIndex } = await import("@/lib/vod-catalog-bundle");
+    return bundleSeriesWithIndex([], []);
+  }
+  const headers: Record<string, string> = iptvPlaylistRequestHeaders(c);
   const res = await fetch("/api/series/catalog", {
     method: "GET",
     headers,
@@ -495,7 +501,7 @@ async function fetchSeriesStreamsCatalogMerged(
  * If so, merge streams by fetching each live category (deduped by stream_id).
  */
 async function fetchLiveStreamsCatalogMerged(
-  c: XtreamCredentials,
+  c: IptvPlaylistCredentials,
   opts?: { prefetchedCategories?: Category[]; signal?: AbortSignal }
 ): Promise<LiveStream[]> {
   const signal = opts?.signal;
@@ -513,9 +519,10 @@ async function fetchLiveStreamsCatalogMerged(
     { action: "get_live_streams" },
     signal
   );
+  const server = isXtreamPlaylistCredentials(c) ? c.server : "";
   const direct = await normalizeLiveStreamsPayloadAsync(
     rawAll,
-    c.server,
+    server,
     signal
   );
   if (direct.length > 0) {
@@ -554,7 +561,7 @@ async function fetchLiveStreamsCatalogMerged(
             },
             signal
           ),
-          c.server,
+          server,
           signal
         )
       )
@@ -568,15 +575,35 @@ async function fetchLiveStreamsCatalogMerged(
 }
 
 export const xtream = {
-  authenticate(
-    c: XtreamCredentials,
+  async authenticate(
+    c: IptvPlaylistCredentials,
     opts?: { signal?: AbortSignal; turnstileToken?: string | null }
-  ) {
+  ): Promise<AuthResponse> {
+    if (isPlainM3uPlaylistCredentials(c)) {
+      const res = await fetch("/api/m3u/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ creds: c }),
+        signal: opts?.signal,
+        cache: "no-store",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        account?: AuthResponse;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || `M3U verify failed (${res.status}).`);
+      }
+      if (!data.account) {
+        throw new Error("M3U verify returned no account.");
+      }
+      return data.account;
+    }
     return call<AuthResponse>(c, {}, opts?.signal, {
       turnstileToken: opts?.turnstileToken,
     });
   },
-  async liveCategories(c: XtreamCredentials, signal?: AbortSignal) {
+  async liveCategories(c: IptvPlaylistCredentials, signal?: AbortSignal) {
     if (!liveCatalogServerDisabled()) {
       try {
         const bundle = await fetchLiveCatalogBundle(c, signal);
@@ -594,7 +621,7 @@ export const xtream = {
   },
   /** Categories + merged streams from `/api/live/catalog` (cached on VPS). */
   async liveCatalogBundle(
-    c: XtreamCredentials,
+    c: IptvPlaylistCredentials,
     signal?: AbortSignal
   ): Promise<LiveCatalogBundle> {
     if (!liveCatalogServerDisabled()) {
@@ -637,6 +664,7 @@ export const xtream = {
       { action: "get_live_streams", category_id: categoryId },
       signal
     );
+    if (!isXtreamPlaylistCredentials(c)) return [];
     return normalizeLiveStreamsPayload(raw, c.server);
   },
   /** Full live catalogue: fast path without category_id, then per-category merge if empty. */
@@ -740,7 +768,7 @@ export const xtream = {
  * requests for seekable VOD content.
  */
 export function buildStreamUrl(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   kind: "live" | "movie" | "series",
   streamId: number,
   ext?: string

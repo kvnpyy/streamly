@@ -1,14 +1,7 @@
 import type { TvRegion } from "@/lib/geo-continent";
 import { applyLiveVisibility } from "@/lib/live-visibility-client";
 import type { Category, XtreamCredentials } from "@/lib/xtream-types";
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 
 export type ShelfCategoriesPage = {
   categories: Category[];

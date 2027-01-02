@@ -1,7 +1,8 @@
 import "server-only";
 
 import { tryHandleReviewPanelRequest } from "@/lib/review-panel/handler";
-import type { AuthResponse, XtreamCredentials } from "@/lib/xtream-types";
+import type { XtreamPlaylistCredentials } from "@/lib/iptv-provider-creds";
+import type { AuthResponse } from "@/lib/xtream-types";
 import { tryParseHttpUrl } from "@/lib/utils";
 import { fetchXtreamPanelWithRetry } from "@/lib/xtream-upstream-fetch";
 
@@ -13,7 +14,7 @@ const XTREAM_UA =
  * Used by API routes so we don't require Turnstile on internal hops through `/api/xtream`.
  */
 export async function authenticateXtreamPanel(
-  creds: XtreamCredentials,
+  creds: XtreamPlaylistCredentials,
   signal?: AbortSignal
 ): Promise<AuthResponse> {
   const review = tryHandleReviewPanelRequest(creds, {});

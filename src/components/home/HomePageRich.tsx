@@ -66,7 +66,9 @@ export function HomePageRich() {
   const greetingName = welcomeDisplayName({
     streamName: streamSession?.user?.name,
     streamEmail: streamSession?.user?.email,
-    iptvUsername: account?.user_info.username || creds.username,
+    iptvUsername:
+      account?.user_info.username ||
+      (creds.kind === "plain-m3u" ? "M3U" : creds.username),
   });
 
   const [catalogFetchReady, setCatalogFetchReady] = useState(false);
@@ -267,7 +269,9 @@ export function HomePageRich() {
                       <MediaCard
                         title={m.title}
                         poster={m.poster}
-                        panelServer={creds.server}
+                        panelServer={
+                          creds.kind === "plain-m3u" ? "" : creds.server
+                        }
                         rating={m.rating}
                         href={m.href}
                         detailHref={m.detailHref}
@@ -297,7 +301,9 @@ export function HomePageRich() {
                       <MediaCard
                         title={s.title}
                         poster={s.poster}
-                        panelServer={creds.server}
+                        panelServer={
+                          creds.kind === "plain-m3u" ? "" : creds.server
+                        }
                         href={s.href}
                         isFavorite={s.isFavorite}
                         onToggleFavorite={s.onToggleFavorite}

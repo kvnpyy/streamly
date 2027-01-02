@@ -2,7 +2,9 @@ import { xtreamCatalogCacheControlHeader } from "@/lib/xtream-catalog-cache";
 import { slimVodCatalogBody } from "@/lib/slim-vod-catalog";
 import { getCachedVodCatalogEntry } from "@/lib/vod-catalog-server-cache";
 import { NextRequest, NextResponse } from "next/server";
+import { emptyVodCatalogResponse } from "@/lib/iptv-plain-m3u-api";
 import { requireIptvCredsFromRequest } from "@/lib/iptv-request-creds";
+import { isPlainM3uPlaylistCredentials } from "@/lib/iptv-provider-creds";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +17,18 @@ export async function GET(req: NextRequest) {
   const slim =
     req.headers.get("x-vod-catalog-slim") === "1" ||
     req.nextUrl.searchParams.get("slim") === "1";
+
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    const body = slim
+      ? slimVodCatalogBody(emptyVodCatalogResponse())
+      : emptyVodCatalogResponse();
+    return NextResponse.json(body, {
+      headers: {
+        "Cache-Control": xtreamCatalogCacheControlHeader(),
+        "X-Vod-Catalog-Source": "m3u-empty",
+      },
+    });
+  }
 
   try {
     const { bundle } = await getCachedVodCatalogEntry(creds);

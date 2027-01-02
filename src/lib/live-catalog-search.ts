@@ -10,15 +10,8 @@ import {
 } from "@/lib/live-visibility-client";
 import { MIN_SEARCH_QUERY_LEN } from "@/lib/search-normalize";
 import type { XtreamCredentials } from "@/lib/xtream-types";
+import { iptvCatalogHeaders as catalogHeaders } from "@/lib/iptv-catalog-headers";
 import type { UseQueryOptions } from "@tanstack/react-query";
-
-function catalogHeaders(creds: XtreamCredentials): Record<string, string> {
-  return {
-    "x-iptv-server": creds.server,
-    "x-iptv-username": creds.username,
-    "x-iptv-password": creds.password,
-  };
-}
 
 export async function fetchLiveChannelSearch(
   creds: XtreamCredentials,

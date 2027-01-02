@@ -221,7 +221,7 @@ export function ProviderPlaylistConnectFields({
             ref={firstInputRef}
             value={m3uUrl}
             onChange={(e) => onM3uUrlChange(e.target.value)}
-            placeholder="http://server/get.php?username=…&password=…"
+            placeholder="http://server/playlist.m3u or get.php?username=…"
             className={inputClass}
             autoComplete="off"
             disabled={disabled}
@@ -237,7 +237,7 @@ export function ProviderPlaylistConnectFields({
             type="text"
             value={m3uUrl}
             onChange={(e) => onM3uUrlChange(e.target.value)}
-            placeholder="http://server/get.php?username=..&password=.."
+            placeholder="http://server/playlist.m3u or get.php?username=.."
             autoComplete="off"
             disabled={disabled}
             className={inputClass}

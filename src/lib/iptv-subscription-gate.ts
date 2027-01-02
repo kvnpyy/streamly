@@ -5,7 +5,11 @@ import {
   subscriptionExpiredHeadline,
   supportsXtreamAccountApi,
 } from "@/lib/iptv-subscription-expired";
-import type { AuthResponse, XtreamCredentials } from "@/lib/xtream-types";
+import {
+  type IptvPlaylistCredentials,
+  isPlainM3uPlaylistCredentials,
+} from "@/lib/iptv-provider-creds";
+import type { AuthResponse } from "@/lib/xtream-types";
 import { xtream } from "@/lib/xtream";
 import { useAuth } from "@/store/auth";
 
@@ -43,7 +47,10 @@ let lastCheckAttemptAt = 0;
 let inFlight: Promise<void> | null = null;
 let lastScheduledPlaybackKey: string | null = null;
 
-function credsKey(creds: XtreamCredentials): string {
+function credsKey(creds: IptvPlaylistCredentials): string {
+  if (isPlainM3uPlaylistCredentials(creds)) {
+    return `m3u\0${creds.playlistUrl}`;
+  }
   return `${creds.server}\0${creds.username}`;
 }
 
@@ -107,7 +114,7 @@ export function resetIptvSubscriptionGate(): void {
  * Reconcile gate from auth store (subscribe in gate bootstrap — never during render).
  */
 export function notifyIptvAuthStateChanged(
-  creds: XtreamCredentials | null,
+  creds: IptvPlaylistCredentials | null,
   account: AuthResponse | null
 ): void {
   const nextKey = creds ? credsKey(creds) : null;
@@ -151,9 +158,10 @@ export function notifyIptvAuthStateChanged(
 }
 
 async function runAccountCheck(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   opts: { force: boolean; manual: boolean }
 ): Promise<void> {
+  if (isPlainM3uPlaylistCredentials(creds)) return;
   if (!supportsXtreamAccountApi(creds.server)) return;
 
   const requestKey = credsKey(creds);
@@ -212,9 +220,10 @@ async function runAccountCheck(
 }
 
 export function scheduleIptvSubscriptionPlaybackRecheck(
-  creds: XtreamCredentials,
+  creds: IptvPlaylistCredentials,
   sourceKey: string
 ): void {
+  if (isPlainM3uPlaylistCredentials(creds)) return;
   if (!supportsXtreamAccountApi(creds.server)) return;
   if (credsKey(creds) !== currentAuthCredsKey) return;
   if (inFlight && lastScheduledPlaybackKey === sourceKey) return;
@@ -229,8 +238,9 @@ export function scheduleIptvSubscriptionPlaybackRecheck(
 }
 
 export async function beginManualSubscriptionRecheck(
-  creds: XtreamCredentials
+  creds: IptvPlaylistCredentials
 ): Promise<boolean> {
+  if (isPlainM3uPlaylistCredentials(creds)) return false;
   if (!supportsXtreamAccountApi(creds.server)) return false;
   if (!snapshot.checkAgainAvailable || snapshot.manualChecking) {
     return !snapshot.blocked;

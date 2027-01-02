@@ -15,6 +15,10 @@ import { UserContentDisclaimer } from "@/components/UserContentDisclaimer";
 import { AdminEntryLink } from "@/components/AdminEntryLink";
 import { formatDate } from "@/lib/utils";
 import { feedbackFormUrlWithContext } from "@/lib/feedback-url";
+import {
+  iptvCredsSettingsServerLabel,
+  iptvCredsSettingsUsernameLabel,
+} from "@/lib/iptv-provider-creds";
 import { SITE_NAME } from "@/lib/site-brand";
 import { signOutFully } from "@/lib/sign-out-client";
 import { useAuth } from "@/store/auth";
@@ -61,8 +65,14 @@ export function WebSettingsLegacyScroll() {
       <section className="card p-5">
         <h3 className="text-base font-semibold mb-4">Account</h3>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-          <Row label="Server" value={creds?.server || "—"} />
-          <Row label="Username" value={creds?.username || "—"} />
+          <Row
+            label="Server"
+            value={creds ? iptvCredsSettingsServerLabel(creds) : "—"}
+          />
+          <Row
+            label="Username"
+            value={creds ? iptvCredsSettingsUsernameLabel(creds) : "—"}
+          />
           <Row label="Status" value={account?.user_info.status || "—"} />
           <Row
             label="Max connections"

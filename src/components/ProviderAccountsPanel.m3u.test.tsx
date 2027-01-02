@@ -79,12 +79,47 @@ describe("ProviderAccountsPanel M3U link", () => {
     expect(screen.getByRole("tab", { name: /m3u link/i })).toBeTruthy();
   });
 
+  it("accepts a plain M3U URL without username/password params", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.includes("/api/provider-accounts")) {
+        return new Response(JSON.stringify({ id: "acc-plain" }), { status: 200 });
+      }
+      if (url.includes("/activate")) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ accounts: [], activeAccountId: null }), {
+        status: 200,
+      });
+    });
+
+    render(<ProviderAccountsPanel />);
+    fireEvent.click(screen.getByRole("button", { name: /add playlist/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /m3u link/i }));
+    fireEvent.change(screen.getByPlaceholderText(/get\.php/i), {
+      target: { value: "http://example.test/playlist.m3u" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^add playlist$/i }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(
+        (c) => String(c[0]).includes("/api/provider-accounts") && c[1]?.method === "POST"
+      );
+      expect(post).toBeTruthy();
+      const body = JSON.parse(String(post?.[1]?.body));
+      expect(body.creds).toMatchObject({
+        kind: "plain-m3u",
+        playlistUrl: "http://example.test/playlist.m3u",
+      });
+    });
+  });
+
   it("shows an inline parse error for an invalid M3U link", async () => {
     render(<ProviderAccountsPanel />);
     fireEvent.click(screen.getByRole("button", { name: /add playlist/i }));
     fireEvent.click(screen.getByRole("tab", { name: /m3u link/i }));
     fireEvent.change(screen.getByPlaceholderText(/get\.php/i), {
-      target: { value: "http://example.test/list.m3u" },
+      target: { value: "not-a-valid-url" },
     });
     fireEvent.click(screen.getByRole("button", { name: /^add playlist$/i }));
     await waitFor(() => {
@@ -136,6 +171,8 @@ describe("ProviderAccountsPanel M3U link", () => {
       expect(post).toBeTruthy();
       const body = JSON.parse(String(post?.[1]?.body));
       expect(body.creds).toEqual({
+        kind: "xtream",
+        playlistUrl: "",
         server: "http://example.test",
         username: "demo",
         password: "secret",
