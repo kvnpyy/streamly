@@ -16,9 +16,12 @@ export type LiveCatalogMemoryCacheEntry = {
   at: number;
 };
 
-/** Matches main's in-memory catalog entry cap. */
-export const LIVE_CATALOG_MAX_CACHE_ENTRIES = 4;
-/** Worst-case retained catalog RAM budget across all cached entries (VPS ~6GB). */
+/**
+ * Shared across live + VOD + series. Main kept up to 4 per map (12 total).
+ * Sized so 4 concurrent playlists × 3 catalog kinds stay hot without disk re-reads.
+ */
+export const LIVE_CATALOG_MAX_CACHE_ENTRIES = 12;
+/** Retained catalog RAM budget — fits 12 measured compact Xtream catalogs (see catalog-memory-cache.measure.test.ts). */
 export const LIVE_CATALOG_MAX_CACHE_BYTES = 128 * 1024 * 1024;
 
 export function estimateXtreamCatalogCacheBytes(

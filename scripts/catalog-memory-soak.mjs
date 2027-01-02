@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * Simulates users loading distinct on-disk VOD catalogs; prints RSS/heap per round.
- * Run: node --expose-gc --import tsx scripts/catalog-memory-soak.mjs
+ * Run: node --expose-gc --import tsx scripts/catalog-memory-soak.mjs [--users=16] [--rounds=6]
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = process.cwd();
 
 function mb(n) {
   return +(n / 1048576).toFixed(1);
@@ -38,19 +38,33 @@ function makeStreams(n, base) {
   return streams;
 }
 
-const users = parseArg("users", 24);
-const rounds = parseArg("rounds", 8);
+const users = parseArg("users", 16);
+const rounds = parseArg("rounds", 6);
 
 process.env.XTREAM_CACHE_DIR = fs.mkdtempSync(
   path.join(os.tmpdir(), "streamly-soak-")
 );
 
-const { getCatalogMemoryCache } = await import(
-  pathToFileURL(path.join(repoRoot, "src/lib/catalog-memory-cache.ts")).href
-);
-const { getCachedVodCatalogEntry, evictVodCatalogMemoryCache } = await import(
+let getCacheSize = () => null;
+try {
+  const { getCatalogMemoryCache } = await import(
+    pathToFileURL(path.join(repoRoot, "src/lib/catalog-memory-cache.ts")).href
+  );
+  getCacheSize = () => getCatalogMemoryCache().size;
+} catch {
+  getCacheSize = () => null;
+}
+
+const vodMod = await import(
   pathToFileURL(path.join(repoRoot, "src/lib/vod-catalog-server-cache.ts")).href
 );
+const { getCachedVodCatalogEntry } = vodMod;
+const evictVod =
+  vodMod.evictVodCatalogMemoryCache ??
+  (() => {
+    /* main: no-op */
+  });
+
 const { writeCatalogDisk, catalogDiskKey } = await import(
   pathToFileURL(path.join(repoRoot, "src/lib/xtream-catalog-disk-cache.ts")).href
 );
@@ -85,19 +99,29 @@ for (let r = 0; r < rounds; r++) {
     await getCachedVodCatalogEntry(creds);
   }
   const mu = process.memoryUsage();
+  const cacheEntries = getCacheSize();
   samples.push({
     round: r + 1,
     rssDeltaMb: mb(mu.rss - base.rss),
     heapDeltaMb: mb(mu.heapUsed - base.heapUsed),
-    cacheEntries: getCatalogMemoryCache().size,
+    cacheEntries: cacheEntries ?? `main-vod-map:${users}`,
   });
   globalThis.gc?.();
 }
 
-for (const creds of credsList) evictVodCatalogMemoryCache(creds);
-getCatalogMemoryCache().clear();
+for (const creds of credsList) evictVod(creds);
+try {
+  const { getCatalogMemoryCache } = await import(
+    pathToFileURL(path.join(repoRoot, "src/lib/catalog-memory-cache.ts")).href
+  );
+  getCatalogMemoryCache().clear();
+} catch {
+  /* main */
+}
 
 const result = {
+  branch: process.env.SOAK_BRANCH_LABEL || "pr",
+  gitSha: process.env.SOAK_GIT_SHA || "unknown",
   users,
   rounds,
   streamRowsPerCatalog: 1200,

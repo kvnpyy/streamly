@@ -113,7 +113,7 @@ describe("live catalog memory cache (multi-user)", () => {
   });
 
   it("uses main-aligned cache limits", () => {
-    expect(LIVE_CATALOG_MAX_CACHE_ENTRIES).toBe(4);
+    expect(LIVE_CATALOG_MAX_CACHE_ENTRIES).toBe(12);
     expect(LIVE_CATALOG_MAX_CACHE_BYTES).toBe(128 * 1024 * 1024);
   });
 

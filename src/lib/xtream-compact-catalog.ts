@@ -468,10 +468,7 @@ export function materializeXtreamSeriesItem(
     const r = utf8At(cols.rating, i);
     if (r) item.rating = r;
     const rd = utf8At(cols.releaseDate, i);
-    if (rd) {
-      item.releaseDate = rd;
-      item.release_date = rd;
-    }
+    if (rd) item.releaseDate = rd;
     const lm = utf8At(cols.lastModified, i);
     if (lm) item.last_modified = lm;
     const plot = utf8At(cols.plot, i);

@@ -99,7 +99,6 @@ import {
   waitForVodSourceForSeek,
   waitForVodSourceGrowth,
 } from "@/lib/vod-source-cache";
-import { posixAdviseDontNeed } from "@/lib/posix-fadvise-dontneed";
 import { processSingleton } from "@/lib/process-singleton";
 import {
   cacheKeyForUpstream,
@@ -2669,7 +2668,6 @@ async function alignFmp4ThroughIndex(
       const tmp = `${filePath}.align`;
       await fsp.writeFile(tmp, shiftFmp4Timeline(raw, shift, timescales));
       await fsp.rename(tmp, filePath);
-      posixAdviseDontNeed(filePath);
     }
     state.prevEndSec = end + shift;
     if (end > start) state.durations.set(path.basename(filePath), end - start);
@@ -4086,9 +4084,6 @@ export async function handleVodTranscodeRequest(opts: {
     }
   }
   phase.mark("read");
-  if (media.endsWith(".m4s") || media.endsWith(".ts")) {
-    posixAdviseDontNeed(segPath);
-  }
   if (!opts.head) phase.report(`${media} key=${job.key.slice(0, 12)}`);
   return {
     status: 200,
