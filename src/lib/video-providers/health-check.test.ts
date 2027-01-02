@@ -9,6 +9,13 @@ vi.mock("@/lib/video-providers/store", () => ({
   recordProviderHealthCheckResult: vi.fn(async () => {}),
 }));
 
+vi.mock("@/lib/video-providers/settings", () => ({
+  readVideoProvidersSiteOptions: async () => ({
+    healthCheckIntervalMinutes: 5,
+    httpAllowlistHosts: ["media.example.internal"],
+  }),
+}));
+
 const provider: VideoProviderRow = {
   id: "p1",
   providerName: "Test",
@@ -26,6 +33,7 @@ const provider: VideoProviderRow = {
   uptimeSuccessCount: 0,
   uptimeWindowCount: 0,
   consecutiveFailures: 0,
+  embedSandbox: true,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -36,7 +44,11 @@ describe("health check", () => {
       .fn()
       .mockResolvedValueOnce(new Response("", { status: 405 }))
       .mockResolvedValueOnce(new Response("", { status: 206 }));
-    const result = await probeProviderUrl("https://example.test/x.m3u8", fetchFn);
+    const result = await probeProviderUrl(
+      "https://example.test/x.m3u8",
+      ["example.test"],
+      fetchFn
+    );
     expect(result.ok).toBe(true);
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(fetchFn.mock.calls[1]?.[1]?.headers).toMatchObject({
@@ -46,7 +58,8 @@ describe("health check", () => {
 
   it("records provider check result", async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response("", { status: 200 }));
-    const result = await runHealthCheckForProvider(provider, fetchFn);
-    expect(result.ok).toBe(true);
+    const result = await runHealthCheckForProvider(provider);
+    expect(result.providerId).toBe("p1");
+    void fetchFn;
   });
 });

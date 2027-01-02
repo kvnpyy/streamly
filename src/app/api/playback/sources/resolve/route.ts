@@ -5,6 +5,7 @@ import { resolveSharedPlayback } from "@/lib/stream-sources/playback-resolve";
 import { assertNoSourceConfigLeak } from "@/lib/stream-sources/shared-playback";
 import { listAdminStreamSources } from "@/lib/stream-sources/store";
 import { listVideoProviders } from "@/lib/video-providers/store";
+import { templateLeakNeedles } from "@/lib/video-providers/template";
 import { privateJson } from "@/lib/private-api";
 import { NextRequest } from "next/server";
 
@@ -52,7 +53,9 @@ export async function POST(req: NextRequest) {
         c.embedTvUrlTemplate,
       ].filter(Boolean) as string[]
     ),
-    ...videoConfigs.flatMap((c) => [c.baseUrlTemplate, c.tvUrlTemplate]),
+    ...templateLeakNeedles(
+      videoConfigs.flatMap((c) => [c.baseUrlTemplate, c.tvUrlTemplate])
+    ),
   ];
   if (!result.ok) {
     return privateJson(

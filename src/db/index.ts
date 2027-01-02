@@ -220,10 +220,13 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
       uptime_success_count INTEGER NOT NULL DEFAULT 0,
       uptime_window_count INTEGER NOT NULL DEFAULT 0,
       consecutive_failures INTEGER NOT NULL DEFAULT 0,
+      embed_sandbox INTEGER NOT NULL DEFAULT 1,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
   `);
+
+  addIfMissing("video_providers", "embed_sandbox", "INTEGER NOT NULL DEFAULT 1");
 
   const providerCount = driver
     .prepare("SELECT COUNT(*) AS c FROM video_providers")
@@ -238,8 +241,8 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
           priority_weight, is_active, health_check_media_id,
           last_status, last_latency_ms, last_checked_at,
           uptime_ring, uptime_success_count, uptime_window_count, consecutive_failures,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, '', 0, 0, 0, ?, ?)`
+          embed_sandbox, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, '', 0, 0, 0, 1, ?, ?)`
       )
       .run(
         id,
@@ -248,13 +251,19 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
         "https://media.example.internal/hls/{media_id}/master.m3u8",
         "https://media.example.internal/hls/{media_id}/s{season}/e{episode}/master.m3u8",
         100,
-        1,
+        0,
         "550",
         now,
         now
       );
     console.log("[db:migrate] seeded default video provider");
   }
+
+  driver
+    .prepare(
+      "UPDATE video_providers SET is_active = 0 WHERE id = 'default-self-hosted-hls-example'"
+    )
+    .run();
 }
 
 /** @internal Vitest only — clears the singleton between test files. */

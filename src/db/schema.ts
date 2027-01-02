@@ -210,6 +210,10 @@ export const videoProviders = sqliteTable("video_providers", {
   uptimeSuccessCount: integer("uptime_success_count").notNull().default(0),
   uptimeWindowCount: integer("uptime_window_count").notNull().default(0),
   consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  /** When true (default), embed iframes use a restrictive sandbox. */
+  embedSandbox: integer("embed_sandbox", { mode: "boolean" })
+    .notNull()
+    .default(true),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });

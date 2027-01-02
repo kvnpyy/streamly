@@ -96,18 +96,20 @@ export async function resolveSharedPlayback(
   const tmdbId = String(body.tmdbId ?? body.mediaId ?? "").trim() || undefined;
   const mediaId = String(body.mediaId ?? body.tmdbId ?? "").trim() || undefined;
 
-  const videoProviderRows = await resolveVideoProvidersForCatalog(ref, {
-    tmdbId,
-    mediaId,
-  });
-  const videoStreams = videoProvidersToPlaybackStreams(videoProviderRows);
-
   const resolved = await resolveCatalogPlaybackForSession(
     session,
     ref,
     onlyIds
   );
-  const mergedResolved = [...videoStreams, ...resolved];
+  let mergedResolved = resolved;
+  if (!sourceId) {
+    const videoProviderRows = await resolveVideoProvidersForCatalog(ref, {
+      tmdbId,
+      mediaId,
+    });
+    const videoStreams = videoProvidersToPlaybackStreams(videoProviderRows);
+    mergedResolved = [...videoStreams, ...resolved];
+  }
   const options = await readStreamSourcesSiteOptions();
   const streams = toSharedPlaybackStreams(mergedResolved, {
     userId: session.user?.id ?? null,

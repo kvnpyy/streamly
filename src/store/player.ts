@@ -10,6 +10,7 @@ export type PlayerPlaybackFallback = {
   containerExt?: string;
   embedPlayback?: boolean;
   embedProxyUrl?: string;
+  embedSandbox?: boolean;
 };
 
 export type PlayerSource = {
@@ -35,9 +36,14 @@ export type PlayerSource = {
   sourceLabel?: string;
   /** Remaining URLs to try when playback fails (admin resolver + playlist fallback). */
   playbackFallbacks?: PlayerPlaybackFallback[];
+  /** Full ordered catalog-provider list (Sources resolver) for manual server switch. */
+  catalogProviderServers?: PlayerPlaybackFallback[];
+  /** Zero-based index into `catalogProviderServers`. */
+  catalogProviderIndex?: number;
   /** Load `url` in a sandboxed iframe instead of the video element. */
   embedPlayback?: boolean;
   embedProxyUrl?: string;
+  embedSandbox?: boolean;
 };
 
 function sourcesMatchInPlaylist(needle: PlayerSource, item: PlayerSource): boolean {
@@ -67,6 +73,8 @@ type PlayerState = {
   play: (s: PlayerSource, opts?: { playlist?: PlayerPlaylist }) => void;
   /** Advance to the next fallback URL for the current title (admin resolver). */
   tryNextPlaybackFallback: () => boolean;
+  /** Manual wrap: next catalog provider server (Sources mode). */
+  switchCatalogProviderServer: () => boolean;
   flip: (delta: number, opts?: PlayerFlipOptions) => void;
   close: () => void;
 };
@@ -173,6 +181,14 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     const queue = current?.playbackFallbacks;
     if (!current || !queue?.length) return false;
     const [next, ...rest] = queue;
+    const servers = current.catalogProviderServers;
+    const nextIndex =
+      servers && servers.length > 0
+        ? Math.min(
+            servers.length - 1,
+            (current.catalogProviderIndex ?? 0) + 1
+          )
+        : current.catalogProviderIndex;
     set({
       current: {
         ...current,
@@ -181,7 +197,31 @@ export const usePlayer = create<PlayerState>((set, get) => ({
         containerExt: next.containerExt ?? current.containerExt,
         embedPlayback: next.embedPlayback ?? false,
         embedProxyUrl: next.embedProxyUrl,
+        embedSandbox: next.embedSandbox ?? current.embedSandbox,
         playbackFallbacks: rest,
+        catalogProviderIndex: nextIndex,
+      },
+    });
+    return true;
+  },
+  switchCatalogProviderServer: () => {
+    const { current } = get();
+    const servers = current?.catalogProviderServers;
+    if (!current || !servers || servers.length < 2) return false;
+    const nextIdx = ((current.catalogProviderIndex ?? 0) + 1) % servers.length;
+    const next = servers[nextIdx]!;
+    const autoRemaining = servers.slice(nextIdx + 1);
+    set({
+      current: {
+        ...current,
+        url: next.url,
+        sourceLabel: next.sourceLabel,
+        containerExt: next.containerExt ?? current.containerExt,
+        embedPlayback: next.embedPlayback ?? false,
+        embedProxyUrl: next.embedProxyUrl,
+        embedSandbox: next.embedSandbox ?? true,
+        catalogProviderIndex: nextIdx,
+        playbackFallbacks: autoRemaining,
       },
     });
     return true;

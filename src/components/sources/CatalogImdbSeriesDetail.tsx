@@ -65,6 +65,7 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
       {
         kind: "series",
         imdbId: meta.imdbId,
+        tmdbId: meta.tmdbId,
         season: Number(activeSeason),
         episode,
       },
@@ -101,6 +102,9 @@ export function CatalogImdbSeriesDetail({ imdbId }: { imdbId: string }) {
       sourceLabel: result.source.sourceLabel,
       embedPlayback: result.source.embedPlayback,
       embedProxyUrl: result.source.embedProxyUrl,
+      embedSandbox: result.source.embedSandbox,
+      catalogProviderServers: result.source.catalogProviderServers,
+      catalogProviderIndex: result.source.catalogProviderIndex,
       playbackFallbacks: result.source.playbackFallbacks,
     };
     play(source);

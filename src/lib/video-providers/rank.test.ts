@@ -22,6 +22,7 @@ function row(
     uptimeSuccessCount: 0,
     uptimeWindowCount: 0,
     consecutiveFailures: partial.consecutiveFailures ?? 0,
+    embedSandbox: partial.embedSandbox ?? true,
     createdAt: now,
     updatedAt: now,
     url: partial.url,

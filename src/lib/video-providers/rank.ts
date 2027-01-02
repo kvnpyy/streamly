@@ -37,5 +37,6 @@ export function toResolvedStreams(
     latencyMs: r.lastLatencyMs ?? 99_999,
     priorityWeight: r.priorityWeight,
     healthDown: isProviderHealthDown(r),
+    embedSandbox: r.embedSandbox,
   }));
 }

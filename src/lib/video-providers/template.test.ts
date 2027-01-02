@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   fillProviderUrlTemplate,
   validateProviderUrlTemplate,
+  validateTemplatePlaceholdersStrict,
 } from "@/lib/video-providers/template";
 
 describe("provider url templates", () => {
@@ -10,6 +11,13 @@ describe("provider url templates", () => {
       "https://cdn.example/{evil}/movie"
     );
     expect(result.ok).toBe(false);
+  });
+
+  it("rejects wrong casing and nested braces", () => {
+    expect(validateTemplatePlaceholdersStrict("{Media_ID}").ok).toBe(false);
+    expect(validateTemplatePlaceholdersStrict("{{media_id}}").ok).toBe(false);
+    expect(validateTemplatePlaceholdersStrict("{media_id").ok).toBe(false);
+    expect(validateTemplatePlaceholdersStrict("{foo-bar}").ok).toBe(false);
   });
 
   it("rejects javascript injection", () => {
@@ -24,7 +32,13 @@ describe("provider url templates", () => {
     expect(url).toBe("https://media.example.internal/v/tt%2001");
   });
 
-  it("allows http for private internal hosts", () => {
+  it("allows http only on explicit allowlist", () => {
+    expect(
+      validateProviderUrlTemplate(
+        "http://media.example.internal/hls/{media_id}/master.m3u8",
+        { httpAllowlistHosts: [] }
+      ).ok
+    ).toBe(false);
     const result = validateProviderUrlTemplate(
       "http://media.example.internal/hls/{media_id}/master.m3u8",
       { httpAllowlistHosts: ["media.example.internal"] }

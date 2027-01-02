@@ -16,6 +16,7 @@ export type VideoProviderRow = {
   uptimeSuccessCount: number;
   uptimeWindowCount: number;
   consecutiveFailures: number;
+  embedSandbox: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -28,4 +29,5 @@ export type ResolvedVideoProviderStream = {
   latencyMs: number;
   priorityWeight: number;
   healthDown: boolean;
+  embedSandbox: boolean;
 };

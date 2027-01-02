@@ -72,7 +72,12 @@ import {
   scheduleDeferredPlayerTeardown,
 } from "@/lib/player-teardown";
 import { scheduleIptvSubscriptionPlaybackRecheck } from "@/lib/iptv-subscription-gate";
-import { advancePlaybackFallbackWithToast } from "@/lib/player-playback-fallback";
+import {
+  advancePlaybackFallbackWithToast,
+  tryAdvanceCatalogProviderPlayback,
+} from "@/lib/player-playback-fallback";
+import { PROVIDER_LOAD_TIMEOUT_MS } from "@/lib/provider-playback-reducer";
+import type { ProviderPlaybackEvent } from "@/lib/provider-playback-reducer";
 import { usePlayer } from "@/store/player";
 import { detachVideoElement, safeVideoPlay, voidSafeVideoPlay } from "@/lib/video-play";
 import { applyElementMuted } from "@/lib/player-element-mute";
@@ -194,6 +199,9 @@ export type UsePlayerPlaybackPipelineParams = {
   vodOutgoingPlayheadRef?: RefObject<boolean>;
   /** Wall-clock: skip tip resume writes after an intentional scrub. */
   vodSeekSuppressTipPersistUntilRef?: RefObject<number>;
+  providerPlaybackDispatchRef?: RefObject<
+    ((event: ProviderPlaybackEvent) => void) | null
+  >;
 };
 
 /**
@@ -281,6 +289,7 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     vodPlayheadHighWaterRef,
     vodOutgoingPlayheadRef,
     vodSeekSuppressTipPersistUntilRef,
+    providerPlaybackDispatchRef,
   } = p;
 
   const playbackSourceRef = useRef<string | null>(null);
@@ -346,6 +355,29 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     // retrying until the playhead actually lands near the target.
 
     setError(null);
+    let providerStartupTimer: ReturnType<typeof setTimeout> | null = null;
+    if (
+      !isLive &&
+      (current.catalogProviderServers?.length ?? 0) > 0 &&
+      !current.embedPlayback
+    ) {
+      providerPlaybackDispatchRef?.current?.({ type: "loading" });
+      providerStartupTimer = setTimeout(() => {
+        providerPlaybackDispatchRef?.current?.({ type: "optimizing" });
+        if (
+          tryAdvanceCatalogProviderPlayback({
+            video: videoRef.current,
+            vodTimelineHoldRef,
+            durationHintSec:
+              vodDurationHintRef.current > 1
+                ? vodDurationHintRef.current
+                : undefined,
+          })
+        ) {
+          setLoading(true);
+        }
+      }, PROVIDER_LOAD_TIMEOUT_MS);
+    }
     streamSupportRequestIdRef.current = null;
     setStreamSupportRequestId(null);
     liveTryAgainStrikeRef.current = 0;
@@ -611,6 +643,19 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
             setStreamSupportRequestId(rid);
           }
           if (probe.status === 404 || probe.status === 410) {
+            if (
+              tryAdvanceCatalogProviderPlayback({
+                video: videoRef.current,
+                vodTimelineHoldRef,
+                durationHintSec:
+                  vodDurationHintRef.current > 1
+                    ? vodDurationHintRef.current
+                    : undefined,
+              })
+            ) {
+              setLoading(true);
+              return false;
+            }
             setError("This episode isn't available from your provider.");
             setLoading(false);
             return false;
@@ -987,6 +1032,11 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (cancelled) return;
+        if (providerStartupTimer) {
+          clearTimeout(providerStartupTimer);
+          providerStartupTimer = null;
+        }
+        providerPlaybackDispatchRef?.current?.({ type: "playing" });
         resetNetErrStreak();
         publishLevels(hls.levels);
         if (vodTranscodeHls) {
@@ -1675,6 +1725,7 @@ export function usePlayerPlaybackPipeline(p: UsePlayerPlaybackPipelineParams) {
     stallTimer.current = setTimeout(runStallWatchdog, stallMs);
 
     return () => {
+      if (providerStartupTimer) clearTimeout(providerStartupTimer);
       pauseVideoElement(video);
       cancelled = true;
       probeFetchRef.current?.abort();

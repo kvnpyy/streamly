@@ -5,6 +5,11 @@ import {
   pickProviderTemplate,
 } from "@/lib/video-providers/template";
 import { logVideoProviderHealth } from "@/lib/video-providers/redact";
+import { readVideoProvidersSiteOptions } from "@/lib/video-providers/settings";
+import {
+  HealthFetchBlockedError,
+  healthCheckFetch,
+} from "@/lib/video-providers/ssrf";
 import {
   recordProviderHealthCheckResult,
   listVideoProviders,
@@ -20,32 +25,24 @@ type FetchFn = (
   init: RequestInit & { timeoutMs?: number }
 ) => Promise<Response>;
 
-export function defaultHealthFetch(
-  url: string,
-  init: RequestInit & { timeoutMs?: number }
-): Promise<Response> {
-  const ms = init.timeoutMs ?? 8_000;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  const { timeoutMs: _drop, signal, ...rest } = init;
-  return fetch(url, {
-    ...rest,
-    signal: signal ?? controller.signal,
-  }).finally(() => clearTimeout(timer));
-}
-
 export async function probeProviderUrl(
   url: string,
-  fetchFn: FetchFn = defaultHealthFetch
-): Promise<{ ok: boolean; latencyMs: number; status?: number }> {
+  allowlistHosts: string[],
+  fetchFn?: FetchFn
+): Promise<{ ok: boolean; latencyMs: number; status?: number; blocked?: boolean }> {
   const started = performance.now();
   const headers = {
     "User-Agent": HEALTH_CHECK_USER_AGENT,
   };
+  const doFetch =
+    fetchFn ??
+    ((target: string, init: RequestInit & { timeoutMs?: number }) =>
+      healthCheckFetch(target, init, allowlistHosts));
+
   try {
-    let res = await fetchFn(url, { method: "HEAD", headers, timeoutMs: 8_000 });
+    let res = await doFetch(url, { method: "HEAD", headers, timeoutMs: 8_000 });
     if (res.status === 405 || res.status === 501) {
-      res = await fetchFn(url, {
+      res = await doFetch(url, {
         method: "GET",
         headers: { ...headers, Range: "bytes=0-0" },
         timeoutMs: 8_000,
@@ -54,8 +51,11 @@ export async function probeProviderUrl(
     const latencyMs = Math.max(0, Math.round(performance.now() - started));
     const ok = res.ok || (res.status >= 200 && res.status < 400);
     return { ok, latencyMs, status: res.status };
-  } catch {
+  } catch (e) {
     const latencyMs = Math.max(0, Math.round(performance.now() - started));
+    if (e instanceof HealthFetchBlockedError) {
+      return { ok: false, latencyMs, blocked: true };
+    }
     return { ok: false, latencyMs };
   }
 }
@@ -77,8 +77,10 @@ export function healthCheckUrlForProvider(provider: VideoProviderRow): string | 
 
 export async function runHealthCheckForProvider(
   provider: VideoProviderRow,
-  fetchFn: FetchFn = defaultHealthFetch
+  allowlistHosts?: string[]
 ): Promise<{ providerId: string; ok: boolean; latencyMs: number }> {
+  const opts = await readVideoProvidersSiteOptions();
+  const allowlist = allowlistHosts ?? opts.httpAllowlistHosts;
   const url = healthCheckUrlForProvider(provider);
   if (!url) {
     await recordProviderHealthCheckResult({
@@ -93,7 +95,7 @@ export async function runHealthCheckForProvider(
     });
     return { providerId: provider.id, ok: false, latencyMs: 0 };
   }
-  const result = await probeProviderUrl(url, fetchFn);
+  const result = await probeProviderUrl(url, allowlist);
   await recordProviderHealthCheckResult({
     providerId: provider.id,
     ok: result.ok,
@@ -105,12 +107,12 @@ export async function runHealthCheckForProvider(
     latencyMs: result.latencyMs,
     status: result.status,
     url,
+    blocked: result.blocked,
   });
   return { providerId: provider.id, ok: result.ok, latencyMs: result.latencyMs };
 }
 
 export async function runAllProviderHealthChecks(
-  fetchFn: FetchFn = defaultHealthFetch,
   parallelism = HEALTH_CHECK_PARALLELISM
 ): Promise<{ checked: number; up: number }> {
   const providers = (await listVideoProviders()).filter((p) => p.isActive);
@@ -122,7 +124,7 @@ export async function runAllProviderHealthChecks(
     while (index < providers.length) {
       const i = index++;
       const provider = providers[i]!;
-      const result = await runHealthCheckForProvider(provider, fetchFn);
+      const result = await runHealthCheckForProvider(provider);
       checked += 1;
       if (result.ok) up += 1;
     }

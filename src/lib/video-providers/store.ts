@@ -31,6 +31,7 @@ function rowFromDb(r: typeof videoProviders.$inferSelect): VideoProviderRow {
     uptimeSuccessCount: r.uptimeSuccessCount ?? 0,
     uptimeWindowCount: r.uptimeWindowCount ?? 0,
     consecutiveFailures: r.consecutiveFailures ?? 0,
+    embedSandbox: r.embedSandbox !== false,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -77,6 +78,7 @@ export type VideoProviderInput = {
   priorityWeight: number;
   isActive: boolean;
   healthCheckMediaId: string;
+  embedSandbox: boolean;
 };
 
 export async function validateVideoProvidersPayload(
@@ -125,6 +127,7 @@ export async function validateVideoProvidersPayload(
         : 100,
       isActive: o.isActive !== false && o.is_active !== false,
       healthCheckMediaId: healthId.slice(0, 32),
+      embedSandbox: o.embedSandbox !== false && o.embed_sandbox !== false,
     });
   }
   return { ok: true, value: out };
@@ -167,6 +170,7 @@ export async function saveVideoProviders(
         uptimeSuccessCount: prev?.uptimeSuccessCount ?? 0,
         uptimeWindowCount: prev?.uptimeWindowCount ?? 0,
         consecutiveFailures: prev?.consecutiveFailures ?? 0,
+        embedSandbox: input.embedSandbox,
         createdAt: prev?.createdAt ?? now,
         updatedAt: now,
       })
@@ -180,6 +184,7 @@ export async function saveVideoProviders(
           priorityWeight: input.priorityWeight,
           isActive: input.isActive,
           healthCheckMediaId: input.healthCheckMediaId,
+          embedSandbox: input.embedSandbox,
           updatedAt: now,
         },
       });

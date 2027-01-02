@@ -5,6 +5,7 @@ import { assertNoSourceConfigLeak } from "@/lib/stream-sources/shared-playback";
 import { privateJson } from "@/lib/private-api";
 import { resolveVideoProvidersForCatalog } from "@/lib/video-providers/resolve";
 import { listVideoProviders } from "@/lib/video-providers/store";
+import { templateLeakNeedles } from "@/lib/video-providers/template";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
@@ -44,10 +45,9 @@ export async function POST(req: NextRequest) {
 
   const streams = await resolveVideoProvidersForCatalog(ref, { tmdbId, mediaId });
   const configs = await listVideoProviders();
-  const forbidden = configs.flatMap((c) => [
-    c.baseUrlTemplate,
-    c.tvUrlTemplate,
-  ]);
+  const forbidden = templateLeakNeedles(
+    configs.flatMap((c) => [c.baseUrlTemplate, c.tvUrlTemplate])
+  );
   assertNoSourceConfigLeak({ streams }, forbidden);
 
   return privateJson({

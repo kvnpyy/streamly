@@ -20,6 +20,7 @@ function makeProviders(n: number): VideoProviderRow[] {
     uptimeSuccessCount: 0,
     uptimeWindowCount: 0,
     consecutiveFailures: 0,
+    embedSandbox: true,
     createdAt: now,
     updatedAt: now,
   }));

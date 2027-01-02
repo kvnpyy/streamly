@@ -31,6 +31,7 @@ type ResolvedStream = {
   sourceLabel?: string;
   embed?: boolean;
   proxyUrl?: string;
+  embedSandbox?: boolean;
 };
 
 export async function resolveCatalogStreamPlayback(
@@ -149,6 +150,13 @@ export async function resolveCatalogStreamPlayback(
 
   const labelOf = (s: ResolvedStream) => s.sourceName || s.sourceLabel || "Source";
   const [first, ...rest] = streams;
+  const allServers = streams.map((s) => ({
+    url: s.url,
+    sourceLabel: labelOf(s),
+    embedPlayback: s.embed === true,
+    embedProxyUrl: s.proxyUrl,
+    embedSandbox: s.embedSandbox,
+  }));
   const source: PlayerSource = {
     ...(base ?? {
       kind: catalog.kind,
@@ -160,12 +168,16 @@ export async function resolveCatalogStreamPlayback(
     sourceLabel: labelOf(first),
     embedPlayback: first.embed === true,
     embedProxyUrl: first.proxyUrl,
+    embedSandbox: first.embedSandbox,
+    catalogProviderServers: allServers.length > 1 ? allServers : undefined,
+    catalogProviderIndex: 0,
     playbackFallbacks: [
       ...rest.map((s) => ({
         url: s.url,
         sourceLabel: labelOf(s),
         embedPlayback: s.embed === true,
         embedProxyUrl: s.proxyUrl,
+        embedSandbox: s.embedSandbox,
       })),
       ...(decision.attachPlaylistFallback && base
         ? [

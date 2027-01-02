@@ -24,12 +24,12 @@ export function mergeHttpAllowlistHosts(extra: string[] | undefined): Set<string
   return set;
 }
 
+/** HTTP is allowed only for explicit admin allowlist entries. */
 export function httpAllowedForHost(
   hostname: string,
   allowlist: Set<string>
 ): boolean {
   const host = hostname.trim().toLowerCase();
-  if (!host) return false;
-  if (allowlist.has(host)) return true;
-  return isPrivateOrSelfHostedHost(host);
+  if (!host || allowlist.size === 0) return false;
+  return allowlist.has(host);
 }

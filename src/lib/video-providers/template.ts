@@ -13,6 +13,10 @@ export const TEMPLATE_VARIABLES = [
 
 export type TemplateVariable = (typeof TEMPLATE_VARIABLES)[number];
 
+const KNOWN_PLACEHOLDER_SET = new Set<string>(
+  TEMPLATE_VARIABLES.map((v) => `{${v}}`)
+);
+
 export type ProviderTemplateContext = {
   mediaId?: string | null;
   imdbId?: string | null;
@@ -21,7 +25,6 @@ export type ProviderTemplateContext = {
   episode?: number;
 };
 
-const PLACEHOLDER_RE = /\{([a-z_]+)\}/g;
 const PROBE_SAMPLES: Record<string, string> = {
   media_id: "550",
   imdb_id: "tt0137523",
@@ -40,15 +43,34 @@ function numericId(value: string | null | undefined): string | null {
   return /^\d+$/.test(id) ? id : null;
 }
 
-export function listUnknownTemplateTokens(template: string): string[] {
-  const unknown: string[] = [];
-  for (const match of template.matchAll(PLACEHOLDER_RE)) {
-    const name = match[1];
-    if (!TEMPLATE_VARIABLES.includes(name as TemplateVariable)) {
-      unknown.push(`{${name}}`);
+/** Rejects malformed braces, unknown tokens, wrong casing, and nested `{{`. */
+export function validateTemplatePlaceholdersStrict(
+  template: string
+): { ok: true } | { ok: false; error: string } {
+  let i = 0;
+  while (i < template.length) {
+    const open = template.indexOf("{", i);
+    if (open === -1) break;
+    if (template[open + 1] === "{") {
+      return { ok: false, error: "Nested or empty braces are not allowed" };
     }
+    const close = template.indexOf("}", open + 1);
+    if (close === -1) {
+      return { ok: false, error: "Unclosed placeholder brace" };
+    }
+    const token = template.slice(open, close + 1);
+    if (!KNOWN_PLACEHOLDER_SET.has(token)) {
+      return { ok: false, error: `Invalid placeholder ${token}` };
+    }
+    i = close + 1;
   }
-  return unknown;
+  return { ok: true };
+}
+
+export function listUnknownTemplateTokens(template: string): string[] {
+  const strict = validateTemplatePlaceholdersStrict(template);
+  if (!strict.ok) return [strict.error];
+  return [];
 }
 
 export function validateProviderUrlTemplate(
@@ -64,12 +86,9 @@ export function validateProviderUrlTemplate(
   if (/^\s*javascript:/i.test(raw) || /^\s*data:/i.test(raw)) {
     return { ok: false, error: "Disallowed URL scheme" };
   }
-  const unknown = listUnknownTemplateTokens(raw);
-  if (unknown.length) {
-    return {
-      ok: false,
-      error: `Unknown placeholders: ${unknown.join(", ")}`,
-    };
+  const placeholders = validateTemplatePlaceholdersStrict(raw);
+  if (!placeholders.ok) {
+    return { ok: false, error: placeholders.error };
   }
   const allowlist = mergeHttpAllowlistHosts(opts?.httpAllowlistHosts);
   let probe = raw;
@@ -97,8 +116,7 @@ export function validateProviderUrlTemplate(
   }
   return {
     ok: false,
-    error:
-      "Only https URLs are allowed (http for private/self-hosted hosts on the allowlist)",
+    error: "Only https URLs are allowed (http only for hosts on the admin allowlist)",
   };
 }
 
@@ -108,6 +126,8 @@ export function fillProviderUrlTemplate(
 ): string | null {
   const normalized = template.trim();
   if (!normalized) return null;
+  if (!validateTemplatePlaceholdersStrict(normalized).ok) return null;
+
   const needs: Record<TemplateVariable, boolean> = {
     media_id: normalized.includes("{media_id}"),
     imdb_id: normalized.includes("{imdb_id}"),
@@ -135,8 +155,7 @@ export function fillProviderUrlTemplate(
   if (needs.season) out = out.replaceAll("{season}", season!);
   if (needs.episode) out = out.replaceAll("{episode}", episode!);
 
-  const unknown = listUnknownTemplateTokens(out);
-  if (unknown.length) return null;
+  if (out.includes("{")) return null;
 
   try {
     const u = new URL(out);
@@ -154,4 +173,9 @@ export function pickProviderTemplate(
   kind: "movie" | "series"
 ): string {
   return kind === "movie" ? movieTemplate.trim() : tvTemplate.trim();
+}
+
+/** Templates safe to scrub from JSON leak checks (contain replaceable tokens). */
+export function templateLeakNeedles(templates: string[]): string[] {
+  return templates.filter((t) => t.includes("{"));
 }

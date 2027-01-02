@@ -33,6 +33,7 @@ type ProviderApiRow = {
   lastCheckedAt: string | null;
   uptimePercentage: number;
   consecutiveFailures: number;
+  embedSandbox: boolean;
 };
 
 async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -71,6 +72,7 @@ function emptyProvider(order: number): ProviderApiRow {
     lastCheckedAt: null,
     uptimePercentage: 100,
     consecutiveFailures: 0,
+    embedSandbox: true,
   };
 }
 
@@ -372,7 +374,78 @@ function MotionTable({
     );
   }
   return (
-    <div className="overflow-x-auto rounded-xl border border-(--line)">
+    <div className="space-y-3">
+      <div className="md:hidden space-y-3">
+        {rows.map((row, index) => (
+          <div
+            key={row.id}
+            className={cn(
+              "rounded-xl border border-(--line) p-4 space-y-3 bg-(--bg-2)/40",
+              editingId === row.id && "ring-1 ring-(--brand)/40"
+            )}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <button
+                type="button"
+                className="text-left font-medium"
+                onClick={() => onEdit(row.id)}
+              >
+                <span
+                  className={cn(
+                    "inline-block size-2.5 rounded-full mr-2 align-middle",
+                    statusDot(row.lastStatus, row.isActive)
+                  )}
+                />
+                {row.providerName || "Untitled"}
+              </button>
+              <input
+                type="checkbox"
+                checked={row.isActive}
+                onChange={(e) => onToggle(row.id, e.target.checked)}
+                aria-label={`Active ${row.providerName}`}
+              />
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-(--text-muted)">
+              <dt>Kind</dt>
+              <dd className="uppercase">{row.kind}</dd>
+              <dt>Latency</dt>
+              <dd>{row.lastLatencyMs != null ? `${row.lastLatencyMs} ms` : "—"}</dd>
+              <dt>Uptime</dt>
+              <dd>{row.uptimePercentage}%</dd>
+            </dl>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-(--text-dim)">Priority</span>
+              <button
+                type="button"
+                disabled={index === 0}
+                onClick={() => onMove(row.id, -1)}
+                className="p-1.5 rounded border border-(--line) disabled:opacity-30"
+                aria-label="Raise priority"
+              >
+                <ArrowUp className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={index === rows.length - 1}
+                onClick={() => onMove(row.id, 1)}
+                className="p-1.5 rounded border border-(--line) disabled:opacity-30"
+                aria-label="Lower priority"
+              >
+                <ArrowDown className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={checkPending}
+                onClick={() => onCheckOne(row.id)}
+                className="ml-auto text-xs px-2 py-1 rounded border border-(--line)"
+              >
+                Test
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-(--line)">
       <table className="min-w-full text-sm">
         <thead className="bg-(--bg-2) text-(--text-dim) text-left">
           <tr>
@@ -472,6 +545,7 @@ function MotionTable({
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
@@ -535,6 +609,24 @@ function MotionEditor({
             onChange={(e) => onChange({ healthCheckMediaId: e.target.value })}
           />
         </label>
+        {editing.kind === "embed" ? (
+          <div className="text-sm space-y-2 md:col-span-2">
+            <label className="inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={editing.embedSandbox}
+                onChange={(e) => onChange({ embedSandbox: e.target.checked })}
+              />
+              Sandbox iframe
+            </label>
+            {!editing.embedSandbox ? (
+              <p className="text-xs text-amber-400/90" role="status">
+                Without sandbox, this provider&apos;s page can open pop-ups or
+                redirect the Streamly tab.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <label className="text-sm space-y-1 md:col-span-2">
           <span className="text-(--text-dim)">Movie URL template</span>
           <input

@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  fetchCinemetaMeta,
+  cinemetaMetaToCatalog,
+} from "@/lib/vod-metadata/cinemeta";
 import type { CatalogPlaybackRef } from "@/lib/stream-sources/types";
 import {
   fillProviderUrlTemplate,
@@ -58,10 +62,19 @@ export function resolveVideoProvidersSync(
 
 export async function resolveVideoProvidersForCatalog(
   ref: CatalogPlaybackRef,
-  ids: VideoProviderResolveIds
+  ids: VideoProviderResolveIds = {}
 ): Promise<ResolvedVideoProviderStream[]> {
   const providers = await listVideoProviders();
-  return resolveVideoProvidersSync(providers, ref, ids);
+  let tmdbId = ids.tmdbId?.trim() || ids.mediaId?.trim() || null;
+  if (!tmdbId) {
+    const metaRaw = await fetchCinemetaMeta(ref.kind, ref.imdbId);
+    const meta = cinemetaMetaToCatalog(ref.kind, metaRaw);
+    tmdbId = meta?.tmdbId?.trim() || null;
+  }
+  return resolveVideoProvidersSync(providers, ref, {
+    tmdbId,
+    mediaId: tmdbId,
+  });
 }
 
 export function videoProvidersToPlaybackStreams(
@@ -74,5 +87,6 @@ export function videoProvidersToPlaybackStreams(
     qualityScore: row.priorityWeight,
     latencyMs: row.latencyMs,
     embed: row.kind === "embed",
+    embedSandbox: row.embedSandbox,
   }));
 }
