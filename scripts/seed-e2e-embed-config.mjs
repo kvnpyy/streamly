@@ -32,6 +32,20 @@ function buildSources() {
       },
     ];
   }
+  if (mode === "cf-challenge") {
+    return [
+      {
+        id: "repro-cf-challenge",
+        name: "CF challenge repro",
+        enabled: true,
+        baseUrl: "",
+        protocol: "embed_player",
+        embedMovieUrlTemplate: `${embedBase.replace(/^http:/, "https:")}/embed/cf-challenge/movie/{tmdbId}`,
+        embedTvUrlTemplate: `${embedBase.replace(/^http:/, "https:")}/embed/cf-challenge/tv/{tmdbId}/{season}/{episode}`,
+        sortOrder: 0,
+      },
+    ];
+  }
   if (mode === "gated-js-series") {
     return [
       {

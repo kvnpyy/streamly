@@ -8,12 +8,12 @@ import {
   embedTestPanelVisible,
   embedTestRequested,
   DEFAULT_EMBED_SANDBOX,
+  pickEmbedNewTabOpenUrl,
   resolveEmbedPlaybackMode,
   selectEmbedFrameSrc,
   shouldAttemptEmbedProxyRequest,
-  sourceIdFromEmbedProxyToken,
+  tryEmbedProxyChallengedHandoff,
 } from "./embed-fallback";
-import { createEmbedProxyToken } from "./embed-proxy";
 import {
   isEmbedSourceChallenged,
   markEmbedSourceChallenged,
@@ -118,9 +118,33 @@ describe("admin embed test variants", () => {
 });
 
 describe("embed challenged playback mode", () => {
-  it("reads source id from proxy token payload", () => {
-    const token = createEmbedProxyToken({ userId: "u1", sourceId: "src-abc" });
-    expect(sourceIdFromEmbedProxyToken(token)).toBe("src-abc");
+  it("prefers signed embedNewTabUrl for opening a new tab", () => {
+    expect(
+      pickEmbedNewTabOpenUrl({
+        embedNewTabUrl: "https://embed.example.test/embed/movie/550",
+        directSrc: "http://embed.example.test/embed/movie/550",
+      })
+    ).toBe("https://embed.example.test/embed/movie/550");
+  });
+
+  it("accepts challenged handoff when source id matches resolve id (no token decode)", () => {
+    const frameWin = {};
+    const handled = tryEmbedProxyChallengedHandoff({
+      event: {
+        origin: "https://embed.example.test",
+        source: frameWin,
+        data: {
+          type: "streamly:embed-challenged",
+          sourceId: "repro-cf-challenge",
+        },
+      },
+      proxyOrigin: "https://embed.example.test",
+      frameWindow: frameWin,
+      expectedSourceId: "repro-cf-challenge",
+      proxyRespondedAtMs: 1000,
+      nowMs: 1100,
+    });
+    expect(handled?.delayMs).toBe(100);
   });
 
   it("uses new-tab panel mode when localStorage marks the source challenged", () => {

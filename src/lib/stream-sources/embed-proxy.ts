@@ -367,6 +367,41 @@ export function shouldLogEmbedProxyUpstreamStatus(status: number): boolean {
   return status < 200 || status >= 400;
 }
 
+/** Frame / top-level navigation (not a subresource like script or image). */
+export function isEmbedProxyDocumentNavigation(input: {
+  secFetchDest: string | null;
+  accept: string | null;
+}): boolean {
+  const dest = (input.secFetchDest ?? "").trim().toLowerCase();
+  if (
+    dest === "document" ||
+    dest === "iframe" ||
+    dest === "nested-navigate"
+  ) {
+    return true;
+  }
+  const accept = (input.accept ?? "").trim().toLowerCase();
+  if (!accept.includes("text/html")) return false;
+  if (accept.startsWith("*/*")) return false;
+  return true;
+}
+
+export function shouldEmbedProxyChallengeHandoff(input: {
+  isExt: boolean;
+  documentNavigation: boolean;
+  upstreamStatus: number;
+  contentType: string;
+  cfMitigated: string | null;
+}): boolean {
+  if (input.isExt || !input.documentNavigation) return false;
+  return isEmbedProxyPageChallengeRefusal({
+    upstreamStatus: input.upstreamStatus,
+    pathKind: "page",
+    contentType: input.contentType,
+    cfMitigated: input.cfMitigated,
+  });
+}
+
 /** Top-level embed HTML that the VPS cannot load (Cloudflare / edge refusal). */
 export function isEmbedProxyPageChallengeRefusal(input: {
   upstreamStatus: number;

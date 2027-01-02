@@ -10,7 +10,8 @@ import {
   validateEmbedHandoffDirectUrl,
   embedProxyTokenLogHash,
   extractTemplateOrigin,
-  isEmbedProxyPageChallengeRefusal,
+  isEmbedProxyDocumentNavigation,
+  shouldEmbedProxyChallengeHandoff,
   limitEmbedProxyRequest,
   logEmbedProxyDirectHandoff,
   logEmbedProxyError,
@@ -256,6 +257,10 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
   outHeaders.set("x-robots-tag", "noindex, nofollow");
 
   const isStaticChunk = !isExt && segments[0] === "_next" && segments[1] === "static";
+  const documentNavigation = isEmbedProxyDocumentNavigation({
+    secFetchDest: req.headers.get("sec-fetch-dest"),
+    accept: req.headers.get("accept"),
+  });
   const pathKind = resolveEmbedProxyPathKind(isExt, isStaticChunk, lowerCt);
   const logCtx = {
     userId,
@@ -348,10 +353,10 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
   if (lowerCt.includes("text/html")) {
     const cfMitigated = upstream.headers.get("cf-mitigated");
     if (
-      !isExt &&
-      isEmbedProxyPageChallengeRefusal({
+      shouldEmbedProxyChallengeHandoff({
+        isExt,
+        documentNavigation,
         upstreamStatus: upstream.status,
-        pathKind,
         contentType: upCt,
         cfMitigated,
       })

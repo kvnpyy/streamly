@@ -12,7 +12,22 @@ export type SharedResolvedStream = {
   sourceLabel: string;
   embed?: boolean;
   proxyUrl?: string;
+  /** Sources catalog id for embed challenged persistence (app origin). */
+  embedSourceId?: string;
+  /** HTTPS new-tab URL (matches signed proxy token `d`). */
+  embedNewTabUrl?: string;
 };
+
+function httpsEmbedNewTabUrl(url: string): string | undefined {
+  if (!url.startsWith("https:")) return undefined;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return undefined;
+    return parsed.href;
+  } catch {
+    return undefined;
+  }
+}
 
 export function toSharedPlaybackStreams(
   rows: ResolvedPlaybackStream[],
@@ -29,10 +44,13 @@ export function toSharedPlaybackStreams(
       });
       proxyUrl = buildEmbedProxyUrl(token, row.url) ?? undefined;
     }
+    const newTabUrl = embed ? httpsEmbedNewTabUrl(row.url) : undefined;
     return {
       url: embed ? row.url : buildDirectSourceProxyUrl(row.url),
       sourceLabel: row.sourceName,
       embed,
+      ...(embed ? { embedSourceId: row.sourceId } : {}),
+      ...(newTabUrl ? { embedNewTabUrl: newTabUrl } : {}),
       ...(proxyUrl ? { proxyUrl } : {}),
     };
   });

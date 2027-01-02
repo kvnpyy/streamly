@@ -6,7 +6,10 @@ import { TvFocusRoot } from "@/components/tv/TvFocusRoot";
 import { useNativeTvUa } from "@/components/TvBrowserProvider";
 import { useStreamlyAdmin } from "@/hooks/use-streamly-admin";
 import { EMBED_STAGE_DATA_ATTR } from "@/lib/player-embed-compositing";
-import { markEmbedSourceChallenged } from "@/lib/stream-sources/embed-challenged-storage";
+import {
+  clearEmbedSourceChallenged,
+  markEmbedSourceChallenged,
+} from "@/lib/stream-sources/embed-challenged-storage";
 import {
   applyEmbedPreferencePlaceholders,
 } from "@/lib/stream-sources/embed-template";
@@ -21,10 +24,11 @@ import {
   EMBED_NEW_TAB_PRIMARY_LABEL,
   EMBED_STALL_TIMEOUT_MS,
   EMBED_STALL_TITLE,
+  EMBED_TRY_IN_PLAYER_LABEL,
   embedFrameAttrs,
+  isEmbedSourceChallengedForPlayback,
+  pickEmbedNewTabOpenUrl,
   tryEmbedProxyChallengedHandoff,
-  embedSourceChallengedForProxySrc,
-  embedSourceIdFromProxySrc,
   embedStallOverlayVisible,
   embedStallShouldAutoRetry,
   embedTestPanelVisible,
@@ -36,6 +40,8 @@ import {
 type PlayerEmbedSurfaceProps = {
   src: string;
   proxySrc?: string | null;
+  embedSourceId?: string | null;
+  embedNewTabUrl?: string | null;
   sourceName?: string | null;
   muted?: boolean;
   autoplay?: boolean;
@@ -74,7 +80,9 @@ function EmbedNewTabPanel(props: {
   sourceName?: string | null;
   nativeTv: boolean;
   handoffDelayMs: number | null;
+  playUrl: string | null;
   onPlayInNewTab: () => void;
+  onTryAgainInPlayer?: () => void;
   onTryAnotherSource?: () => void;
   onBack: () => void;
 }) {
@@ -101,7 +109,8 @@ function EmbedNewTabPanel(props: {
             data-embed-new-tab-play=""
             autoFocus={props.nativeTv}
             onClick={props.onPlayInNewTab}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black hover:bg-white/90 focus-ring"
+            disabled={!props.playUrl}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black hover:bg-white/90 focus-ring disabled:opacity-50"
           >
             <ExternalLink className="size-4" aria-hidden />
             {EMBED_NEW_TAB_PRIMARY_LABEL}
@@ -125,6 +134,16 @@ function EmbedNewTabPanel(props: {
             Back
           </button>
         </div>
+        {props.onTryAgainInPlayer ? (
+          <button
+            type="button"
+            data-embed-try-in-player=""
+            onClick={props.onTryAgainInPlayer}
+            className="text-center text-sm text-white/60 underline-offset-2 hover:text-white/80 hover:underline focus-ring rounded sm:text-left"
+          >
+            {EMBED_TRY_IN_PLAYER_LABEL}
+          </button>
+        ) : null}
         {props.handoffDelayMs != null ? (
           <p
             className="sr-only"
@@ -151,6 +170,8 @@ function EmbedNewTabPanel(props: {
 export function PlayerEmbedSurface({
   src,
   proxySrc,
+  embedSourceId,
+  embedNewTabUrl,
   sourceName,
   muted = false,
   autoplay = true,
@@ -175,20 +196,31 @@ export function PlayerEmbedSurface({
   const [variantNote, setVariantNote] = useState<string | null>(null);
   const [handoffPanelActive, setHandoffPanelActive] = useState(false);
   const [handoffDelayMs, setHandoffDelayMs] = useState<number | null>(null);
+  const [proxyRetrySrc, setProxyRetrySrc] = useState<string | null>(null);
   const isAdmin = useStreamlyAdmin().data === true;
   const directFrameSrc = applyEmbedPreferencePlaceholders(src, { autoplay, muted });
   const filledProxySrc = proxySrc
     ? applyEmbedPreferencePlaceholders(proxySrc, { autoplay, muted })
     : null;
-  const embedSourceId = embedSourceIdFromProxySrc(filledProxySrc);
-  const sourceChallengedPersisted = embedSourceChallengedForProxySrc(filledProxySrc);
-  const sourceChallenged = sourceChallengedPersisted || handoffPanelActive;
+  const playbackSourceId = embedSourceId ?? null;
+  const newTabOpenUrl = pickEmbedNewTabOpenUrl({
+    embedNewTabUrl,
+    directSrc: directFrameSrc,
+  });
+  const forceProxyRetry = proxyRetrySrc === src;
+  const sourceChallengedPersisted = isEmbedSourceChallengedForPlayback(
+    playbackSourceId
+  );
+  const sourceChallenged =
+    !forceProxyRetry &&
+    (sourceChallengedPersisted || handoffPanelActive);
   const testPanel = embedTestPanelVisible({ requested: testRequested, isAdmin });
   const activeVariant: EmbedFrameVariant = testPanel ? variant : "default";
   const playbackMode = resolveEmbedPlaybackMode({
     proxySrc: filledProxySrc,
     activeVariant,
     sourceChallenged,
+    forceProxyRetry,
   });
   const usingProxy = playbackMode === "iframe-proxy";
   const frameSrc = usingProxy ? filledProxySrc! : directFrameSrc;
@@ -264,12 +296,12 @@ export function PlayerEmbedSurface({
         event,
         proxyOrigin,
         frameWindow: frameRef.current?.contentWindow,
-        expectedSourceId: embedSourceId,
+        expectedSourceId: playbackSourceId,
         proxyRespondedAtMs: proxyRespondedAtRef.current,
         nowMs: Date.now(),
       });
-      if (!handled || !embedSourceId) return;
-      markEmbedSourceChallenged(embedSourceId);
+      if (!handled || !playbackSourceId) return;
+      markEmbedSourceChallenged(playbackSourceId);
       if (handled.delayMs != null) setHandoffDelayMs(handled.delayMs);
       setHandoffPanelActive(true);
       clearStallTimer();
@@ -293,7 +325,7 @@ export function PlayerEmbedSurface({
         attachProxyHandoffListener();
       }
     },
-    [usingProxy, filledProxySrc, embedSourceId]
+    [usingProxy, filledProxySrc, playbackSourceId]
   );
 
   const attachFrameListeners = (node: HTMLIFrameElement) => {
@@ -434,7 +466,21 @@ export function PlayerEmbedSurface({
             sourceName={sourceName}
             nativeTv={nativeTv}
             handoffDelayMs={handoffDelayMs}
-            onPlayInNewTab={() => openEmbedPlaybackInNewTab(directFrameSrc)}
+            playUrl={newTabOpenUrl}
+            onPlayInNewTab={() => {
+              if (newTabOpenUrl) openEmbedPlaybackInNewTab(newTabOpenUrl);
+            }}
+            onTryAgainInPlayer={
+              playbackSourceId && filledProxySrc
+                ? () => {
+                    clearEmbedSourceChallenged(playbackSourceId);
+                    setProxyRetrySrc(src);
+                    setHandoffPanelActive(false);
+                    setHandoffDelayMs(null);
+                    setEmbedRetryNonce((n) => n + 1);
+                  }
+                : undefined
+            }
             onTryAnotherSource={onTryAnotherSource}
             onBack={onBack}
           />
@@ -531,7 +577,9 @@ export function PlayerEmbedSurface({
                 <button
                   type="button"
                   data-embed-stall-open-tab=""
-                  onClick={() => openEmbedPlaybackInNewTab(directFrameSrc)}
+                  onClick={() => {
+                    if (newTabOpenUrl) openEmbedPlaybackInNewTab(newTabOpenUrl);
+                  }}
                   className="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15"
                 >
                   Open in new tab

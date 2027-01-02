@@ -82,6 +82,14 @@ function handler(req, res) {
     res.end(embedHtml(pathname, { gated: true, gateOk: true }));
     return;
   }
+  if (pathname.startsWith("/embed/asset-html/")) {
+    res.writeHead(403, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end("<html><body>403 asset</body></html>");
+    return;
+  }
   if (pathname.startsWith("/embed/cf-challenge/")) {
     const sfd = (req.headers["sec-fetch-dest"] || "").toLowerCase();
     const browserLike =

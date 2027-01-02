@@ -6,11 +6,9 @@ import { safeLocalStorage, safeSessionStorage } from "@/lib/safe-web-storage";
  * Embed proxy usage (server + client):
  * - Proxy URL is minted in `toSharedPlaybackStreams` when embed playback, signed-in
  *   userId, `braveEmbedProxyEnabled` admin toggle, Sources mode, and per-source grant.
- * - There is no Brave-only gate on the server; desktop and mobile both get `embedProxyUrl`
- *   when those conditions hold.
  * - Cloudflare-challenged sources are remembered in **localStorage** (app origin, 7-day TTL)
- *   after the proxy handoff page postMessages the parent; later plays skip the proxy and show
- *   the new-tab panel instead of a dead iframe.
+ *   after the proxy handoff page postMessages the parent; `embedSourceId` from resolve is
+ *   compared to the message (no client-side proxy token decoding).
  * - Non-embed playlist URLs still use the Xtream stream proxy, not this route.
  */
 
@@ -21,6 +19,8 @@ export const EMBED_STALL_TITLE = "Playback is taking longer than expected";
 export const EMBED_NEW_TAB_PANEL_TITLE = "This source plays in a new tab";
 
 export const EMBED_NEW_TAB_PRIMARY_LABEL = "Play in new tab";
+
+export const EMBED_TRY_IN_PLAYER_LABEL = "Try in player again";
 
 export const EMBED_TEST_STORAGE_KEY = "streamly_embed_test_mode";
 
@@ -57,46 +57,19 @@ export function embedFrameAttrs(variant: EmbedFrameVariant): EmbedFrameAttrs {
 
 type MinimalStorage = Pick<Storage, "getItem" | "setItem">;
 
-export function embedProxyTokenFromProxySrc(proxySrc: string): string | null {
-  const match = proxySrc.match(/\/embed-proxy\/([^/?#]+)/);
-  return match?.[1] ?? null;
-}
-
-export function sourceIdFromEmbedProxyToken(token: string): string | null {
-  const dot = token.indexOf(".");
-  if (dot <= 0) return null;
-  try {
-    const encoded = token.slice(0, dot);
-    const json =
-      typeof Buffer !== "undefined"
-        ? Buffer.from(encoded, "base64url").toString("utf8")
-        : (() => {
-            const b64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
-            const pad =
-              b64.length % 4 === 0 ? b64 : b64 + "=".repeat(4 - (b64.length % 4));
-            return atob(pad);
-          })();
-    const parsed = JSON.parse(json) as { s?: unknown };
-    return typeof parsed.s === "string" && parsed.s ? parsed.s : null;
-  } catch {
-    return null;
-  }
-}
-
-export function embedSourceIdFromProxySrc(
-  proxySrc: string | null | undefined
-): string | null {
-  if (!proxySrc) return null;
-  const token = embedProxyTokenFromProxySrc(proxySrc);
-  if (!token) return null;
-  return sourceIdFromEmbedProxyToken(token);
-}
-
 export function resolveEmbedPlaybackMode(input: {
   proxySrc?: string | null;
   activeVariant: EmbedFrameVariant;
   sourceChallenged: boolean;
+  forceProxyRetry?: boolean;
 }): EmbedPlaybackMode {
+  if (
+    input.forceProxyRetry &&
+    input.proxySrc &&
+    input.activeVariant === "default"
+  ) {
+    return "iframe-proxy";
+  }
   if (input.sourceChallenged) return "new-tab-panel";
   if (input.proxySrc && input.activeVariant === "default") return "iframe-proxy";
   return "iframe-direct";
@@ -106,16 +79,39 @@ export function shouldAttemptEmbedProxyRequest(input: {
   proxySrc?: string | null;
   activeVariant: EmbedFrameVariant;
   sourceChallenged: boolean;
+  forceProxyRetry?: boolean;
 }): boolean {
   return resolveEmbedPlaybackMode(input) === "iframe-proxy";
 }
 
-export function embedSourceChallengedForProxySrc(
-  proxySrc: string | null | undefined,
+export function isEmbedSourceChallengedForPlayback(
+  embedSourceId: string | null | undefined,
   storage: Pick<Storage, "getItem"> = safeLocalStorage
 ): boolean {
-  const sourceId = embedSourceIdFromProxySrc(proxySrc);
-  return isEmbedSourceChallenged(sourceId, storage);
+  return isEmbedSourceChallenged(embedSourceId, storage);
+}
+
+export function pickEmbedNewTabOpenUrl(input: {
+  embedNewTabUrl?: string | null;
+  directSrc: string;
+}): string | null {
+  const candidate = input.embedNewTabUrl?.trim();
+  if (candidate?.startsWith("https:")) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === "https:") return parsed.href;
+    } catch {
+      /* fall through */
+    }
+  }
+  if (input.directSrc.startsWith("https:")) {
+    try {
+      return new URL(input.directSrc).href;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export function computeEmbedHandoffPanelDelayMs(
@@ -188,18 +184,17 @@ export function embedTestPanelVisible(input: {
   return input.requested && input.isAdmin;
 }
 
-/** @deprecated Use resolveEmbedPlaybackMode; kept for tests migrating off direct iframe fallback. */
+/** @deprecated Use resolveEmbedPlaybackMode */
 export function selectEmbedFrameSrc(input: {
   directSrc: string;
   proxySrc?: string | null;
   activeVariant: EmbedFrameVariant;
   skipProxyForSession?: boolean;
 }): { src: string; usingProxy: boolean } {
-  const challenged = input.skipProxyForSession === true;
   const mode = resolveEmbedPlaybackMode({
     proxySrc: input.proxySrc,
     activeVariant: input.activeVariant,
-    sourceChallenged: challenged,
+    sourceChallenged: input.skipProxyForSession === true,
   });
   if (mode === "iframe-proxy") {
     return { src: input.proxySrc!, usingProxy: true };

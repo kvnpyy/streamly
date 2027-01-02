@@ -32,6 +32,8 @@ const vitestFiles = [
   "src/lib/stream-sources/embed-events.test.ts",
   "src/lib/stream-sources/embed-fallback.test.ts",
   "src/components/player/player-embed-surface.shift-left.test.ts",
+  "src/lib/use-effect-count.shift-left.test.ts",
+  "src/lib/stream-sources/embed-challenged-browser.shift-left.test.ts",
   "src/lib/sources-home-shift-left.test.ts",
   "src/lib/catalog-detail-tv-nav.shift-left.test.ts",
   "src/lib/catalog-continue-movie-started.shift-left.test.ts",

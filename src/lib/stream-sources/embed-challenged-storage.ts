@@ -67,3 +67,21 @@ export function markEmbedSourceChallenged(
   map[sourceId] = nowMs + Math.max(60_000, ttlMs);
   writeMap(storage, map);
 }
+
+export function clearEmbedSourceChallenged(
+  sourceId: string,
+  storage: WriteStorage = safeLocalStorage,
+  nowMs: number = Date.now()
+): void {
+  if (!sourceId) return;
+  const map = pruneEmbedChallengedMap(readMap(storage), nowMs);
+  delete map[sourceId];
+  writeMap(storage, map);
+}
+
+export function readEmbedChallengedMap(
+  storage: ReadStorage = safeLocalStorage,
+  nowMs: number = Date.now()
+): ChallengedMap {
+  return pruneEmbedChallengedMap(readMap(storage), nowMs);
+}

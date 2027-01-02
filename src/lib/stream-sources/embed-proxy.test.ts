@@ -38,7 +38,9 @@ import {
   rewriteProxiedM3u8,
   buildEmbedProxyChallengedHandoffHtml,
   validateEmbedHandoffDirectUrl,
+  isEmbedProxyDocumentNavigation,
   isEmbedProxyPageChallengeRefusal,
+  shouldEmbedProxyChallengeHandoff,
   shouldLogEmbedProxyUpstreamStatus,
   verifyEmbedProxyToken,
 } from "@/lib/stream-sources/embed-proxy";
@@ -55,6 +57,10 @@ const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 const DESKTOP_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const IFRAME_NAV = {
+  secFetchDest: "iframe",
+  accept: "text/html,application/xhtml+xml",
+};
 
 const TEST_DIRECT_URL = "https://embed.example.test/embed/movie/550";
 
@@ -83,7 +89,14 @@ const SAMPLE_SOURCE = {
 function makeProxyRequest(
   token: string,
   subpath: string,
-  opts: { ua?: string; cookie?: string; host?: string; query?: string } = {}
+  opts: {
+    ua?: string;
+    cookie?: string;
+    host?: string;
+    query?: string;
+    secFetchDest?: string;
+    accept?: string;
+  } = {}
 ): NextRequest {
   const host = opts.host ?? "iptvwebplayer.org";
   const qs = opts.query ? `?${opts.query}` : "";
@@ -91,11 +104,55 @@ function makeProxyRequest(
   const headers = new Headers();
   if (opts.ua) headers.set("user-agent", opts.ua);
   if (opts.cookie) headers.set("cookie", opts.cookie);
+  if (opts.secFetchDest) headers.set("sec-fetch-dest", opts.secFetchDest);
+  if (opts.accept) headers.set("accept", opts.accept);
   headers.set("host", host);
   return new NextRequest(url, { method: "GET", headers });
 }
 
 describe("embed-proxy challenge refusal detection", () => {
+  it("treats iframe and document Sec-Fetch-Dest as navigation", () => {
+    expect(
+      isEmbedProxyDocumentNavigation({
+        secFetchDest: "iframe",
+        accept: "*/*",
+      })
+    ).toBe(true);
+    expect(
+      isEmbedProxyDocumentNavigation({
+        secFetchDest: "empty",
+        accept: "*/*",
+      })
+    ).toBe(false);
+    expect(
+      isEmbedProxyDocumentNavigation({
+        secFetchDest: null,
+        accept: "text/html,application/xhtml+xml",
+      })
+    ).toBe(true);
+  });
+
+  it("requires document navigation for challenge handoff", () => {
+    expect(
+      shouldEmbedProxyChallengeHandoff({
+        isExt: false,
+        documentNavigation: false,
+        upstreamStatus: 403,
+        contentType: "text/html",
+        cfMitigated: null,
+      })
+    ).toBe(false);
+    expect(
+      shouldEmbedProxyChallengeHandoff({
+        isExt: false,
+        documentNavigation: true,
+        upstreamStatus: 403,
+        contentType: "text/html",
+        cfMitigated: null,
+      })
+    ).toBe(true);
+  });
+
   it("detects nginx-style html 403 on page paths", () => {
     expect(
       isEmbedProxyPageChallengeRefusal({
@@ -250,7 +307,10 @@ describe("embed-proxy token and redaction", () => {
     );
 
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
+      makeProxyRequest(token, "embed/movie/550", {
+        ua: IPHONE_UA,
+        ...IFRAME_NAV,
+      }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
     expect(res.status).toBe(200);
@@ -499,7 +559,11 @@ describe("embed-proxy route gating", () => {
     );
 
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: IPHONE_UA }),
+      makeProxyRequest(token, "embed/movie/550", {
+        ua: IPHONE_UA,
+        secFetchDest: "iframe",
+        accept: "text/html",
+      }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
 
@@ -520,7 +584,10 @@ describe("embed-proxy route gating", () => {
       })
     );
     const res = await GET(
-      makeProxyRequest(token, "_next/static/chunk.js", { ua: IPHONE_UA }),
+      makeProxyRequest(token, "_next/static/chunk.js", {
+        ua: IPHONE_UA,
+        accept: "*/*",
+      }),
       {
         params: Promise.resolve({
           token,
@@ -534,6 +601,30 @@ describe("embed-proxy route gating", () => {
     fetchSpy.mockRestore();
   });
 
+  it("does not hand off on asset-html paths without document navigation", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html>403 asset</html>", {
+        status: 403,
+        headers: { "content-type": "text/html" },
+      })
+    );
+    const res = await GET(
+      makeProxyRequest(token, "embed/asset-html/app.js", {
+        ua: IPHONE_UA,
+        accept: "*/*",
+      }),
+      {
+        params: Promise.resolve({
+          token,
+          path: ["embed", "asset-html", "app.js"],
+        }),
+      }
+    );
+    expect(res.status).toBe(403);
+    expect(await res.text()).not.toContain("streamly:embed-challenged");
+    fetchSpy.mockRestore();
+  });
+
   it("ignores attacker-controlled proxy paths for handoff destinations", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("<html>403</html>", {
@@ -542,7 +633,10 @@ describe("embed-proxy route gating", () => {
       })
     );
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/evil-hostile-path", { ua: IPHONE_UA }),
+      makeProxyRequest(token, "embed/movie/evil-hostile-path", {
+        ua: IPHONE_UA,
+        ...IFRAME_NAV,
+      }),
       {
         params: Promise.resolve({
           token,
@@ -569,7 +663,10 @@ describe("embed-proxy route gating", () => {
     );
 
     const res = await GET(
-      makeProxyRequest(token, "embed/movie/550", { ua: DESKTOP_UA }),
+      makeProxyRequest(token, "embed/movie/550", {
+        ua: DESKTOP_UA,
+        ...IFRAME_NAV,
+      }),
       { params: Promise.resolve({ token, path: ["embed", "movie", "550"] }) }
     );
 
@@ -589,7 +686,10 @@ describe("embed-proxy route gating", () => {
       })
     );
     const res = await GET(
-      makeProxyRequest(bare, "embed/movie/550", { ua: IPHONE_UA }),
+      makeProxyRequest(bare, "embed/movie/550", {
+        ua: IPHONE_UA,
+        ...IFRAME_NAV,
+      }),
       { params: Promise.resolve({ token: bare, path: ["embed", "movie", "550"] }) }
     );
     expect(res.status).toBe(502);

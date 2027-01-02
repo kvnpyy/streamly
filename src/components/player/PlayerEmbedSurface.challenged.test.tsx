@@ -3,8 +3,6 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlayerEmbedSurface } from "@/components/player/PlayerEmbedSurface";
 import { markEmbedSourceChallenged } from "@/lib/stream-sources/embed-challenged-storage";
-import { createEmbedProxyToken } from "@/lib/stream-sources/embed-proxy";
-
 vi.mock("@/hooks/use-streamly-admin", () => ({
   useStreamlyAdmin: () => ({ data: false }),
 }));
@@ -14,12 +12,8 @@ vi.mock("@/components/TvBrowserProvider", () => ({
 }));
 
 const DIRECT = "https://embed-host.example/embed/movie/550";
-const TOKEN = createEmbedProxyToken({
-  userId: "u1",
-  sourceId: "src-challenged",
-  directUrl: DIRECT,
-});
-const PROXY = `/api/sources/embed-proxy/${TOKEN}/embed/movie/550`;
+const PROXY = "/api/sources/embed-proxy/tok/embed/movie/550";
+const SOURCE_ID = "src-challenged";
 
 describe("PlayerEmbedSurface challenged sources", () => {
   beforeEach(() => {
@@ -54,12 +48,14 @@ describe("PlayerEmbedSurface challenged sources", () => {
   });
 
   it("renders the new-tab panel without an iframe on repeat play", () => {
-    markEmbedSourceChallenged("src-challenged");
+    markEmbedSourceChallenged(SOURCE_ID);
 
     const { container } = render(
       <PlayerEmbedSurface
         src={DIRECT}
         proxySrc={PROXY}
+        embedSourceId={SOURCE_ID}
+        embedNewTabUrl={DIRECT}
         onBack={() => {}}
         onFullscreen={() => {}}
       />
