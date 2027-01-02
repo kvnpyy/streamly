@@ -14,6 +14,7 @@ import {
   resolveProviderCredsInput,
   type ProviderCredsConnectMode,
 } from "@/lib/resolve-provider-creds-input";
+import { isTextInputTarget } from "@/lib/is-text-input-target";
 import { signOutFully, isStaleStreamSessionStatus } from "@/lib/sign-out-client";
 import { formatDate } from "@/lib/utils";
 import { useAuth, writeAuthSessionBridge } from "@/store/auth";
@@ -31,9 +32,50 @@ import {
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 type SettingsView = "menu" | "playlists" | "account" | "parental" | "add-playlist";
+
+function isTvRemoteBackKey(key: string) {
+  return (
+    key === "Escape" ||
+    key === "Backspace" ||
+    key === "BrowserBack" ||
+    key === "GoBack"
+  );
+}
+
+function handleTvSettingsBackCapture(
+  view: SettingsView,
+  event: React.KeyboardEvent,
+  onMenu: () => void
+) {
+  if (view === "menu") return;
+  if (!isTvRemoteBackKey(event.key)) return;
+  if (isTextInputTarget(event.target)) return;
+  event.preventDefault();
+  onMenu();
+}
+
+function SettingsViewKeyCapture({
+  view,
+  onMenu,
+  children,
+}: {
+  view: SettingsView;
+  onMenu: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      onKeyDownCapture={(event) =>
+        handleTvSettingsBackCapture(view, event, onMenu)
+      }
+    >
+      {children}
+    </div>
+  );
+}
 
 type TvSimpleSettingsProps = {
   demoInitialView?: SettingsView;
@@ -249,11 +291,22 @@ export function TvSimpleSettings({
     }
   }
 
+  const backToMenuState = () => {
+    setView("menu");
+    setError(null);
+    setConfirmDeleteId(null);
+    setRenamingId(null);
+  };
+
   if (view === "menu") {
     return (
-      <TvFocusRoot className="tv-settings">
+      <TvFocusRoot className="tv-settings" autoFocus>
         <p className="tv-simple-browse__lead">Settings</p>
-        <nav className="tv-settings__menu" aria-label="Settings sections">
+        <TvSpatialGrid
+          className="tv-settings__menu"
+          role="navigation"
+          aria-label="Settings sections"
+        >
           <button
             type="button"
             data-tv-card-root
@@ -298,7 +351,7 @@ export function TvSimpleSettings({
             <span className="tv-settings__tile-label">Sign out</span>
             <span className="tv-settings__tile-hint">Leave this TV</span>
           </button>
-        </nav>
+        </TvSpatialGrid>
       </TvFocusRoot>
     );
   }
@@ -308,12 +361,7 @@ export function TvSimpleSettings({
       type="button"
       data-tv-card-root
       className="tv-simple-browse__back focus-ring"
-      onClick={() => {
-        setView("menu");
-        setError(null);
-        setConfirmDeleteId(null);
-        setRenamingId(null);
-      }}
+      onClick={backToMenuState}
     >
       <ArrowLeft className="size-5 shrink-0" aria-hidden />
       <span>Settings menu</span>
@@ -322,6 +370,7 @@ export function TvSimpleSettings({
 
   if (view === "account") {
     return (
+      <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
       <TvFocusRoot className="tv-settings" autoFocus>
         {backToMenu}
         <div className="tv-settings__panel">
@@ -354,11 +403,13 @@ export function TvSimpleSettings({
           </p>
         </div>
       </TvFocusRoot>
+      </SettingsViewKeyCapture>
     );
   }
 
   if (view === "parental") {
     return (
+      <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
       <TvFocusRoot className="tv-settings" autoFocus>
         {backToMenu}
         <div className="tv-settings__panel">
@@ -384,11 +435,13 @@ export function TvSimpleSettings({
           </button>
         </div>
       </TvFocusRoot>
+      </SettingsViewKeyCapture>
     );
   }
 
   if (view === "add-playlist") {
     return (
+      <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
       <TvFocusRoot className="tv-settings" autoFocus>
         {backToMenu}
         <form className="tv-settings__panel" onSubmit={(e) => void submitAddPlaylist(e)}>
@@ -433,11 +486,13 @@ export function TvSimpleSettings({
           </button>
         </form>
       </TvFocusRoot>
+      </SettingsViewKeyCapture>
     );
   }
 
   // playlists view
   return (
+    <SettingsViewKeyCapture view={view} onMenu={backToMenuState}>
     <TvFocusRoot className="tv-settings" autoFocus>
       {backToMenu}
       <div className="tv-settings__panel">
@@ -592,5 +647,6 @@ export function TvSimpleSettings({
         )}
       </div>
     </TvFocusRoot>
+    </SettingsViewKeyCapture>
   );
 }
