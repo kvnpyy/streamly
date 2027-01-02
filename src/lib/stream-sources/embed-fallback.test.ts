@@ -8,12 +8,16 @@ import {
   embedTestPanelVisible,
   embedTestRequested,
   DEFAULT_EMBED_SANDBOX,
-  embedDirectSessionKey,
-  embedSessionPrefersDirectEmbed,
+  resolveEmbedPlaybackMode,
   selectEmbedFrameSrc,
+  shouldAttemptEmbedProxyRequest,
   sourceIdFromEmbedProxyToken,
 } from "./embed-fallback";
 import { createEmbedProxyToken } from "./embed-proxy";
+import {
+  isEmbedSourceChallenged,
+  markEmbedSourceChallenged,
+} from "./embed-challenged-storage";
 
 describe("embed stall helpers", () => {
   it("waits about 12 seconds before acting", () => {
@@ -113,17 +117,14 @@ describe("admin embed test variants", () => {
   });
 });
 
-describe("embed proxy session direct preference", () => {
+describe("embed challenged playback mode", () => {
   it("reads source id from proxy token payload", () => {
     const token = createEmbedProxyToken({ userId: "u1", sourceId: "src-abc" });
     expect(sourceIdFromEmbedProxyToken(token)).toBe("src-abc");
   });
 
-  it("skips proxy when session flag is set for that source", () => {
-    const token = createEmbedProxyToken({ userId: "u1", sourceId: "src-abc" });
-    const proxySrc = `/api/sources/embed-proxy/${token}/embed/movie/550`;
+  it("uses new-tab panel mode when localStorage marks the source challenged", () => {
     const storage = new Map<string, string>();
-    storage.set(embedDirectSessionKey("src-abc"), "1");
     const mem: Storage = {
       getItem: (k) => storage.get(k) ?? null,
       setItem: (k, v) => {
@@ -136,17 +137,21 @@ describe("embed proxy session direct preference", () => {
       key: () => null,
       length: 0,
     };
-    expect(embedSessionPrefersDirectEmbed(proxySrc, mem)).toBe(true);
+    markEmbedSourceChallenged("src-abc", mem, 5_000);
+    expect(isEmbedSourceChallenged("src-abc", mem, 6_000)).toBe(true);
     expect(
-      selectEmbedFrameSrc({
-        directSrc: "https://embed-host.example/embed/movie/550",
-        proxySrc,
+      resolveEmbedPlaybackMode({
+        proxySrc: "/api/sources/embed-proxy/tok/embed/movie/550",
         activeVariant: "default",
-        skipProxyForSession: embedSessionPrefersDirectEmbed(proxySrc, mem),
+        sourceChallenged: true,
       })
-    ).toEqual({
-      src: "https://embed-host.example/embed/movie/550",
-      usingProxy: false,
-    });
+    ).toBe("new-tab-panel");
+    expect(
+      shouldAttemptEmbedProxyRequest({
+        proxySrc: "/api/sources/embed-proxy/tok/embed/movie/550",
+        activeVariant: "default",
+        sourceChallenged: true,
+      })
+    ).toBe(false);
   });
 });

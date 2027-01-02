@@ -36,7 +36,8 @@ import {
   rewriteProxiedHtml,
   rewriteProxiedJs,
   rewriteProxiedM3u8,
-  buildEmbedProxyDirectHandoffHtml,
+  buildEmbedProxyChallengedHandoffHtml,
+  validateEmbedHandoffDirectUrl,
   isEmbedProxyPageChallengeRefusal,
   shouldLogEmbedProxyUpstreamStatus,
   verifyEmbedProxyToken,
@@ -54,6 +55,19 @@ const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 const DESKTOP_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+const TEST_DIRECT_URL = "https://embed.example.test/embed/movie/550";
+
+function testProxyToken(
+  overrides: Partial<Parameters<typeof createEmbedProxyToken>[0]> = {}
+) {
+  return createEmbedProxyToken({
+    userId: "user-1",
+    sourceId: "src-1",
+    directUrl: TEST_DIRECT_URL,
+    ...overrides,
+  });
+}
 
 const SAMPLE_SOURCE = {
   id: "src-1",
@@ -101,13 +115,36 @@ describe("embed-proxy challenge refusal detection", () => {
     ).toBe(false);
   });
 
-  it("builds session handoff markup without echoing upstream error bodies", () => {
-    const html = buildEmbedProxyDirectHandoffHtml(
-      "src-1",
-      "https://embed.example.test/embed/movie/550"
-    );
-    expect(html).toContain("streamly_embed_direct:src-1");
+  it("builds postMessage handoff without echoing upstream error bodies", () => {
+    const html = buildEmbedProxyChallengedHandoffHtml("src-1");
+    expect(html).toContain("streamly:embed-challenged");
     expect(html).not.toContain("403 Forbidden");
+    expect(html).not.toContain("location.replace");
+  });
+
+  it("escapes hostile sourceId values in the JSON script payload", () => {
+    const hostile = '</script><script>alert(1)//';
+    const html = buildEmbedProxyChallengedHandoffHtml(hostile);
+    expect(html).not.toContain("</script><script>");
+    expect(html).toContain("\\u003c/script>");
+    const match = html.match(
+      /<script type="application\/json" id="streamly-handoff-data">([\s\S]*?)<\/script>/
+    );
+    expect(match).toBeTruthy();
+    const data = JSON.parse(match![1]!);
+    expect(data.sourceId).toBe(hostile);
+  });
+
+  it("validates https handoff URLs against template origins only", () => {
+    expect(
+      validateEmbedHandoffDirectUrl(TEST_DIRECT_URL, SAMPLE_SOURCE)
+    ).toBe(TEST_DIRECT_URL);
+    expect(
+      validateEmbedHandoffDirectUrl("http://embed.example.test/embed/movie/550", SAMPLE_SOURCE)
+    ).toBeNull();
+    expect(
+      validateEmbedHandoffDirectUrl("https://evil.example/embed/movie/550", SAMPLE_SOURCE)
+    ).toBeNull();
   });
 });
 
@@ -194,7 +231,7 @@ describe("embed-proxy token and redaction", () => {
   });
 
   it("logs non-success upstream responses without hosts or URLs", async () => {
-    const token = createEmbedProxyToken({ userId: "user-1", sourceId: "src-1" });
+    const token = testProxyToken();
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     authMock.mockResolvedValue({ user: { id: "user-1" } });
     readOptionsMock.mockResolvedValue({
@@ -284,7 +321,7 @@ describe("embed-proxy token and redaction", () => {
 });
 
 describe("embed-proxy route gating", () => {
-  const token = createEmbedProxyToken({ userId: "user-1", sourceId: "src-1" });
+  const token = testProxyToken();
 
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -450,7 +487,7 @@ describe("embed-proxy route gating", () => {
     fetchSpy.mockRestore();
   });
 
-  it("hands off to direct embed URL when upstream returns a page-level 403 HTML refusal", async () => {
+  it("hands off with challenged postMessage when upstream returns a page-level 403 HTML refusal", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         "<html><head><title>403 Forbidden</title></head><body><h1>403 Forbidden</h1><center>nginx/1.28.3 (Ubuntu)</center></body></html>",
@@ -469,9 +506,54 @@ describe("embed-proxy route gating", () => {
     expect(res.status).toBe(200);
     const body = await res.text();
     expect(body).not.toContain("nginx/1.28.3");
-    expect(body).toContain("streamly_embed_direct:src-1");
-    expect(body).toContain("https://embed.example.test/embed/movie/550");
-    expect(body).toContain("location.replace");
+    expect(body).toContain("streamly:embed-challenged");
+    expect(body).not.toContain("https://");
+    expect(body).not.toContain("location.replace");
+    fetchSpy.mockRestore();
+  });
+
+  it("does not hand off on a static asset 403 HTML refusal", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html>403</html>", {
+        status: 403,
+        headers: { "content-type": "text/html" },
+      })
+    );
+    const res = await GET(
+      makeProxyRequest(token, "_next/static/chunk.js", { ua: IPHONE_UA }),
+      {
+        params: Promise.resolve({
+          token,
+          path: ["_next", "static", "chunk.js"],
+        }),
+      }
+    );
+    expect(res.status).toBe(403);
+    const body = await res.text();
+    expect(body).not.toContain("streamly:embed-challenged");
+    fetchSpy.mockRestore();
+  });
+
+  it("ignores attacker-controlled proxy paths for handoff destinations", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html>403</html>", {
+        status: 403,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+    );
+    const res = await GET(
+      makeProxyRequest(token, "embed/movie/evil-hostile-path", { ua: IPHONE_UA }),
+      {
+        params: Promise.resolve({
+          token,
+          path: ["embed", "movie", "evil-hostile-path"],
+        }),
+      }
+    );
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain("evil-hostile-path");
+    expect(body).not.toContain("location.replace");
     fetchSpy.mockRestore();
   });
 
@@ -493,8 +575,24 @@ describe("embed-proxy route gating", () => {
 
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(body).toContain("location.replace");
-    expect(body).toContain("embed.example.test");
+    expect(body).toContain("streamly:embed-challenged");
+    expect(body).not.toContain("embed.example.test");
+    fetchSpy.mockRestore();
+  });
+
+  it("returns 502 when the token has no signed direct URL for handoff", async () => {
+    const bare = createEmbedProxyToken({ userId: "user-1", sourceId: "src-1" });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html>403</html>", {
+        status: 403,
+        headers: { "content-type": "text/html" },
+      })
+    );
+    const res = await GET(
+      makeProxyRequest(bare, "embed/movie/550", { ua: IPHONE_UA }),
+      { params: Promise.resolve({ token: bare, path: ["embed", "movie", "550"] }) }
+    );
+    expect(res.status).toBe(502);
     fetchSpy.mockRestore();
   });
 

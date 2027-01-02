@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Embed CF handoff demo</title>
+    <title>Embed new-tab panel demo</title>
     <style>
       * {
         box-sizing: border-box;
@@ -36,64 +36,63 @@
         padding: 0.5rem 0.75rem;
         font-size: 0.85rem;
       }
-      .frame-wrap {
+      .panel-wrap {
         position: relative;
         flex: 1;
         min-height: 0;
       }
-      iframe {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        border: 0;
-        background: #000;
-      }
-      .stall {
+      .panel {
         position: absolute;
         inset: 0;
         display: grid;
         place-items: center;
-        background: rgba(0, 0, 0, 0.8);
+        background: linear-gradient(180deg, #09090b, #000);
         padding: 1.5rem;
       }
-      .stall-card {
-        width: min(28rem, 100%);
+      .card {
+        width: min(32rem, 100%);
         border-radius: 1rem;
-        border: 1px solid rgba(255, 255, 255, 0.15);
-        background: rgba(9, 9, 11, 0.95);
-        padding: 1.25rem;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(9, 9, 11, 0.9);
+        padding: 1.5rem;
         display: flex;
         flex-direction: column;
-        gap: 1rem;
+        gap: 1.25rem;
       }
-      .stall-card h2 {
+      .card h2 {
         margin: 0;
-        font-size: 1rem;
+        font-size: 1.125rem;
       }
-      .stall-card .actions {
+      .card p {
+        margin: 0;
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      .actions {
         display: flex;
         flex-wrap: wrap;
         gap: 0.5rem;
       }
-      .stall-card button {
+      .actions button {
         border-radius: 0.75rem;
-        padding: 0.6rem 1rem;
+        padding: 0.75rem 1.25rem;
         font-size: 0.875rem;
         border: none;
         cursor: pointer;
       }
-      .stall-card button.primary {
+      .primary {
         background: #fff;
         color: #000;
         font-weight: 600;
       }
-      .stall-card button.secondary {
+      .secondary {
         background: rgba(255, 255, 255, 0.1);
         color: #fff;
       }
-      .hidden {
-        display: none !important;
+      .focus-ring:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
       }
     </style>
   </head>
@@ -101,27 +100,32 @@
     <div class="stage" data-embed-stage="">
       <div class="bar">
         <button type="button">Back</button>
-        <button type="button">Fullscreen</button>
         <span>Playing via CF challenge repro</span>
       </div>
-      <div class="frame-wrap">
-        <iframe
-          id="embed"
-          title="Embed playback"
-          loading="eager"
-          sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
-          referrerpolicy="strict-origin-when-cross-origin"
-          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          allowfullscreen
-        ></iframe>
-        <div id="stall" class="stall hidden" role="dialog" aria-label="Playback is taking longer than expected" data-embed-stall="">
-          <div class="stall-card">
-            <h2>Playback is taking longer than expected</h2>
+      <div class="panel-wrap">
+        <div class="panel" data-embed-new-tab-panel="">
+          <div class="card">
+            <div>
+              <h2>This source plays in a new tab</h2>
+              <p>
+                This provider uses a browser check that cannot finish inside
+                Streamly&apos;s player. Use Play in new tab to watch on the
+                provider site.
+              </p>
+            </div>
             <div class="actions">
-              <button type="button" class="primary" data-embed-stall-retry="">Retry</button>
-              <button type="button" class="secondary" data-embed-stall-next-source="">Try another source</button>
-              <button type="button" class="secondary" data-embed-stall-open-tab="">Open in new tab</button>
-              <button type="button" class="secondary">Back</button>
+              <button
+                type="button"
+                class="primary focus-ring"
+                data-embed-new-tab-play=""
+                id="primary-play"
+              >
+                Play in new tab
+              </button>
+              <button type="button" class="secondary focus-ring">
+                Try another source
+              </button>
+              <button type="button" class="secondary focus-ring">Back</button>
             </div>
           </div>
         </div>
@@ -129,19 +133,8 @@
     </div>
     <script>
       const params = new URLSearchParams(location.search);
-      const embedPort = params.get("embedPort") || "18080";
-      const mode = params.get("mode") || "playing";
-      const proxy = params.get("proxy") === "1";
-      const direct =
-        "http://media.local:" +
-        embedPort +
-        "/embed/cf-challenge/movie/550";
-      const proxySrc =
-        location.origin +
-        "/api/sources/embed-proxy/demo-token/embed/cf-challenge/movie/550";
-      document.getElementById("embed").src = proxy ? proxySrc : direct;
-      if (mode === "stall") {
-        document.getElementById("stall").classList.remove("hidden");
+      if (params.get("tv") === "1") {
+        document.getElementById("primary-play")?.focus();
       }
     </script>
   </body>

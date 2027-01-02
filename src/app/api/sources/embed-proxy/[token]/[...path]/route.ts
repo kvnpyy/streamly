@@ -6,7 +6,8 @@ import {
   isEmbedProxyRequestHost,
 } from "@/lib/stream-sources/embed-proxy-config";
 import {
-  buildEmbedProxyDirectHandoffHtml,
+  buildEmbedProxyChallengedHandoffHtml,
+  validateEmbedHandoffDirectUrl,
   embedProxyTokenLogHash,
   extractTemplateOrigin,
   isEmbedProxyPageChallengeRefusal,
@@ -355,16 +356,24 @@ async function handleProxy(req: NextRequest, ctx: RouteContext): Promise<Respons
         cfMitigated,
       })
     ) {
+      const validatedDirect = validateEmbedHandoffDirectUrl(
+        verified.directUrl,
+        source
+      );
+      if (!validatedDirect) {
+        maybeLogEmbedProxyUpstream(logCtx);
+        return new Response(null, {
+          status: 502,
+          headers: { "cache-control": "private, no-store" },
+        });
+      }
       logEmbedProxyDirectHandoff({
         userId,
         tokenHash: embedProxyTokenLogHash(token),
         upstreamStatus: upstream.status,
         pathKind,
       });
-      const handoff = buildEmbedProxyDirectHandoffHtml(
-        verified.sourceId,
-        targetUrl.href
-      );
+      const handoff = buildEmbedProxyChallengedHandoffHtml(verified.sourceId);
       outHeaders.set("cache-control", "private, no-store");
       return new Response(handoff, {
         status: 200,

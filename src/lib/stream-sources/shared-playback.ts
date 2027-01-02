@@ -25,6 +25,7 @@ export function toSharedPlaybackStreams(
       const token = createEmbedProxyToken({
         userId: opts.userId,
         sourceId: row.sourceId,
+        directUrl: row.url,
       });
       proxyUrl = buildEmbedProxyUrl(token, row.url) ?? undefined;
     }

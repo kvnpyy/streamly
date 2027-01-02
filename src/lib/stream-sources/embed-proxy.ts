@@ -12,7 +12,7 @@ export { EMBED_PROXY_BASE_PATH, buildEmbedProxyPublicUrl as buildEmbedProxyUrl }
 const DEFAULT_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const STREAMLY_COOKIE_RE =
   /^(?:__Secure-|__Host-)?(?:next-auth|authjs|streamly|iptv)/i;
-type TokenPayload = { u: string; s: string; e: number };
+type TokenPayload = { u: string; s: string; e: number; d?: string };
 type RateBucket = { count: number; resetAt: number };
 
 const rateBuckets = new Map<string, RateBucket>();
@@ -32,6 +32,7 @@ function signPayload(encoded: string): string {
 export function createEmbedProxyToken(input: {
   userId: string;
   sourceId: string;
+  directUrl?: string;
   nowMs?: number;
   ttlMs?: number;
 }): string {
@@ -41,6 +42,7 @@ export function createEmbedProxyToken(input: {
     u: input.userId,
     s: input.sourceId,
     e: Math.floor((now + ttl) / 1000),
+    ...(input.directUrl ? { d: input.directUrl } : {}),
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const sig = signPayload(encoded);
@@ -50,7 +52,7 @@ export function createEmbedProxyToken(input: {
 export function verifyEmbedProxyToken(
   token: string,
   nowMs: number = Date.now()
-): { userId: string; sourceId: string } | null {
+): { userId: string; sourceId: string; directUrl?: string } | null {
   if (!token || typeof token !== "string") return null;
   const dot = token.indexOf(".");
   if (dot <= 0 || dot === token.length - 1) return null;
@@ -74,10 +76,46 @@ export function verifyEmbedProxyToken(
       return null;
     }
     if (parsed.e * 1000 <= nowMs) return null;
-    return { userId: parsed.u, sourceId: parsed.s };
+    const directUrl =
+      typeof parsed.d === "string" && parsed.d.trim() ? parsed.d.trim() : undefined;
+    return { userId: parsed.u, sourceId: parsed.s, ...(directUrl ? { directUrl } : {}) };
   } catch {
     return null;
   }
+}
+
+/** Signed new-tab URL: https only, origin must match an admin embed template. */
+export function validateEmbedHandoffDirectUrl(
+  directUrl: string | undefined,
+  source: {
+    embedMovieUrlTemplate?: string;
+    embedTvUrlTemplate?: string;
+  }
+): string | null {
+  if (!directUrl) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(directUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  const origins = new Set(
+    [
+      extractTemplateOrigin(source.embedMovieUrlTemplate),
+      extractTemplateOrigin(source.embedTvUrlTemplate),
+    ].filter(Boolean) as string[]
+  );
+  if (!origins.has(parsed.origin)) return null;
+  return parsed.href;
+}
+
+export function serializeJsonForHtmlScript(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 }
 
 export function extractTemplateOrigin(template: string | undefined): string | null {
@@ -344,18 +382,17 @@ export function isEmbedProxyPageChallengeRefusal(input: {
   return false;
 }
 
-export function buildEmbedProxyDirectHandoffHtml(
-  sourceId: string,
-  directUrl: string
-): string {
-  const key = `streamly_embed_direct:${sourceId}`;
-  const safeKey = JSON.stringify(key);
-  const safeUrl = JSON.stringify(directUrl);
+export function buildEmbedProxyChallengedHandoffHtml(sourceId: string): string {
+  const json = serializeJsonForHtmlScript({ sourceId });
   return [
-    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Loading</title></head>",
-    "<body><script>",
-    `try{sessionStorage.setItem(${safeKey},"1");}catch(e){}`,
-    `location.replace(${safeUrl});`,
+    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Loading</title>",
+    `<script type="application/json" id="streamly-handoff-data">${json}</script>`,
+    "</head><body><script>",
+    '(function(){try{var el=document.getElementById("streamly-handoff-data");',
+    'var data=JSON.parse(el.textContent);',
+    'if(window.parent&&data&&typeof data.sourceId==="string"){',
+    'window.parent.postMessage({type:"streamly:embed-challenged",sourceId:data.sourceId},"*");',
+    "}}catch(e){}})();",
     "</script></body></html>",
   ].join("");
 }

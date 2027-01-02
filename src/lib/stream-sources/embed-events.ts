@@ -9,6 +9,8 @@ export function embedOriginFromUrl(url: string, baseOrigin?: string): string | n
   }
 }
 
+export const EMBED_CHALLENGED_MESSAGE_TYPE = "streamly:embed-challenged";
+
 export function isTrustedEmbedMessage(
   event: { origin: string; source: unknown },
   embedOrigin: string | null,
@@ -16,6 +18,20 @@ export function isTrustedEmbedMessage(
 ): boolean {
   if (!embedOrigin || !frameWindow) return false;
   return event.origin === embedOrigin && event.source === frameWindow;
+}
+
+export function parseEmbedChallengedMessage(
+  data: unknown
+): { sourceId: string } | null {
+  if (!data || typeof data !== "object") return null;
+  const record = data as Record<string, unknown>;
+  if (record.type !== EMBED_CHALLENGED_MESSAGE_TYPE) return null;
+  const sourceId = record.sourceId;
+  if (typeof sourceId !== "string" || !sourceId || sourceId.length > 128) {
+    return null;
+  }
+  if (/[\u0000-\u001f\u007f\u2028\u2029]/.test(sourceId)) return null;
+  return { sourceId };
 }
 
 function kindFromName(name: string): "error" | "ended" | null {
