@@ -8,9 +8,14 @@ import {
   fetchSavedProviderAccounts,
   type SavedProviderAccountRow,
 } from "@/lib/provider-account-client";
+import { ProviderPlaylistConnectFields } from "@/components/ProviderPlaylistConnectFields";
 import { providerLabelFromCreds } from "@/lib/provider-account-label";
+import {
+  resolveProviderCredsInput,
+  type ProviderCredsConnectMode,
+} from "@/lib/resolve-provider-creds-input";
 import { signOutFully, isStaleStreamSessionStatus } from "@/lib/sign-out-client";
-import { formatDate, normalizeServer } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { useAuth, writeAuthSessionBridge } from "@/store/auth";
 import { usePrefs } from "@/store/preferences";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,7 +35,15 @@ import { useCallback, useEffect, useState } from "react";
 
 type SettingsView = "menu" | "playlists" | "account" | "parental" | "add-playlist";
 
-export function TvSimpleSettings() {
+type TvSimpleSettingsProps = {
+  demoInitialView?: SettingsView;
+  demoQuiet?: boolean;
+};
+
+export function TvSimpleSettings({
+  demoInitialView,
+  demoQuiet = false,
+}: TvSimpleSettingsProps) {
   const router = useRouter();
   const qc = useQueryClient();
   const { status } = useSession();
@@ -47,6 +60,7 @@ export function TvSimpleSettings() {
   } = usePrefs();
 
   const [view, setView] = useState<SettingsView>(() => {
+    if (demoInitialView) return demoInitialView;
     if (typeof window === "undefined") return "menu";
     return window.location.hash === "#playlists" ? "playlists" : "menu";
   });
@@ -58,14 +72,17 @@ export function TvSimpleSettings() {
   const [renameValue, setRenameValue] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const [addMode, setAddMode] = useState<ProviderCredsConnectMode>("xtream");
   const [addServer, setAddServer] = useState("");
   const [addUsername, setAddUsername] = useState("");
   const [addPassword, setAddPassword] = useState("");
+  const [addM3uUrl, setAddM3uUrl] = useState("");
   const [addLabel, setAddLabel] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
   const loadPlaylists = useCallback(async () => {
+    if (demoQuiet) return;
     if (!streamSignedIn) {
       setRows([]);
       return;
@@ -82,9 +99,10 @@ export function TvSimpleSettings() {
     } finally {
       setLoading(false);
     }
-  }, [streamSignedIn, setActiveSavedId]);
+  }, [demoQuiet, streamSignedIn, setActiveSavedId]);
 
   useEffect(() => {
+    if (demoQuiet) return;
     if (!streamSignedIn) {
       const id = window.setTimeout(() => setRows([]), 0);
       return () => window.clearTimeout(id);
@@ -93,15 +111,16 @@ export function TvSimpleSettings() {
       void loadPlaylists();
     }, 0);
     return () => window.clearTimeout(id);
-  }, [streamSignedIn, loadPlaylists]);
+  }, [demoQuiet, streamSignedIn, loadPlaylists]);
 
   useEffect(() => {
+    if (demoQuiet) return;
     if (view !== "playlists") return;
     const id = window.setTimeout(() => {
       void loadPlaylists();
     }, 0);
     return () => window.clearTimeout(id);
-  }, [view, loadPlaylists]);
+  }, [demoQuiet, view, loadPlaylists]);
 
   async function activatePlaylist(id: string) {
     setBusyId(id);
@@ -177,16 +196,22 @@ export function TvSimpleSettings() {
   async function submitAddPlaylist(e: React.FormEvent) {
     e.preventDefault();
     setAddError(null);
-    const server = normalizeServer(addServer);
-    const username = addUsername.trim();
-    const password = addPassword;
-    const label =
-      addLabel.trim() || providerLabelFromCreds({ server, username });
 
-    if (!server || !username || !password) {
-      setAddError("Server, username, and password are required.");
+    const resolved = resolveProviderCredsInput({
+      mode: addMode,
+      server: addServer,
+      username: addUsername,
+      password: addPassword,
+      m3uUrl: addM3uUrl,
+    });
+    if (!resolved.ok) {
+      setAddError(resolved.error);
       return;
     }
+
+    const { server, username, password } = resolved.creds;
+    const label =
+      addLabel.trim() || providerLabelFromCreds({ server, username });
 
     setAddBusy(true);
     try {
@@ -209,10 +234,12 @@ export function TvSimpleSettings() {
         throw new Error(data.error || `Failed to add playlist (${r.status}).`);
       }
       if (data.id) await activatePlaylist(data.id);
-      trackPlaylistAdded("xtream");
+      trackPlaylistAdded(addMode === "m3u" ? "m3u" : "xtream");
+      setAddMode("xtream");
       setAddServer("");
       setAddUsername("");
       setAddPassword("");
+      setAddM3uUrl("");
       setAddLabel("");
       setView("playlists");
     } catch (e) {
@@ -369,38 +396,23 @@ export function TvSimpleSettings() {
           {addError ? (
             <p className="tv-settings__error">{addError}</p>
           ) : null}
-          <label className="tv-settings__field">
-            <span>Server URL</span>
-            <input
-              data-tv-card-root
-              value={addServer}
-              onChange={(e) => setAddServer(e.target.value)}
-              placeholder="http://provider.example:8080"
-              className="tv-settings__input focus-ring"
-              autoComplete="off"
-            />
-          </label>
-          <label className="tv-settings__field">
-            <span>Username</span>
-            <input
-              data-tv-card-root
-              value={addUsername}
-              onChange={(e) => setAddUsername(e.target.value)}
-              className="tv-settings__input focus-ring"
-              autoComplete="username"
-            />
-          </label>
-          <label className="tv-settings__field">
-            <span>Password</span>
-            <input
-              data-tv-card-root
-              type="password"
-              value={addPassword}
-              onChange={(e) => setAddPassword(e.target.value)}
-              className="tv-settings__input focus-ring"
-              autoComplete="current-password"
-            />
-          </label>
+          <ProviderPlaylistConnectFields
+            variant="tv"
+            mode={addMode}
+            onModeChange={(next) => {
+              setAddMode(next);
+              setAddError(null);
+            }}
+            server={addServer}
+            onServerChange={setAddServer}
+            username={addUsername}
+            onUsernameChange={setAddUsername}
+            password={addPassword}
+            onPasswordChange={setAddPassword}
+            m3uUrl={addM3uUrl}
+            onM3uUrlChange={setAddM3uUrl}
+            disabled={addBusy}
+          />
           <label className="tv-settings__field">
             <span>Name (optional)</span>
             <input
