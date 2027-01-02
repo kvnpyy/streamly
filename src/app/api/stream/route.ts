@@ -536,6 +536,7 @@ async function handle(req: NextRequest, head: boolean) {
       });
       const status = upstream.status;
       if (status === 404 || status === 410 || status === 403) {
+        await upstream.body?.cancel().catch(() => {});
         return respondShort(
           new Response(null, { status, headers: corsHeaders({}, requestId) })
         );
@@ -546,6 +547,7 @@ async function handle(req: NextRequest, head: boolean) {
         status === 429 ||
         status === 502
       ) {
+        await upstream.body?.cancel().catch(() => {});
         return respondShort(
           new Response(null, {
             status: 409,
@@ -554,6 +556,7 @@ async function handle(req: NextRequest, head: boolean) {
         );
       }
       if (!upstream.ok && status !== 206) {
+        await upstream.body?.cancel().catch(() => {});
         return respondShort(
           new Response(null, {
             status: 404,
@@ -563,6 +566,7 @@ async function handle(req: NextRequest, head: boolean) {
       }
       const ct = upstream.headers.get("content-type") ?? "";
       if (looksLikeHtmlContentType(ct)) {
+        await upstream.body?.cancel().catch(() => {});
         return respondShort(
           new Response(null, {
             status: 404,

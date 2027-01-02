@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import { readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { isXtreamCatalogCacheAction } from "@/lib/xtream-catalog-cache";
-import { XTREAM_CATALOG_CACHE_MAX_AGE_SEC } from "@/lib/xtream-catalog-cache";
 import { isXtreamEpgAction } from "@/lib/xtream-epg-actions";
 import { processSingleton } from "@/lib/process-singleton";
 import { normalizeServer } from "@/lib/utils";
 
-type Entry = { body: string; expiresAt: number };
+type Entry = { body: string; expiresAt: number; bytes: number };
 
 type UpstreamStore = {
   map: Map<string, Entry>;
+  totalBytes: number;
   instanceId: string;
 };
 
@@ -46,6 +46,7 @@ const store = processSingleton<UpstreamStore>("xtream-upstream-cache", () => {
   cleanupOrphanUpstreamBodyFiles();
   return {
     map: new Map<string, Entry>(),
+    totalBytes: 0,
     instanceId: createHash("sha256")
       .update(`${process.pid}-${Date.now()}-${Math.random()}`)
       .digest("hex")
@@ -53,9 +54,9 @@ const store = processSingleton<UpstreamStore>("xtream-upstream-cache", () => {
   };
 });
 
-const MAX_ENTRIES = 96;
-/** Skip caching huge upstream bodies in RAM (catalog lists use catalog disk cache). */
-const MAX_BODY_BYTES = 12 * 1024 * 1024;
+/** EPG + series_info JSON only; catalog lists use catalog disk cache. */
+export const XTREAM_UPSTREAM_MAX_CACHE_BYTES = 16 * 1024 * 1024;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 const EPG_TTL_MS = Math.max(
   30_000,
@@ -65,12 +66,14 @@ const EPG_TTL_MS = Math.max(
   )
 );
 
-const CATALOG_TTL_MS =
-  Math.max(
-    60,
-    parseInt(process.env.XTREAM_UPSTREAM_CACHE_TTL_SEC || "", 10) ||
-      XTREAM_CATALOG_CACHE_MAX_AGE_SEC
-  ) * 1000;
+const SERIES_INFO_TTL_MS = Math.max(
+  60_000,
+  Math.min(
+    900_000,
+    parseInt(process.env.XTREAM_SERIES_INFO_CACHE_TTL_SEC || "300", 10) *
+      1000 || 300_000
+  )
+);
 
 export function xtreamUpstreamCacheInstanceId(): string {
   return store.instanceId;
@@ -88,15 +91,6 @@ export function xtreamUpstreamCacheKey(
   return createHash("sha256").update(raw).digest("hex");
 }
 
-const SERIES_INFO_TTL_MS = Math.max(
-  60_000,
-  Math.min(
-    900_000,
-    parseInt(process.env.XTREAM_SERIES_INFO_CACHE_TTL_SEC || "300", 10) *
-      1000 || 300_000
-  )
-);
-
 export function isXtreamSeriesInfoCacheAction(
   action: string | null | undefined
 ): boolean {
@@ -105,18 +99,36 @@ export function isXtreamSeriesInfoCacheAction(
 
 function ttlForAction(action: string | null): number | null {
   if (action && isXtreamSeriesInfoCacheAction(action)) return SERIES_INFO_TTL_MS;
-  if (action && isXtreamCatalogCacheAction(action)) return CATALOG_TTL_MS;
   if (action && isXtreamEpgAction(action)) return EPG_TTL_MS;
   return null;
 }
 
-function evictOneIfFull(map: Map<string, Entry>, nowMs: number): void {
+function bodyBytes(body: string): number {
+  return body.length * 2;
+}
+
+function purgeExpired(map: Map<string, Entry>, nowMs: number): void {
   for (const [k, v] of map) {
-    if (v.expiresAt <= nowMs) map.delete(k);
+    if (v.expiresAt <= nowMs) {
+      store.totalBytes -= v.bytes;
+      map.delete(k);
+    }
   }
-  if (map.size >= MAX_ENTRIES) {
-    const first = map.keys().next().value;
-    if (first) map.delete(first);
+}
+
+function evictOldest(map: Map<string, Entry>): void {
+  let victim: [string, Entry] | undefined;
+  for (const row of map) {
+    if (!victim || row[1].expiresAt < victim[1].expiresAt) victim = row;
+  }
+  if (!victim) return;
+  store.totalBytes -= victim[1].bytes;
+  map.delete(victim[0]);
+}
+
+function trimToByteBudget(map: Map<string, Entry>): void {
+  while (store.totalBytes > XTREAM_UPSTREAM_MAX_CACHE_BYTES && map.size > 0) {
+    evictOldest(map);
   }
 }
 
@@ -125,9 +137,12 @@ export function getXtreamUpstreamCached(
   nowMs = Date.now()
 ): string | null {
   const map = store.map;
+  purgeExpired(map, nowMs);
   const hit = map.get(key);
-  if (!hit || hit.expiresAt <= nowMs) {
-    if (hit) map.delete(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= nowMs) {
+    store.totalBytes -= hit.bytes;
+    map.delete(key);
     return null;
   }
   return hit.body;
@@ -141,22 +156,36 @@ export function setXtreamUpstreamCached(
 ): void {
   const ttl = ttlForAction(action);
   if (ttl == null) return;
+  if (action && isXtreamCatalogCacheAction(action)) return;
   if (body.length > MAX_BODY_BYTES) return;
 
   const map = store.map;
-  evictOneIfFull(map, nowMs);
+  purgeExpired(map, nowMs);
+
+  const bytes = bodyBytes(body);
+  const prev = map.get(key);
+  if (prev) {
+    store.totalBytes -= prev.bytes;
+    map.delete(key);
+  }
 
   const expiresAt = nowMs + ttl;
-  /** Catalog JSON is persisted via catalog disk cache — do not spill duplicate bodies to disk. */
-  map.set(key, { body, expiresAt });
+  map.set(key, { body, expiresAt, bytes });
+  store.totalBytes += bytes;
+  trimToByteBudget(map);
 }
 
 export function clearXtreamUpstreamCache(): void {
   store.map.clear();
+  store.totalBytes = 0;
 }
 
 export function xtreamUpstreamCacheSizeForTests(): number {
   return store.map.size;
+}
+
+export function xtreamUpstreamCacheBytesForTests(): number {
+  return store.totalBytes;
 }
 
 export function upstreamBodyDiskFileCountForTests(): number {

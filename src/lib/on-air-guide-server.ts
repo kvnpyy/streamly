@@ -5,6 +5,7 @@ import {
   createXmltvWindowParser,
   linkGuideChannels,
   type OnAirGuideIndex,
+  type OnAirGuideProgramme,
 } from "@/lib/on-air-guide";
 import { tryParseHttpUrl } from "@/lib/utils";
 import { fetchXtreamPanelWithRetry } from "@/lib/xtream-upstream-fetch";
@@ -14,8 +15,13 @@ const READY_TTL_MS = 20 * 60 * 1000;
 const EMPTY_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 25_000;
 const MAX_BYTES = 96 * 1024 * 1024;
+export const ON_AIR_GUIDE_MAX_CACHE_BYTES = 32 * 1024 * 1024;
+const ON_AIR_GUIDE_MAX_ENTRIES = 24;
 
-const cache = new Map<string, OnAirGuideIndex>();
+type CacheRow = OnAirGuideIndex & { expiresAt: number; cacheBytes: number };
+
+const cache = new Map<string, CacheRow>();
+let cacheTotalBytes = 0;
 const inflight = new Map<string, Promise<OnAirGuideIndex>>();
 
 function emptyIndex(): OnAirGuideIndex {
@@ -27,9 +33,69 @@ function emptyIndex(): OnAirGuideIndex {
   };
 }
 
-function fresh(index: OnAirGuideIndex): boolean {
+export function onAirGuideIndexBytes(index: OnAirGuideIndex): number {
+  let n = 256;
+  for (const p of index.programmes) {
+    n += 48 + (p.channelId.length + p.title.length) * 2;
+  }
+  for (const ids of index.streamIdsByChannelId.values()) {
+    n += 32 + ids.length * 8;
+  }
+  return n;
+}
+
+function expiresAtFor(index: OnAirGuideIndex): number {
   const ttl = index.source === "xmltv" ? READY_TTL_MS : EMPTY_TTL_MS;
-  return Date.now() - index.builtAt < ttl;
+  return index.builtAt + ttl;
+}
+
+function fresh(row: CacheRow, nowMs: number): boolean {
+  return nowMs < row.expiresAt;
+}
+
+function purgeExpired(nowMs: number): void {
+  for (const [k, row] of cache) {
+    if (nowMs < row.expiresAt) continue;
+    cacheTotalBytes -= row.cacheBytes;
+    cache.delete(k);
+  }
+}
+
+function evictOldest(): void {
+  let victim: [string, CacheRow] | undefined;
+  for (const row of cache) {
+    if (!victim || row[1].builtAt < victim[1].builtAt) victim = row;
+  }
+  if (!victim) return;
+  cacheTotalBytes -= victim[1].cacheBytes;
+  cache.delete(victim[0]);
+}
+
+function trimCache(): void {
+  while (cache.size > ON_AIR_GUIDE_MAX_ENTRIES && cache.size > 0) {
+    evictOldest();
+  }
+  while (cacheTotalBytes > ON_AIR_GUIDE_MAX_CACHE_BYTES && cache.size > 0) {
+    evictOldest();
+  }
+}
+
+function rememberGuide(key: string, index: OnAirGuideIndex): OnAirGuideIndex {
+  const prev = cache.get(key);
+  if (prev) {
+    cacheTotalBytes -= prev.cacheBytes;
+    cache.delete(key);
+  }
+  const cacheBytes = onAirGuideIndexBytes(index);
+  const row: CacheRow = {
+    ...index,
+    expiresAt: expiresAtFor(index),
+    cacheBytes,
+  };
+  cache.set(key, row);
+  cacheTotalBytes += cacheBytes;
+  trimCache();
+  return index;
 }
 
 async function downloadGuide(
@@ -113,23 +179,31 @@ async function downloadGuide(
   };
 }
 
+function indexFromRow(row: CacheRow): OnAirGuideIndex {
+  return {
+    builtAt: row.builtAt,
+    programmes: row.programmes,
+    streamIdsByChannelId: row.streamIdsByChannelId,
+    source: row.source,
+  };
+}
+
 /** Cached provider guide for what’s on now and in the next few hours. */
 export async function getOnAirGuide(
   creds: XtreamCredentials,
   streams: LiveStream[]
 ): Promise<OnAirGuideIndex> {
   const key = serverEpgAccountKey(creds);
+  const now = Date.now();
+  purgeExpired(now);
   const hit = cache.get(key);
-  if (hit && fresh(hit)) return hit;
+  if (hit && fresh(hit, now)) return indexFromRow(hit);
 
   const pending = inflight.get(key);
-  if (pending) return hit ?? pending;
+  if (pending) return hit ? indexFromRow(hit) : pending;
 
   const job = downloadGuide(creds, streams)
-    .then((index) => {
-      cache.set(key, index);
-      return index;
-    })
+    .then((index) => rememberGuide(key, index))
     .finally(() => {
       inflight.delete(key);
     });
@@ -137,12 +211,17 @@ export async function getOnAirGuide(
 
   if (hit) {
     void job.catch(() => {});
-    return hit;
+    return indexFromRow(hit);
   }
   return job;
 }
 
 export function clearOnAirGuideCacheForTests(): void {
   cache.clear();
+  cacheTotalBytes = 0;
   inflight.clear();
+}
+
+export function onAirGuideCacheBytesForTests(): number {
+  return cacheTotalBytes;
 }

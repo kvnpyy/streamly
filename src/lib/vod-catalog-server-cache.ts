@@ -12,6 +12,11 @@ import { fetchVodCatalogOnServer } from "@/lib/xtream-server-vod-catalog";
 import type { SeriesItem, VodStream } from "@/lib/xtream-types";
 import type { SeriesCatalogBundle, VodCatalogBundle } from "@/lib/vod-catalog-bundle";
 import { buildIdsByCategory } from "@/lib/vod-catalog-index";
+import {
+  seriesCatalogEntryBytes,
+  trimTimedCatalogMemoryCache,
+  vodCatalogEntryBytes,
+} from "@/lib/vod-catalog-memory-cache";
 import { parsePositiveRouteId } from "@/lib/utils";
 
 type VodCacheEntry = {
@@ -68,13 +73,16 @@ function normalizeSeriesBundle(bundle: SeriesCatalogBundle): SeriesCacheEntry {
   };
 }
 
-function trimMap<T>(map: Map<string, T>): void {
-  if (map.size <= 4) return;
-  const oldest = [...map.entries()].sort(
-    (a, b) =>
-      (a[1] as { at: number }).at - (b[1] as { at: number }).at
-  )[0];
-  if (oldest) map.delete(oldest[0]);
+function setVodCacheEntry(key: string, entry: VodCacheEntry): void {
+  entry.at = Date.now();
+  vodCache.set(key, entry);
+  trimTimedCatalogMemoryCache(vodCache, vodCatalogEntryBytes, key);
+}
+
+function setSeriesCacheEntry(key: string, entry: SeriesCacheEntry): void {
+  entry.at = Date.now();
+  seriesCache.set(key, entry);
+  trimTimedCatalogMemoryCache(seriesCache, seriesCatalogEntryBytes, key);
 }
 
 function refreshVodCatalogInBackground(
@@ -86,8 +94,7 @@ function refreshVodCatalogInBackground(
   void fetchVodCatalogOnServer(creds)
     .then((bundle) => {
       void writeCatalogDisk(key, bundle).catch(() => {});
-      vodCache.set(key, normalizeVodBundle(bundle));
-      trimMap(vodCache);
+      setVodCacheEntry(key, normalizeVodBundle(bundle));
     })
     .catch(() => {})
     .finally(() => {
@@ -104,8 +111,7 @@ function refreshSeriesCatalogInBackground(
   void fetchSeriesCatalogOnServer(creds)
     .then((bundle) => {
       void writeCatalogDisk(key, bundle).catch(() => {});
-      seriesCache.set(key, normalizeSeriesBundle(bundle));
-      trimMap(seriesCache);
+      setSeriesCacheEntry(key, normalizeSeriesBundle(bundle));
     })
     .catch(() => {})
     .finally(() => {
@@ -126,8 +132,7 @@ export async function getCachedVodCatalogEntry(creds: {
   const diskHit = await readCatalogDisk<VodCatalogBundle>(key);
   if (diskHit) {
     const entry = normalizeVodBundle(diskHit);
-    vodCache.set(key, entry);
-    trimMap(vodCache);
+    setVodCacheEntry(key, entry);
     return entry;
   }
 
@@ -136,8 +141,7 @@ export async function getCachedVodCatalogEntry(creds: {
   });
   if (staleDisk) {
     const entry = normalizeVodBundle(staleDisk);
-    vodCache.set(key, entry);
-    trimMap(vodCache);
+    setVodCacheEntry(key, entry);
     refreshVodCatalogInBackground(creds, key);
     return entry;
   }
@@ -146,8 +150,7 @@ export async function getCachedVodCatalogEntry(creds: {
     const bundle = await fetchVodCatalogOnServer(creds);
     void writeCatalogDisk(key, bundle).catch(() => {});
     const entry = normalizeVodBundle(bundle);
-    vodCache.set(key, entry);
-    trimMap(vodCache);
+    setVodCacheEntry(key, entry);
     return entry;
   } catch {
     throw new Error("Could not load movie catalog.");
@@ -156,6 +159,17 @@ export async function getCachedVodCatalogEntry(creds: {
 
 export function __vodCatalogCacheSizeForTests(): number {
   return vodCache.size;
+}
+
+export function __clearVodCatalogMemoryForTests(): void {
+  vodCache.clear();
+  seriesCache.clear();
+}
+
+export function __vodCatalogMemoryBytesForTests(): number {
+  let sum = 0;
+  for (const e of vodCache.values()) sum += vodCatalogEntryBytes(e);
+  return sum;
 }
 
 export function __seriesCatalogCacheSizeForTests(): number {
@@ -182,8 +196,7 @@ export async function getCachedSeriesCatalogEntry(creds: {
   const diskHit = await readCatalogDisk<SeriesCatalogBundle>(key);
   if (diskHit) {
     const entry = normalizeSeriesBundle(diskHit);
-    seriesCache.set(key, entry);
-    trimMap(seriesCache);
+    setSeriesCacheEntry(key, entry);
     return entry;
   }
 
@@ -192,8 +205,7 @@ export async function getCachedSeriesCatalogEntry(creds: {
   });
   if (staleDisk) {
     const entry = normalizeSeriesBundle(staleDisk);
-    seriesCache.set(key, entry);
-    trimMap(seriesCache);
+    setSeriesCacheEntry(key, entry);
     refreshSeriesCatalogInBackground(creds, key);
     return entry;
   }
@@ -202,8 +214,7 @@ export async function getCachedSeriesCatalogEntry(creds: {
     const bundle = await fetchSeriesCatalogOnServer(creds);
     void writeCatalogDisk(key, bundle).catch(() => {});
     const entry = normalizeSeriesBundle(bundle);
-    seriesCache.set(key, entry);
-    trimMap(seriesCache);
+    setSeriesCacheEntry(key, entry);
     return entry;
   } catch {
     throw new Error("Could not load series catalog.");

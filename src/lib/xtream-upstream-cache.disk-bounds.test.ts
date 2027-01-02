@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const MAX_ENTRIES = 96;
+const MAX_ENTRIES = 0;
 
 describe("xtream upstream cache disk bounds", () => {
   let cacheDir: string;
@@ -58,9 +58,7 @@ describe("xtream upstream cache disk bounds", () => {
       );
     }
 
-    expect(mod.xtreamUpstreamCacheSizeForTests()).toBeLessThanOrEqual(
-      MAX_ENTRIES
-    );
+    expect(mod.xtreamUpstreamCacheSizeForTests()).toBe(MAX_ENTRIES);
     expect(mod.upstreamBodyDiskFileCountForTests()).toBe(0);
 
     const keyHash = mod.xtreamUpstreamCacheKey(
