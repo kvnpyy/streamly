@@ -38,7 +38,7 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
     if (!meta?.imdbId) return;
     const result = await resolveCatalogStreamPlayback(
       null,
-      { kind: "movie", imdbId: meta.imdbId },
+      { kind: "movie", imdbId: meta.imdbId, tmdbId: meta.tmdbId },
       {
         accessReady: access.ready,
         canUseSources: access.canUseSources,
@@ -67,6 +67,9 @@ export function CatalogImdbMovieDetail({ imdbId }: { imdbId: string }) {
       sourceLabel: result.source.sourceLabel,
       embedPlayback: result.source.embedPlayback,
       embedProxyUrl: result.source.embedProxyUrl,
+      embedSandbox: result.source.embedSandbox,
+      catalogProviderServers: result.source.catalogProviderServers,
+      catalogProviderIndex: result.source.catalogProviderIndex,
       playbackFallbacks: result.source.playbackFallbacks,
     };
     play(source);

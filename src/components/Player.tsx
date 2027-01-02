@@ -104,6 +104,9 @@ import { usePlayerAutoplayNext } from "@/hooks/player/use-player-autoplay-next";
 import { getSeriesNextEpisode } from "@/lib/player-autoplay-next";
 import { usePlayerVodCues } from "@/hooks/player/use-player-vod-cues";
 import { PlayerEmbedSurface } from "@/components/player/PlayerEmbedSurface";
+import { PlayerProviderControls } from "@/components/player/PlayerProviderControls";
+import type { ProviderPlaybackEvent } from "@/lib/provider-playback-reducer";
+import { advancePlaybackFallbackWithToast } from "@/lib/player-playback-fallback";
 import { useSourcesAccessState } from "@/hooks/use-stream-sources-access";
 import type { PlayerAudioTrack } from "@/lib/player-audio-tracks";
 import {
@@ -377,6 +380,9 @@ export function PlayerOverlay() {
   );
   /** Survives transcode seek reload — consumed by pipeline / prep reset effects. */
   const vodTimelineHoldRef = useRef<VodTimelineHold | null>(null);
+  const providerPlaybackDispatchRef =
+    useRef<(event: ProviderPlaybackEvent) => void>(() => {});
+  const embedPlayheadSecRef = useRef(0);
   const episodeIdentityRef = useRef<string | null>(null);
   /** Blocks initial resume from re-firing after a user seek or transcode URL swap. */
   const vodResumeLockedRef = useRef(false);
@@ -545,6 +551,11 @@ export function PlayerOverlay() {
 
   const isLive = current?.kind === "live";
   const isEmbedVod = Boolean(current?.embedPlayback) && !isLive;
+  const catalogProviderPlayback =
+    !isLive && (current?.catalogProviderServers?.length ?? 0) > 0;
+  const providerPlaybackKey = current
+    ? `${current.kind}:${current.catalogImdbId ?? current.id}:${current.catalogSeason ?? ""}:${current.catalogEpisode ?? ""}`
+    : "closed";
   const embedFallbackEnabled = useSourcesAccessState().iptvFallbackEnabled;
   const creds = useAuth((s) => s.creds);
   const subscriptionGate = useSyncExternalStore(
@@ -1399,6 +1410,7 @@ export function PlayerOverlay() {
     vodPlayheadHighWaterRef,
     vodOutgoingPlayheadRef,
     vodSeekSuppressTipPersistUntilRef,
+    providerPlaybackDispatchRef,
   });
 
   usePlayerVodResume({
@@ -3351,19 +3363,39 @@ export function PlayerOverlay() {
                 sourceName={current.sourceLabel}
                 muted={muted}
                 autoplay
+                catalogProviderMode={catalogProviderPlayback}
+                embedSandbox={current.embedSandbox !== false}
+                onProviderLoadOptimizing={() => {
+                  providerPlaybackDispatchRef.current({ type: "optimizing" });
+                }}
                 onBack={requestClose}
                 onFullscreen={fullscreenGestureToggle}
                 onPlaybackFailed={() => {
-                  tryNextPlaybackFallback();
+                  if (embedPlayheadSecRef.current > 0.5) {
+                    vodTimelineHoldRef.current = {
+                      absoluteTimeSec: embedPlayheadSecRef.current,
+                      startOffsetSec: 0,
+                      durationSec: current.durationSec,
+                    };
+                  }
+                  advancePlaybackFallbackWithToast({});
                 }}
                 onTryAnotherSource={
                   (current.playbackFallbacks?.length ?? 0) > 0
                     ? () => {
-                        tryNextPlaybackFallback();
+                        if (embedPlayheadSecRef.current > 0.5) {
+                          vodTimelineHoldRef.current = {
+                            absoluteTimeSec: embedPlayheadSecRef.current,
+                            startOffsetSec: 0,
+                            durationSec: current.durationSec,
+                          };
+                        }
+                        advancePlaybackFallbackWithToast({});
                       }
                     : undefined
                 }
                 onEmbedStarted={() => {
+                  providerPlaybackDispatchRef.current({ type: "playing" });
                   if (!current) return;
                   recordCatalogSourcesPlayback(current);
                   if (!creds || current.kind === "live") return;
@@ -3378,6 +3410,7 @@ export function PlayerOverlay() {
                   }
                 }}
                 onEmbedProgress={(sec) => {
+                  embedPlayheadSecRef.current = sec;
                   if (!creds || !current || current.kind === "live") return;
                   const resumeKey = vodResumeStorageKey(
                     browseAccountKey(creds),
@@ -3824,6 +3857,19 @@ export function PlayerOverlay() {
               )}
             </AnimatePresence>
 
+            {catalogProviderPlayback ? (
+              <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[26] flex justify-center sm:bottom-6">
+                <PlayerProviderControls
+                  key={providerPlaybackKey}
+                  enabled={open}
+                  serverTotal={current?.catalogProviderServers?.length ?? 0}
+                  registerDispatch={(dispatch) => {
+                    providerPlaybackDispatchRef.current = dispatch;
+                  }}
+                />
+              </div>
+            ) : null}
+
             {/* Bottom controls */}
             <AnimatePresence>
               {showControls && !isEmbedVod && (
@@ -4084,6 +4130,7 @@ export function PlayerOverlay() {
                 </motion.div>
               )}
             </AnimatePresence>
+
           </motion.div>
         </PlayerBackdrop>
       )}

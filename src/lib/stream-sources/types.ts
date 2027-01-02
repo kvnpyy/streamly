@@ -27,6 +27,8 @@ export type ResolvedPlaybackStream = {
   latencyMs: number;
   /** Browser loads this URL in a sandboxed iframe (not proxied). */
   embed?: boolean;
+  /** Per-provider iframe sandbox (video providers). */
+  embedSandbox?: boolean;
 };
 
 export type CatalogPlaybackRef = {

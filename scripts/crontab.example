@@ -8,6 +8,9 @@
 # Daily TMDB trending cache for discovery shelves (runs while stream.service is up).
 30 4 * * * /usr/bin/curl -fsS -X POST http://127.0.0.1:3000/api/discovery/sync-tmdb >> /opt/stream/iptv-player/data/discovery-tmdb-cron.log 2>&1
 
+# Video provider health (ping every minute; route honors admin interval; requires DISCOVERY_CRON_SECRET).
+* * * * * /usr/bin/curl -fsS -X POST -H "x-discovery-cron-secret: $DISCOVERY_CRON_SECRET" http://127.0.0.1:3000/api/cron/video-providers-health >> /opt/stream/iptv-player/data/video-providers-health-cron.log 2>&1
+
 # MMA events cache (BALLDONTLIE) — twice daily; requires BALLDONTLIE_API_KEY in .env.
 0 5,17 * * * /usr/bin/curl -fsS -X POST http://127.0.0.1:3000/api/discovery/sync-sports >> /opt/stream/iptv-player/data/discovery-sports-cron.log 2>&1
 

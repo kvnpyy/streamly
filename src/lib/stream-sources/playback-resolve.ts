@@ -16,6 +16,10 @@ import {
   type SharedResolvedStream,
 } from "@/lib/stream-sources/shared-playback";
 import { logSourceResolve } from "@/lib/stream-sources/redact";
+import {
+  resolveVideoProvidersForCatalog,
+  videoProvidersToPlaybackStreams,
+} from "@/lib/video-providers/resolve";
 import type { Session } from "next-auth";
 import type { NextRequest } from "next/server";
 
@@ -89,13 +93,25 @@ export async function resolveSharedPlayback(
   }
 
   const onlyIds = sourceId ? [sourceId] : undefined;
+  const tmdbId = String(body.tmdbId ?? body.mediaId ?? "").trim() || undefined;
+  const mediaId = String(body.mediaId ?? body.tmdbId ?? "").trim() || undefined;
+
   const resolved = await resolveCatalogPlaybackForSession(
     session,
     ref,
     onlyIds
   );
+  let mergedResolved = resolved;
+  if (!sourceId) {
+    const videoProviderRows = await resolveVideoProvidersForCatalog(ref, {
+      tmdbId,
+      mediaId,
+    });
+    const videoStreams = videoProvidersToPlaybackStreams(videoProviderRows);
+    mergedResolved = [...videoStreams, ...resolved];
+  }
   const options = await readStreamSourcesSiteOptions();
-  const streams = toSharedPlaybackStreams(resolved, {
+  const streams = toSharedPlaybackStreams(mergedResolved, {
     userId: session.user?.id ?? null,
     braveEmbedProxyEnabled: options.braveEmbedProxyEnabled,
   });

@@ -14,6 +14,7 @@ import {
   embedPlaybackProgressSec,
   isTrustedEmbedMessage,
 } from "@/lib/stream-sources/embed-events";
+import { PROVIDER_LOAD_TIMEOUT_MS } from "@/lib/provider-playback-reducer";
 import {
   EMBED_STALL_TIMEOUT_MS,
   EMBED_STALL_TITLE,
@@ -26,16 +27,23 @@ import {
   type EmbedFrameVariant,
 } from "@/lib/stream-sources/embed-fallback";
 
+const PROVIDER_EMBED_SANDBOX =
+  "allow-scripts allow-same-origin allow-forms allow-presentation";
+
 type PlayerEmbedSurfaceProps = {
   src: string;
   proxySrc?: string | null;
   sourceName?: string | null;
   muted?: boolean;
   autoplay?: boolean;
+  /** Sources catalog provider queue — tighter load timeout + optimizing copy. */
+  catalogProviderMode?: boolean;
+  embedSandbox?: boolean;
   onBack: () => void;
   onFullscreen: () => void;
   onPlaybackFailed?: () => void;
   onTryAnotherSource?: () => void;
+  onProviderLoadOptimizing?: () => void;
   onEmbedProgress?: (seconds: number) => void;
   onEmbedStarted?: () => void;
 };
@@ -61,10 +69,13 @@ export function PlayerEmbedSurface({
   sourceName,
   muted = false,
   autoplay = true,
+  catalogProviderMode = false,
+  embedSandbox = true,
   onBack,
   onFullscreen,
   onPlaybackFailed,
   onTryAnotherSource,
+  onProviderLoadOptimizing,
   onEmbedProgress,
   onEmbedStarted,
 }: PlayerEmbedSurfaceProps) {
@@ -196,15 +207,15 @@ export function PlayerEmbedSurface({
       }
     };
     window.addEventListener("message", onMessage);
+    const loadMs = catalogProviderMode
+      ? PROVIDER_LOAD_TIMEOUT_MS
+      : LOAD_TIMEOUT_MS;
     const loadTimer = window.setTimeout(() => {
-      setLoadedSrc((current) => {
-        if (current !== src) {
-          setFailedSrc(src);
-          onPlaybackFailed?.();
-        }
-        return current;
-      });
-    }, LOAD_TIMEOUT_MS);
+      if (progressedForSrcRef.current) return;
+      onProviderLoadOptimizing?.();
+      setFailedSrc(src);
+      onPlaybackFailed?.();
+    }, loadMs);
     messageCleanupRef.current = () => {
       window.removeEventListener("message", onMessage);
       window.clearTimeout(loadTimer);
@@ -301,15 +312,26 @@ export function PlayerEmbedSurface({
             title="Embed playback"
             loading="eager"
             className="absolute inset-0 z-[20] h-full w-full border-0 bg-black"
-            sandbox="allow-scripts allow-same-origin allow-presentation"
-            referrerPolicy="no-referrer"
-            {...(activeVariant === "default"
-              ? {}
-              : {
-                  sandbox: frameAttrs.sandbox,
-                  referrerPolicy: frameAttrs.referrerPolicy,
-                })}
-            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+            {...(testPanel
+              ? activeVariant === "default"
+                ? {
+                    sandbox: "allow-scripts allow-same-origin allow-presentation",
+                    referrerPolicy: "no-referrer" as const,
+                  }
+                : {
+                    sandbox: frameAttrs.sandbox,
+                    referrerPolicy: frameAttrs.referrerPolicy,
+                  }
+              : catalogProviderMode
+                ? {
+                    ...(embedSandbox ? { sandbox: PROVIDER_EMBED_SANDBOX } : {}),
+                    referrerPolicy: "strict-origin-when-cross-origin" as const,
+                  }
+                : {
+                    sandbox: "allow-scripts allow-same-origin allow-presentation",
+                    referrerPolicy: "no-referrer" as const,
+                  })}
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             allowFullScreen
             onLoad={() => {
               progressedForSrcRef.current = false;

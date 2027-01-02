@@ -202,6 +202,68 @@ function runStartupMigrations(driver: InstanceType<typeof Database>): void {
       updated_at INTEGER NOT NULL
     );
   `);
+
+  driver.exec(`
+    CREATE TABLE IF NOT EXISTS video_providers (
+      id TEXT PRIMARY KEY NOT NULL,
+      provider_name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      base_url_template TEXT NOT NULL,
+      tv_url_template TEXT NOT NULL,
+      priority_weight INTEGER NOT NULL DEFAULT 100,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      health_check_media_id TEXT NOT NULL DEFAULT '550',
+      last_status TEXT,
+      last_latency_ms INTEGER,
+      last_checked_at INTEGER,
+      uptime_ring TEXT NOT NULL DEFAULT '',
+      uptime_success_count INTEGER NOT NULL DEFAULT 0,
+      uptime_window_count INTEGER NOT NULL DEFAULT 0,
+      consecutive_failures INTEGER NOT NULL DEFAULT 0,
+      embed_sandbox INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+
+  addIfMissing("video_providers", "embed_sandbox", "INTEGER NOT NULL DEFAULT 1");
+
+  const providerCount = driver
+    .prepare("SELECT COUNT(*) AS c FROM video_providers")
+    .get() as { c: number };
+  if (providerCount.c === 0) {
+    const now = Date.now();
+    const id = "default-self-hosted-hls-example";
+    driver
+      .prepare(
+        `INSERT INTO video_providers (
+          id, provider_name, kind, base_url_template, tv_url_template,
+          priority_weight, is_active, health_check_media_id,
+          last_status, last_latency_ms, last_checked_at,
+          uptime_ring, uptime_success_count, uptime_window_count, consecutive_failures,
+          embed_sandbox, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, '', 0, 0, 0, 1, ?, ?)`
+      )
+      .run(
+        id,
+        "Self-hosted HLS (example)",
+        "hls",
+        "https://media.example.internal/hls/{media_id}/master.m3u8",
+        "https://media.example.internal/hls/{media_id}/s{season}/e{episode}/master.m3u8",
+        100,
+        0,
+        "550",
+        now,
+        now
+      );
+    console.log("[db:migrate] seeded default video provider");
+  }
+
+  driver
+    .prepare(
+      "UPDATE video_providers SET is_active = 0 WHERE id = 'default-self-hosted-hls-example'"
+    )
+    .run();
 }
 
 /** @internal Vitest only — clears the singleton between test files. */

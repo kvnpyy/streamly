@@ -12,6 +12,7 @@ export type SharedResolvedStream = {
   sourceLabel: string;
   embed?: boolean;
   proxyUrl?: string;
+  embedSandbox?: boolean;
 };
 
 export function toSharedPlaybackStreams(
@@ -32,6 +33,7 @@ export function toSharedPlaybackStreams(
       url: embed ? row.url : buildDirectSourceProxyUrl(row.url),
       sourceLabel: row.sourceName,
       embed,
+      ...(row.embedSandbox === false ? { embedSandbox: false } : {}),
       ...(proxyUrl ? { proxyUrl } : {}),
     };
   });
